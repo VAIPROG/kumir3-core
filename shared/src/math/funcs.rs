@@ -193,7 +193,7 @@ impl MathOperators {
     /// * `Err(MathErr)` - Error message
     pub fn abs(a: Value) -> Result<Value, MathErr> {
         match a {
-            Value::Number(n) => Ok(Value::Number(Self::num_abs(n))),
+            Value::Number(n) => Ok(Value::Number(Self::num_abs(n)?)),
             _ => Err(MathErr::TypeMismatch("abs ожидает число")),
         }
     }
@@ -501,15 +501,20 @@ impl MathOperators {
     /// * `n` - Number to take absolute value of
     ///
     /// # Returns
-    /// * `Number` - Absolute value
-    pub(super) fn num_abs(n: Number) -> Number {
+    /// * `Result<Number, MathErr>` - Absolute value, or overflow
+    ///
+    /// `checked_abs` вместо `abs`: у наименьшего значения знакового типа нет
+    /// положительной пары, и обычный `abs` там паникует. Та же несимметричность
+    /// диапазона, что у `мин див -1` и у унарного минуса, и ответ тот же —
+    /// ошибка переполнения, а не падение процесса.
+    pub(super) fn num_abs(n: Number) -> Result<Number, MathErr> {
         use self::Number::*;
-        match n {
-            I8(v) => I8(v.abs()),
-            I16(v) => I16(v.abs()),
-            I32(v) => I32(v.abs()),
-            I64(v) => I64(v.abs()),
-            I128(v) => I128(v.abs()),
+        Ok(match n {
+            I8(v) => I8(v.checked_abs().ok_or(MathErr::Overflow)?),
+            I16(v) => I16(v.checked_abs().ok_or(MathErr::Overflow)?),
+            I32(v) => I32(v.checked_abs().ok_or(MathErr::Overflow)?),
+            I64(v) => I64(v.checked_abs().ok_or(MathErr::Overflow)?),
+            I128(v) => I128(v.checked_abs().ok_or(MathErr::Overflow)?),
             U8(v) => U8(v),
             U16(v) => U16(v),
             U32(v) => U32(v),
@@ -518,6 +523,6 @@ impl MathOperators {
             F32(v) => F32(v.abs()),
             F64(v) => F64(v.abs()),
             F128(v) => Number::F128(v.abs()),
-        }
+        })
     }
 }

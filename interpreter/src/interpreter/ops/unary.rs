@@ -22,13 +22,31 @@ impl TypeOps {
         }
     }
 
+    /// Унарный минус над числом.
+    ///
+    /// `checked_neg` вместо `-`: диапазон знакового типа несимметричен, у
+    /// наименьшего значения нет положительной пары, и обычное отрицание там
+    /// паникует — то есть роняет интерпретатор из программы в четыре строки.
+    /// Раньше до этого было не дотянуться (`цел` даёт `i64::MIN` только окольно),
+    /// но с появлением узких типов `цел_8 x := -128` пишется прямо.
     fn negate_number(n: Number) -> RuntimeResult<Number> {
+        /// Отрицание не представимо: то же по смыслу, что `мин див -1`.
+        fn overflow(value: impl std::fmt::Display, type_name: &str) -> RuntimeError {
+            RuntimeError::new(
+                format!(
+                    "Значение {value} нельзя сделать положительным: в типе {type_name} \
+                     отрицательных значений на одно больше, чем положительных"
+                ),
+                RuntimeErrorKind::Overflow,
+            )
+        }
+
         Ok(match n {
-            Number::I8(v) => Number::I8(-v),
-            Number::I16(v) => Number::I16(-v),
-            Number::I32(v) => Number::I32(-v),
-            Number::I64(v) => Number::I64(-v),
-            Number::I128(v) => Number::I128(-v),
+            Number::I8(v) => Number::I8(v.checked_neg().ok_or_else(|| overflow(v, "цел_8"))?),
+            Number::I16(v) => Number::I16(v.checked_neg().ok_or_else(|| overflow(v, "цел_16"))?),
+            Number::I32(v) => Number::I32(v.checked_neg().ok_or_else(|| overflow(v, "цел_32"))?),
+            Number::I64(v) => Number::I64(v.checked_neg().ok_or_else(|| overflow(v, "цел"))?),
+            Number::I128(v) => Number::I128(v.checked_neg().ok_or_else(|| overflow(v, "цел_128"))?),
             Number::F32(v) => Number::F32(-v),
             Number::F64(v) => Number::F64(-v),
             Number::F128(v) => Number::F128(-v),

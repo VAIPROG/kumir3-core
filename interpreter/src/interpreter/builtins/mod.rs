@@ -14,6 +14,7 @@ pub mod array;
 pub mod functional;
 pub mod io;
 pub mod math;
+pub mod ownership;
 pub mod string;
 pub mod types;
 
@@ -32,6 +33,13 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
+        // [KITE 2 § 3.5] Операции владения — первыми и по той же причине, что
+        // функции высшего порядка: им нужен неразобранный аргумент. `перемещение x`
+        // работает с *именем* `x`, а не с его значением. Имена начинаются с `@`,
+        // так что столкнуться с пользовательскими они не могут.
+        if let Some(v) = Self::try_call_ownership(name, args, env)? {
+            return Ok(Some(v));
+        }
         // Higher-order functions must be dispatched first: other categories evaluate all
         // arguments up front, but function arguments stay unevaluated (calling them would fail).
         if let Some(v) = Self::try_call_functional(name, args, env)? {
@@ -119,28 +127,15 @@ impl Builtins {
         Ok(n as usize)
     }
 
+    /// Модуль числа.
+    ///
+    /// Здесь была своя копия вычисления, перекрывавшая [`MathOperators::abs`], и
+    /// она брала обычный `abs` — то есть паниковала на наименьшем значении
+    /// знакового типа. С появлением узких типов до этой паники стало можно
+    /// дотянуться из программы (`цел_8 x := -128`). Копия удалена: расчёт живёт
+    /// в одном месте и сообщает о непредставимом результате ошибкой.
     fn abs(value: &Value) -> RuntimeResult<Value> {
-        match value {
-            Value::Number(n) => {
-                let result = match n {
-                    Number::I8(v) => Number::I8(v.abs()),
-                    Number::I16(v) => Number::I16(v.abs()),
-                    Number::I32(v) => Number::I32(v.abs()),
-                    Number::I64(v) => Number::I64(v.abs()),
-                    Number::I128(v) => Number::I128(v.abs()),
-                    Number::U8(v) => Number::U8(*v),
-                    Number::U16(v) => Number::U16(*v),
-                    Number::U32(v) => Number::U32(*v),
-                    Number::U64(v) => Number::U64(*v),
-                    Number::U128(v) => Number::U128(*v),
-                    Number::F32(v) => Number::F32(v.abs()),
-                    Number::F64(v) => Number::F64(v.abs()),
-                    Number::F128(v) => Number::F128(v.abs()),
-                };
-                Ok(Value::Number(result))
-            }
-            _ => Err(RuntimeError::type_mismatch("число", "не число")),
-        }
+        shared::math::MathOperators::abs(value.clone()).map_err(RuntimeError::from)
     }
 
     fn trig_func<F>(value: &Value, f: F) -> RuntimeResult<Value>
