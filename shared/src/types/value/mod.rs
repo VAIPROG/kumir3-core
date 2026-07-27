@@ -159,6 +159,74 @@ pub enum TypeKind {
 }
 
 // =============================================================================
+//         SECTION: NUMERIC FIT DIAGNOSTIC
+// =============================================================================
+
+/// [KITE 2 § 3.1] Почему величина не укладывается в размерный числовой тип.
+///
+/// Живёт рядом с [`TypeKind`], а не рядом с `Number`, по единственной причине:
+/// модуль `number` закрыт (`mod number;`), а `value` открыт, поэтому только
+/// отсюда тип виден интерпретатору. Сама укладка — [`super::number::Number::fit_into`].
+///
+/// Имена типов в сообщениях — те, какими их пишут в программе (`цел_8`,
+/// а не `Int8`): человек читает сообщение о своём тексте, а не о нашем `enum`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FitError {
+    /// Величина вне диапазона типа: `цел_8 x := 200`.
+    OutOfRange {
+        type_name: String,
+        low: &'static str,
+        high: &'static str,
+        value: String,
+    },
+    /// Дробное значение в целом типе: сохранить его без потери нельзя.
+    NotWhole { type_name: String, value: String },
+    /// Тип не числовой — укладывать величину некуда.
+    NotNumeric { type_name: String },
+}
+
+impl FitError {
+    /// Сообщение для человека — по-русски, с границами диапазона.
+    pub fn message(&self) -> String {
+        match self {
+            FitError::OutOfRange {
+                type_name,
+                low,
+                high,
+                value,
+            } => format!(
+                "Значение {} не помещается в тип {}: допустимы значения от {} до {}",
+                value, type_name, low, high
+            ),
+            FitError::NotWhole { type_name, value } => format!(
+                "Значение {} не целое — его нельзя сохранить в типе {}",
+                value, type_name
+            ),
+            FitError::NotNumeric { type_name } => {
+                format!(
+                    "Тип {} не числовой: число в него не укладывается",
+                    type_name
+                )
+            }
+        }
+    }
+
+    /// Выход за диапазон — это переполнение; прочее — несовпадение типов.
+    ///
+    /// Нужно вызывающему, чтобы выбрать вид ошибки исполнения (KITE 14 § 3.2)
+    /// и не разбирать для этого текст сообщения.
+    pub fn is_out_of_range(&self) -> bool {
+        matches!(self, FitError::OutOfRange { .. })
+    }
+}
+
+impl std::fmt::Display for FitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+
+// =============================================================================
 //         SECTION: OWNERSHIP & MUTABILITY MODIFIERS
 // =============================================================================
 

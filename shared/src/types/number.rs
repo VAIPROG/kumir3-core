@@ -23,6 +23,7 @@
 use std::cmp::Ordering;
 
 use crate::f128::F128;
+use crate::types::value::{FitError, TypeKind};
 
 /// [STABLE] Universal representation of numbers in Value.
 #[derive(Debug, Clone, PartialEq)]
@@ -652,6 +653,183 @@ impl Number {
 }
 
 // =============================================================================
+//         SECTION: FITTING A VALUE INTO A SIZED NUMERIC TYPE
+// =============================================================================
+
+/// Целая величина числа, приведённая к одному из двух точных носителей.
+///
+/// Нужна ровно затем, чтобы проверка «помещается ли» задавалась один раз, а не
+/// тринадцать раз на каждый вариант источника. `Beyond` — величина, которой нет
+/// места ни в `i128`, ни в `u128`: она не поместится ни в один тип языка, и
+/// решение об этом принимается здесь, а не в каждой ветке ниже.
+enum Whole {
+    Signed(i128),
+    Huge(u128),
+    Beyond,
+}
+
+impl Whole {
+    fn as_signed(&self) -> Option<i128> {
+        match self {
+            Whole::Signed(v) => Some(*v),
+            Whole::Huge(v) => i128::try_from(*v).ok(),
+            Whole::Beyond => None,
+        }
+    }
+
+    fn as_unsigned(&self) -> Option<u128> {
+        match self {
+            Whole::Signed(v) => u128::try_from(*v).ok(),
+            Whole::Huge(v) => Some(*v),
+            Whole::Beyond => None,
+        }
+    }
+}
+
+/// Границы размерного целого типа так, как они называются в сообщениях.
+///
+/// Записаны текстом, а не выведены из `MIN`/`MAX`, по одной причине: сообщение
+/// человеку читается вслух («от −128 до 127»), и печатать в нём `i8::MIN`
+/// через форматирование значения — лишний повод разойтись с таблицей KITE 2.
+fn integer_bounds(kind: &TypeKind) -> Option<(&'static str, &'static str)> {
+    Some(match kind {
+        TypeKind::Int8 => ("-128", "127"),
+        TypeKind::Int16 => ("-32768", "32767"),
+        TypeKind::Int32 => ("-2147483648", "2147483647"),
+        TypeKind::Int64 => ("-9223372036854775808", "9223372036854775807"),
+        TypeKind::Int128 => (
+            "-170141183460469231731687303715884105728",
+            "170141183460469231731687303715884105727",
+        ),
+        TypeKind::UInt8 => ("0", "255"),
+        TypeKind::UInt16 => ("0", "65535"),
+        TypeKind::UInt32 => ("0", "4294967295"),
+        TypeKind::UInt64 => ("0", "18446744073709551615"),
+        TypeKind::UInt128 => ("0", "340282366920938463463374607431768211455"),
+        _ => return None,
+    })
+}
+
+impl Number {
+    /// [KITE 2 § 3.1] Укладывает число в представление числового типа `kind`,
+    /// **не меняя его величины**.
+    ///
+    /// Это единственное место, где язык решает, годится ли значение для
+    /// размерного типа. Правила:
+    ///
+    /// * целевой тип вещественный — величина переводится в его точность;
+    ///   потеря младших цифр ошибкой не считается (KITE 13 § 3.19: у
+    ///   вещественных переполнение даёт `inf`, а не отказ);
+    /// * целевой тип целый — величина обязана быть целой и обязана лежать
+    ///   в диапазоне типа. Иначе — ошибка, а не усечение по модулю: молчаливо
+    ///   неверное число хуже громкого отказа, и `цел_8 x := 200` не может
+    ///   тихо превратиться в `-56`.
+    ///
+    /// Дробную часть здесь никто не отбрасывает: это делает приведение `как`
+    /// (KITE 13 § 3.16 — «целое с усечением») **до** вызова, потому что
+    /// усечение — осознанная запись программиста, а не свойство укладки.
+    pub fn fit_into(&self, kind: &TypeKind) -> Result<Number, FitError> {
+        match kind {
+            TypeKind::Float32 => return Ok(Number::F32(self.to_f32().unwrap_or(f32::NAN))),
+            TypeKind::Float64 => return Ok(Number::F64(self.to_f64().unwrap_or(f64::NAN))),
+            TypeKind::Float128 => return Ok(Number::F128(self.to_f128())),
+            _ => {}
+        }
+
+        let Some((low, high)) = integer_bounds(kind) else {
+            return Err(FitError::NotNumeric {
+                type_name: kind.russian_name(),
+            });
+        };
+
+        let Some(whole) = self.whole_value() else {
+            return Err(FitError::NotWhole {
+                type_name: kind.russian_name(),
+                value: self.to_string(),
+            });
+        };
+
+        let fitted = match kind {
+            TypeKind::Int8 => whole
+                .as_signed()
+                .and_then(|v| i8::try_from(v).ok())
+                .map(Number::I8),
+            TypeKind::Int16 => whole
+                .as_signed()
+                .and_then(|v| i16::try_from(v).ok())
+                .map(Number::I16),
+            TypeKind::Int32 => whole
+                .as_signed()
+                .and_then(|v| i32::try_from(v).ok())
+                .map(Number::I32),
+            TypeKind::Int64 => whole
+                .as_signed()
+                .and_then(|v| i64::try_from(v).ok())
+                .map(Number::I64),
+            TypeKind::Int128 => whole.as_signed().map(Number::I128),
+            TypeKind::UInt8 => whole
+                .as_unsigned()
+                .and_then(|v| u8::try_from(v).ok())
+                .map(Number::U8),
+            TypeKind::UInt16 => whole
+                .as_unsigned()
+                .and_then(|v| u16::try_from(v).ok())
+                .map(Number::U16),
+            TypeKind::UInt32 => whole
+                .as_unsigned()
+                .and_then(|v| u32::try_from(v).ok())
+                .map(Number::U32),
+            TypeKind::UInt64 => whole
+                .as_unsigned()
+                .and_then(|v| u64::try_from(v).ok())
+                .map(Number::U64),
+            TypeKind::UInt128 => whole.as_unsigned().map(Number::U128),
+            // Недостижимо: `integer_bounds` выше отсеяла все прочие типы.
+            _ => None,
+        };
+
+        fitted.ok_or_else(|| FitError::OutOfRange {
+            type_name: kind.russian_name(),
+            low,
+            high,
+            value: self.to_string(),
+        })
+    }
+
+    /// Точная целая величина числа, если она у него есть.
+    ///
+    /// `нет` означает «величина не целая» и отличается от `Whole::Beyond`
+    /// («целая, но громадная»): первое — ошибка вида «не целое», второе —
+    /// ошибка вида «вне диапазона», и путать их в сообщении нельзя.
+    fn whole_value(&self) -> Option<Whole> {
+        /// 2^127 — первое значение за верхней границей `i128`.
+        const SIGNED_LIMIT: f64 = 170_141_183_460_469_231_731_687_303_715_884_105_728.0;
+        /// 2^128 — первое значение за верхней границей `u128`.
+        const UNSIGNED_LIMIT: f64 = SIGNED_LIMIT * 2.0;
+
+        match Self::classify(self) {
+            Numeric::Int(v) => Some(Whole::Signed(v)),
+            Numeric::Big(v) => Some(Whole::Huge(v)),
+            Numeric::Real(f) => {
+                let v = f.to_f64();
+                if !v.is_finite() || v.fract() != 0.0 {
+                    return None;
+                }
+                // Целое вещественное величиной меньше 2^127 переводится в `i128`
+                // без потерь: у такого `f64` дробной части нет по проверке выше.
+                Some(if v.abs() < SIGNED_LIMIT {
+                    Whole::Signed(v as i128)
+                } else if (0.0..UNSIGNED_LIMIT).contains(&v) {
+                    Whole::Huge(v as u128)
+                } else {
+                    Whole::Beyond
+                })
+            }
+        }
+    }
+}
+
+// =============================================================================
 //         SECTION: ORDERING BY NUMERIC VALUE
 // =============================================================================
 
@@ -840,5 +1018,119 @@ mod tests {
         // Required by the `Hash`/`Eq` contract: `1` and `1.0` are one key.
         assert_eq!(Number::I64(1).hash_key(), Number::F64(1.0).hash_key());
         assert_ne!(Number::I64(1).hash_key(), Number::F64(1.5).hash_key());
+    }
+
+    // -----------------------------------------------------------------------
+    //         Укладка в размерный тип (KITE 2 § 3.1)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn a_value_inside_the_range_keeps_its_quantity_and_takes_the_width() {
+        assert_eq!(
+            Number::I64(100).fit_into(&TypeKind::Int8),
+            Ok(Number::I8(100))
+        );
+        assert_eq!(
+            Number::I64(1000).fit_into(&TypeKind::Int16),
+            Ok(Number::I16(1000))
+        );
+        assert_eq!(Number::I64(7).fit_into(&TypeKind::UInt8), Ok(Number::U8(7)));
+    }
+
+    #[test]
+    fn both_ends_of_the_range_fit_and_the_next_step_does_not() {
+        assert_eq!(
+            Number::I64(127).fit_into(&TypeKind::Int8),
+            Ok(Number::I8(127))
+        );
+        assert_eq!(
+            Number::I64(-128).fit_into(&TypeKind::Int8),
+            Ok(Number::I8(-128))
+        );
+        assert!(Number::I64(128).fit_into(&TypeKind::Int8).is_err());
+        assert!(Number::I64(-129).fit_into(&TypeKind::Int8).is_err());
+        assert_eq!(
+            Number::I64(255).fit_into(&TypeKind::UInt8),
+            Ok(Number::U8(255))
+        );
+        assert!(Number::I64(256).fit_into(&TypeKind::UInt8).is_err());
+    }
+
+    #[test]
+    fn out_of_range_names_the_type_as_the_program_spells_it() {
+        // Правило проекта: сообщение говорит о тексте программы (`цел_8`),
+        // а не о внутреннем имени варианта (`Int8`).
+        let err = Number::I64(200).fit_into(&TypeKind::Int8).unwrap_err();
+        assert!(err.is_out_of_range());
+        let text = err.message();
+        assert!(text.contains("цел_8"), "{text}");
+        assert!(text.contains("-128") && text.contains("127"), "{text}");
+        assert!(text.contains("200"), "{text}");
+    }
+
+    #[test]
+    fn a_negative_value_has_no_place_in_an_unsigned_type() {
+        let err = Number::I64(-1).fit_into(&TypeKind::UInt8).unwrap_err();
+        assert!(err.is_out_of_range());
+        assert!(err.message().contains("нат_8"), "{}", err.message());
+        assert!(Number::I64(-1).fit_into(&TypeKind::UInt64).is_err());
+    }
+
+    #[test]
+    fn narrowing_never_wraps_around() {
+        // Усечение по модулю дало бы 300 → 44; отказ обязателен.
+        assert!(Number::I64(300).fit_into(&TypeKind::Int8).is_err());
+        assert!(Number::I64(65536).fit_into(&TypeKind::UInt16).is_err());
+    }
+
+    #[test]
+    fn a_fractional_value_is_not_whole_and_says_so() {
+        let err = Number::F64(2.5).fit_into(&TypeKind::Int8).unwrap_err();
+        assert!(!err.is_out_of_range());
+        assert!(err.message().contains("не целое"), "{}", err.message());
+        // Целое по величине вещественное укладывается: 3.0 — это три.
+        assert_eq!(
+            Number::F64(3.0).fit_into(&TypeKind::Int8),
+            Ok(Number::I8(3))
+        );
+    }
+
+    #[test]
+    fn a_huge_float_does_not_saturate_into_a_narrow_type() {
+        // `1e30 as i8` в Rust даёт 127; укладка обязана отказать.
+        assert!(Number::F64(1e30).fit_into(&TypeKind::Int8).is_err());
+        assert!(Number::F64(1e300).fit_into(&TypeKind::Int128).is_err());
+    }
+
+    #[test]
+    fn a_real_target_accepts_any_quantity() {
+        assert_eq!(
+            Number::I64(1).fit_into(&TypeKind::Float32),
+            Ok(Number::F32(1.0))
+        );
+        assert_eq!(
+            Number::F64(2.5).fit_into(&TypeKind::Float32),
+            Ok(Number::F32(2.5))
+        );
+        assert!(Number::F64(0.1).fit_into(&TypeKind::Float128).is_ok());
+    }
+
+    #[test]
+    fn the_widest_types_hold_what_no_narrower_type_can() {
+        assert_eq!(
+            Number::U128(u128::MAX).fit_into(&TypeKind::UInt128),
+            Ok(Number::U128(u128::MAX))
+        );
+        assert!(Number::U128(u128::MAX).fit_into(&TypeKind::Int128).is_err());
+        assert_eq!(
+            Number::I128(i128::MIN).fit_into(&TypeKind::Int128),
+            Ok(Number::I128(i128::MIN))
+        );
+    }
+
+    #[test]
+    fn a_non_numeric_target_is_rejected_without_a_range() {
+        let err = Number::I64(1).fit_into(&TypeKind::String).unwrap_err();
+        assert!(!err.is_out_of_range());
     }
 }

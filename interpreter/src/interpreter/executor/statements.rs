@@ -3,11 +3,51 @@
 use super::super::environment::Environment;
 use super::super::error::{ControlFlow, RuntimeError, RuntimeErrorKind, RuntimeResult};
 use super::super::evaluator::ExprEvaluator;
+use super::super::ops::TypeOps;
 use super::Executor;
 use shared::types::{Algorithm, EnumVariant, Expr, Stmt, TypeKind, Value, VarModifiers};
 use std::sync::Arc;
 
 impl Executor {
+    // =============================================================================
+    //                    SIMPLE ASSIGNMENT
+    // =============================================================================
+
+    /// Присваивание `имя := выражение`.
+    ///
+    /// [KITE 2 § 3.1] Значение переменной сохраняет объявленную ширину:
+    /// при `цел_8 x` запись `x := 200` — ошибка, а не молчаливое расширение.
+    ///
+    /// Объявленный тип берётся из **представления хранимого значения**, а не из
+    /// таблицы объявлений: окружение (KITE 4) хранит имя и значение, объявленный
+    /// тип оно не помнит. Помнит его само значение: `цел_8 x := 100` кладёт в
+    /// переменную `Number::I8(100)`, и ширина `I8` — это и есть объявленная
+    /// ширина, дошедшая до присваивания.
+    pub(crate) fn execute_assignment(
+        name: &str,
+        value_expr: &Expr,
+        env: &mut Environment,
+    ) -> RuntimeResult<ControlFlow> {
+        let value = ExprEvaluator::evaluate(value_expr, env)?;
+
+        // Ширина снимается до изменения окружения: `type_kind` отдаёт свой
+        // `TypeKind`, поэтому заимствование переменной здесь и кончается.
+        let declared = match env.get_variable(name) {
+            Ok(current @ Value::Number(_)) => Some(current.type_kind()),
+            // Переменной нет либо она не число — ширину охранять нечего;
+            // об отсутствии объявления скажет само `set_variable`.
+            _ => None,
+        };
+
+        let value = match declared {
+            Some(ty) if TypeOps::has_declared_width(&ty) => TypeOps::fit_to_declared(value, &ty)?,
+            _ => value,
+        };
+
+        env.set_variable(name, value)?;
+        Ok(ControlFlow::None)
+    }
+
     // =============================================================================
     //                    ARRAY ELEMENT ASSIGNMENT
     // =============================================================================
@@ -37,6 +77,22 @@ impl Executor {
                 if i < 0 || i as usize >= elements.len() {
                     return Err(RuntimeError::index_out_of_bounds(i, elements.len()));
                 }
+
+                // [KITE 2 § 3.1] Элемент таблицы размерного типа хранит свою
+                // ширину так же, как переменная: `таб цел_8 t` не даёт положить
+                // в `t[0]` число 300. Ширина берётся у элемента, который там
+                // сейчас лежит, — по той же причине, что и в присваивании.
+                let value = match &elements[i as usize] {
+                    current @ Value::Number(_) => {
+                        let declared = current.type_kind();
+                        if TypeOps::has_declared_width(&declared) {
+                            TypeOps::fit_to_declared(value, &declared)?
+                        } else {
+                            value
+                        }
+                    }
+                    _ => value,
+                };
 
                 elements[i as usize] = value;
                 env.set_variable(name, Value::Array(elements))?;
@@ -75,8 +131,16 @@ impl Executor {
         modifiers: &VarModifiers,
         env: &mut Environment,
     ) -> RuntimeResult<ControlFlow> {
+        // [KITE 2 § 3.1] Начальное значение укладывается в объявленный тип:
+        // `цел_8 x := 200` — ошибка исполнения с диапазоном в сообщении, а не
+        // переменная, тихо ставшая 64-битной. Без объявленной ширины (`цел`,
+        // `вещ`, `лит`, …) укладка ничего не делает.
+        //
+        // Значение по умолчанию укладывать не нужно: `default_value` уже отдаёт
+        // ноль нужной ширины (`цел_8 x` → `I8(0)`, `вещ_32 x` → `F32(0.0)`).
         let initial_value = if let Some(expr) = init {
-            ExprEvaluator::evaluate(expr, env)?
+            let value = ExprEvaluator::evaluate(expr, env)?;
+            TypeOps::fit_to_declared(value, type_spec)?
         } else {
             ExprEvaluator::default_value_for_type(type_spec)
         };
