@@ -49,15 +49,52 @@
 //! | `Await`                  | `Await(expr)`             |
 //! | `Spawn`                  | `Spawn(expr)`             |
 //! | `Yield`                  | `YieldExpr(expr)`         |
-//! | `Move`                   | `Move(expr)`              |
-//! | `Clone`                  | `Clone(expr)`             |
-//! | `Copy`                   | `Copy(expr)`              |
-//! | `Borrow`                 | `Borrow { expr, mut }`    |
+//! | `Move`                   | `Call("@переместить", [e])`|
+//! | `Clone`                  | `Call("@клонировать", [e])`|
+//! | `Copy`                   | `Call("@копировать", [e])` |
+//! | `Borrow`                 | `Call("@заимствовать…", [e])`|
+//!
+//! ## Операции владения (KITE 2 § 3.5)
+//!
+//! `перемещение` / `заимствовать` / `клонировать` / `копировать` — унарные
+//! операции (KITE 12 § 3.16). Разбор приводит их к **вызову внутренней
+//! функции** с именем из [`INTRINSIC_MOVE`] и соседних константах, а не к
+//! отдельным узлам `Expr::Move` / `Expr::Borrow` / `Expr::Clone` / `Expr::Copy`.
+//!
+//! Причина — где живёт их смысл. `перемещение x` обязано пометить *связывание*
+//! `x` перемещённым, а `заимствовать x` — запомнить *имя* `x`; и то и другое
+//! делается в окружении. Вычислителю выражений окружение доступно только через
+//! вызов, которому аргументы приходят неразобранными, — а именно так устроен
+//! диспетчер встроенных функций. Приведение к вызову держит эту связь в одном
+//! месте и не заводит второго способа передать имя.
+//!
+//! Имена начинаются с `@`, который не входит в идентификатор КуМира, поэтому
+//! программа не может ни вызвать их напрямую, ни объявить одноимённый алгоритм.
 
 use super::core::Parser;
 use super::error::{ParseError, ParseResult};
 use super::precedence::{binary_precedence, is_right_associative};
 use crate::types::{Expr, Number, Token, TypeKind, Value};
+
+// =============================================================================
+//         SECTION: OWNERSHIP INTRINSICS (KITE 2 § 3.5)
+// =============================================================================
+
+/// `перемещение x` — передача владения; источник становится недоступен.
+pub(crate) const INTRINSIC_MOVE: &str = "@переместить";
+/// `заимствовать x` — неизменяемое заимствование.
+pub(crate) const INTRINSIC_BORROW: &str = "@заимствовать";
+/// `заимствовать измен x`, `&измен x` — изменяемое заимствование.
+pub(crate) const INTRINSIC_BORROW_MUT: &str = "@заимствовать_измен";
+/// `клонировать x` — глубокая копия.
+pub(crate) const INTRINSIC_CLONE: &str = "@клонировать";
+/// `копировать x` — поверхностная копия.
+pub(crate) const INTRINSIC_COPY: &str = "@копировать";
+
+/// Оборачивает операнд в вызов внутренней функции владения.
+pub(crate) fn intrinsic_call(name: &str, operand: Expr) -> Expr {
+    Expr::Call(name.to_string(), vec![operand])
+}
 
 impl Parser {
     // =========================================================================
@@ -143,18 +180,18 @@ impl Parser {
 
     /// Parses prefix unary operators.
     ///
-    /// | Prefix      | Expr variant              |
-    /// |-------------|---------------------------|
-    /// | `-`         | `UnaryOp(Minus, e)`       |
-    /// | `не`        | `UnaryOp(Not, e)`         |
-    /// | `&`         | `Ref(e)`                  |
-    /// | `&измен`    | `Borrow { e, mut: true }` |
-    /// | `^`         | `Deref(e)`                |
-    /// | `новый`     | `NewInstance` / `New`      |
-    /// | `перемещение` | `Move(e)`               |
-    /// | `клонировать` | `Clone(e)`              |
-    /// | `копировать`  | `Copy(e)`               |
-    /// | `заимствовать`| `Borrow { e, mut }`     |
+    /// | Prefix        | Expr variant                     |
+    /// |---------------|----------------------------------|
+    /// | `-`           | `UnaryOp(Minus, e)`              |
+    /// | `не`          | `UnaryOp(Not, e)`                |
+    /// | `&`           | `Ref(e)` — указатель, снимок     |
+    /// | `&измен`      | `Call(INTRINSIC_BORROW_MUT, [e])`|
+    /// | `^`           | `Deref(e)`                       |
+    /// | `новый`       | `NewInstance` / `New`            |
+    /// | `перемещение` | `Call(INTRINSIC_MOVE, [e])`      |
+    /// | `клонировать` | `Call(INTRINSIC_CLONE, [e])`     |
+    /// | `копировать`  | `Call(INTRINSIC_COPY, [e])`      |
+    /// | `заимствовать`| `Call(INTRINSIC_BORROW[_MUT], [e])` |
     fn parse_unary_expr(&mut self) -> ParseResult<Expr> {
         match self.peek().clone() {
             // Arithmetic / logic negation
@@ -165,15 +202,17 @@ impl Parser {
             }
 
             // Reference: &expr  or  &измен expr
+            //
+            // [KITE 2 § 3.4] `&выражение` строит **указатель**, а указатель
+            // хранит копию: изменение источника на нём не отражается. Форма
+            // `&измен` — это уже заимствование (§ 3.5), у него другой смысл:
+            // через него видно текущее значение источника и в него можно писать.
             Token::Ampersand => {
                 self.advance();
                 let mutable = self.match_token(&Token::Mut);
                 let inner = self.parse_unary_expr()?;
                 if mutable {
-                    Ok(Expr::Borrow {
-                        expr: Box::new(inner),
-                        mutable: true,
-                    })
+                    Ok(intrinsic_call(INTRINSIC_BORROW_MUT, inner))
                 } else {
                     Ok(Expr::Ref(Box::new(inner)))
                 }
@@ -191,19 +230,22 @@ impl Parser {
             // Ownership: move expr
             Token::Move => {
                 self.advance();
-                Ok(Expr::Move(Box::new(self.parse_unary_expr()?)))
+                let inner = self.parse_unary_expr()?;
+                Ok(intrinsic_call(INTRINSIC_MOVE, inner))
             }
 
             // Ownership: clone expr
             Token::Clone => {
                 self.advance();
-                Ok(Expr::Clone(Box::new(self.parse_unary_expr()?)))
+                let inner = self.parse_unary_expr()?;
+                Ok(intrinsic_call(INTRINSIC_CLONE, inner))
             }
 
             // Ownership: copy expr
             Token::Copy => {
                 self.advance();
-                Ok(Expr::Copy(Box::new(self.parse_unary_expr()?)))
+                let inner = self.parse_unary_expr()?;
+                Ok(intrinsic_call(INTRINSIC_COPY, inner))
             }
 
             // Ownership: borrow [mut] expr
@@ -211,10 +253,12 @@ impl Parser {
                 self.advance();
                 let mutable = self.match_token(&Token::Mut);
                 let inner = self.parse_unary_expr()?;
-                Ok(Expr::Borrow {
-                    expr: Box::new(inner),
-                    mutable,
-                })
+                let name = if mutable {
+                    INTRINSIC_BORROW_MUT
+                } else {
+                    INTRINSIC_BORROW
+                };
+                Ok(intrinsic_call(name, inner))
             }
 
             _ => self.parse_postfix_expr(),

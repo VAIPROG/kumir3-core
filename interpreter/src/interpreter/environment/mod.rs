@@ -16,6 +16,7 @@ use shared::types::{
 };
 
 pub mod frame;
+pub mod ownership;
 pub mod scope;
 
 use frame::CallFrame;
@@ -175,22 +176,28 @@ impl Environment {
     ///
     /// [KITE 4] Лексический поиск: только текущий кадр (его стек областей) и
     /// глобальная область. Кадры вызывающих не просматриваются.
+    ///
+    /// [KITE 2 § 3.5] Перемещённое имя (`перемещение x`) читать нельзя, а имя,
+    /// связанное с заимствованием, читается «сквозь» ссылку — до значения
+    /// источника, каким оно стало к моменту чтения (см. [`ownership`]).
     pub fn get_variable(&self, name: &str) -> RuntimeResult<&Value> {
-        if let Some(frame) = self.call_stack.last()
-            && let Some(value) = frame.get(name)
-        {
-            return Ok(value);
-        }
-        self.globals
-            .get(name)
-            .ok_or_else(|| RuntimeError::undefined_variable(name))
+        self.resolve_read(name)
     }
 
     /// Присваивает значение переменной.
     ///
     /// [KITE 4] Ищет имя в текущем кадре, затем в глобальных; если нигде нет —
     /// создаёт локальную во внутренней области. Кадры вызывающих не трогаются.
+    ///
+    /// [KITE 2 § 3.5] Если имя связано с изменяемым заимствованием, значение
+    /// уходит источнику; неизменяемое заимствование запись отклоняет.
     pub fn set_variable(&mut self, name: &str, value: Value) -> RuntimeResult<()> {
+        let name = self.resolve_write(name)?;
+        self.assign_resolved(&name, value)
+    }
+
+    /// Присваивание уже разрешённому имени (ссылки пройдены).
+    fn assign_resolved(&mut self, name: &str, value: Value) -> RuntimeResult<()> {
         if let Some(frame) = self.call_stack.last_mut()
             && frame.contains(name)
         {
@@ -211,10 +218,8 @@ impl Environment {
                     super::error::RuntimeErrorKind::Other,
                 ));
             }
-            if let Some(var) = self.globals.get_mut(name) {
-                *var = value;
-                return Ok(());
-            }
+            self.globals.assign(name, value);
+            return Ok(());
         }
 
         // [W0] Переменная не найдена нигде в цепочке областей видимости —

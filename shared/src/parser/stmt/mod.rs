@@ -98,6 +98,15 @@ impl Parser {
     ///
     /// Dispatches on the current token to the appropriate sub-parser.
     pub fn parse_stmt(&mut self) -> ParseResult<Stmt> {
+        // ── Declaration with a sized numeric type: цел_8 x := 100 ───
+        //
+        // [KITE 2 § 3.1] Написания `цел_8` … `вещ_128` — идентификаторы, а не
+        // ключевые слова (см. `parser/types.rs`, `sized_numeric_type`), поэтому
+        // сопоставление по варианту лексемы ниже их не ловит.
+        if self.at_sized_numeric_decl() {
+            return self.parse_var_decl();
+        }
+
         match self.peek().clone() {
             // ── Variable declarations (explicit type) ───────────────
             Token::IntType

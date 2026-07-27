@@ -37,11 +37,7 @@ impl Executor {
     pub fn execute(stmt: &Stmt, env: &mut Environment) -> RuntimeResult<ControlFlow> {
         match stmt {
             // Assignment
-            Stmt::Assignment(name, expr) => {
-                let value = ExprEvaluator::evaluate(expr, env)?;
-                env.set_variable(name, value)?;
-                Ok(ControlFlow::None)
-            }
+            Stmt::Assignment(name, expr) => Self::execute_assignment(name, expr, env),
 
             Stmt::ArrayAssignment(name, indices, expr) => {
                 Self::execute_array_assignment(name, indices, expr, env)

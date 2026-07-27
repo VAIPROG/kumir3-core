@@ -1,6 +1,6 @@
 //! Variable scope (local scope inside a block or frame).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use shared::types::Value;
 
@@ -15,6 +15,13 @@ pub struct Scope {
     variables: HashMap<String, Value>,
     /// Constants (immutable)
     constants: HashMap<String, Value>,
+    /// [KITE 2 § 3.5] Имена, чьё значение перемещено (`перемещение x`).
+    ///
+    /// Перемещение — свойство *связывания*, а не значения: само значение уже
+    /// уехало новому владельцу, а прежнее имя обязано перестать читаться.
+    /// Хранить это в самом `Value` нельзя — значения здесь копируются при
+    /// каждом присваивании, и признак разъехался бы по копиям.
+    moved: HashSet<String>,
 }
 
 impl Scope {
@@ -23,16 +30,19 @@ impl Scope {
         Self {
             variables: HashMap::new(),
             constants: HashMap::new(),
+            moved: HashSet::new(),
         }
     }
 
     /// Defines a variable in this scope.
     pub fn define(&mut self, name: String, value: Value) {
+        self.moved.remove(&name);
         self.variables.insert(name, value);
     }
 
     /// Defines a constant in this scope.
     pub fn define_const(&mut self, name: String, value: Value) {
+        self.moved.remove(&name);
         self.constants.insert(name, value);
     }
 
@@ -48,9 +58,40 @@ impl Scope {
         self.variables.get_mut(name)
     }
 
+    /// Присваивает значение существующей переменной этой области.
+    ///
+    /// Возвращает `false`, если имени в области нет (или оно — константа).
+    /// Присваивание снимает признак «перемещено»: имя снова получило значение,
+    /// и читать его законно.
+    pub fn assign(&mut self, name: &str, value: Value) -> bool {
+        if let Some(var) = self.variables.get_mut(name) {
+            *var = value;
+            self.moved.remove(name);
+            return true;
+        }
+        false
+    }
+
+    /// [KITE 2 § 3.5] Помечает имя как перемещённое.
+    pub fn mark_moved(&mut self, name: &str) {
+        if self.contains(name) {
+            self.moved.insert(name.to_string());
+        }
+    }
+
+    /// [KITE 2 § 3.5] Перемещено ли значение этого имени.
+    pub fn is_moved(&self, name: &str) -> bool {
+        self.moved.contains(name)
+    }
+
     /// Checks if a name is defined (variable or constant).
     pub fn contains(&self, name: &str) -> bool {
         self.variables.contains_key(name) || self.constants.contains_key(name)
+    }
+
+    /// Есть ли имя среди *изменяемых* переменных этой области (не константа).
+    pub fn has_variable(&self, name: &str) -> bool {
+        self.variables.contains_key(name)
     }
 
     /// Iterates over all bindings: (name, value, is_const).

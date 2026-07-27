@@ -7,7 +7,20 @@
 
 use crate::parser::core::Parser;
 use crate::parser::error::ParseResult;
-use crate::types::{Stmt, Token, YieldParam};
+use crate::parser::expr::{
+    INTRINSIC_BORROW, INTRINSIC_BORROW_MUT, INTRINSIC_CLONE, INTRINSIC_MOVE, intrinsic_call,
+};
+use crate::types::{Expr, Stmt, Token, VarModifiers, YieldParam};
+
+/// `авто <цель> := <операция> <источник>` — объявление имени со значением
+/// операции владения.
+fn bind_intrinsic(target: String, intrinsic: &str, source: String) -> Stmt {
+    Stmt::AutoVarDecl {
+        name: target,
+        init: intrinsic_call(intrinsic, Expr::Variable(source)),
+        modifiers: VarModifiers::default(),
+    }
+}
 
 impl Parser {
     // =========================================================================
@@ -76,20 +89,33 @@ impl Parser {
     }
 
     // =========================================================================
-    //         SECTION: OWNERSHIP STATEMENTS
+    //         SECTION: OWNERSHIP STATEMENTS (KITE 2 § 3.5)
     // =========================================================================
+    //
+    // Внимание: инструкционных форм `перемещение x в y`, `заимствовать x как y`
+    // и `клонировать x в y` в грамматике (KITE 12 § 3.10) **нет** — там
+    // перечислены только унарные операции выражения (§ 3.16). Формы ниже
+    // разбирались и раньше, но исполнения у них не было («не реализовано:
+    // данная инструкция»). Здесь они приведены к объявлению нового имени со
+    // значением соответствующей операции — то есть к ровно тому, что в них
+    // написано, — чтобы разобранное не расходилось с исполняемым.
+    //
+    // Правильная запись, за которой стоит грамматика:
+    //     цел y := перемещение x
+    //     авто r := заимствовать измен x
+    //     цел y := клонировать x
 
-    /// Parses `перемещение x в y`.
+    /// Parses `перемещение x в y` → `авто y := перемещение x`.
     pub(super) fn parse_move_stmt(&mut self) -> ParseResult<Stmt> {
         self.advance(); // consume `move`
         let from = self.expect_ident("имя исходной переменной")?;
         self.expect_keyword("в")?;
         let to = self.expect_ident("имя целевой переменной")?;
         self.expect_eol()?;
-        Ok(Stmt::Move { from, to })
+        Ok(bind_intrinsic(to, INTRINSIC_MOVE, from))
     }
 
-    /// Parses `заимствовать [измен] x как y`.
+    /// Parses `заимствовать [измен] x как y` → `авто y := заимствовать [измен] x`.
     pub(super) fn parse_borrow_stmt(&mut self) -> ParseResult<Stmt> {
         self.advance(); // consume `borrow`
         let mutable = self.match_token(&Token::Mut);
@@ -97,21 +123,22 @@ impl Parser {
         self.expect_keyword("как")?;
         let target = self.expect_ident("имя целевой переменной")?;
         self.expect_eol()?;
-        Ok(Stmt::Borrow {
-            source,
-            target,
-            mutable,
-        })
+        let intrinsic = if mutable {
+            INTRINSIC_BORROW_MUT
+        } else {
+            INTRINSIC_BORROW
+        };
+        Ok(bind_intrinsic(target, intrinsic, source))
     }
 
-    /// Parses `клонировать x в y`.
+    /// Parses `клонировать x в y` → `авто y := клонировать x`.
     pub(super) fn parse_clone_stmt(&mut self) -> ParseResult<Stmt> {
         self.advance(); // consume `clone`
         let source = self.expect_ident("имя исходной переменной")?;
         self.expect_keyword("в")?;
         let target = self.expect_ident("имя целевой переменной")?;
         self.expect_eol()?;
-        Ok(Stmt::Clone { source, target })
+        Ok(bind_intrinsic(target, INTRINSIC_CLONE, source))
     }
 
     // =========================================================================

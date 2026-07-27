@@ -96,10 +96,38 @@ impl CallFrame {
 
     /// Присваивает значение существующей переменной (в области, где она объявлена).
     pub(crate) fn assign(&mut self, name: &str, value: Value) -> bool {
+        let Some(index) = self
+            .scopes
+            .iter()
+            .rposition(|scope| scope.has_variable(name))
+        else {
+            return false;
+        };
+        self.scopes[index].assign(name, value)
+    }
+
+    /// [KITE 2 § 3.5] Помечает имя как перемещённое в той области, где оно живёт.
+    ///
+    /// Возвращает `false`, если имени в кадре нет — тогда искать его надо в
+    /// глобальной области.
+    pub(crate) fn mark_moved(&mut self, name: &str) -> bool {
         for scope in self.scopes.iter_mut().rev() {
-            if let Some(var) = scope.get_mut(name) {
-                *var = value;
+            if scope.contains(name) {
+                scope.mark_moved(name);
                 return true;
+            }
+        }
+        false
+    }
+
+    /// [KITE 2 § 3.5] Перемещено ли значение имени.
+    ///
+    /// Смотрит ровно ту область, в которой имя найдено первым: внешняя
+    /// одноимённая переменная перемещением внутренней не затрагивается.
+    pub(crate) fn is_moved(&self, name: &str) -> bool {
+        for scope in self.scopes.iter().rev() {
+            if scope.contains(name) {
+                return scope.is_moved(name);
             }
         }
         false
