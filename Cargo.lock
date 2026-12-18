@@ -1661,21 +1661,13 @@ dependencies = [
 name = "shared"
 version = "0.2.0-alpha.4"
 dependencies = [
- "clap",
- "colored",
- "crossterm",
  "dirs",
- "lazy_static",
  "once_cell",
  "phf 0.13.1",
  "phf_codegen 0.13.1",
- "ratatui",
  "rstest",
  "rustls",
- "serde",
- "serde_json",
  "tokio",
- "tokio-rustls",
  "toml",
  "webpki-roots",
 ]

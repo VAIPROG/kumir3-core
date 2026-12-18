@@ -1,8 +1,8 @@
 <h1 align="center">📜 Kumir 3 | CoreLibrary — Kumir3 House Edition 🐾</h1>
 
 <div align="center">
-  <a href="https://github.com/Vadim-Khristenko/kumir3-core/actions/workflows/build.yml">
-    <img src="https://github.com/Vadim-Khristenko/kumir3-core/actions/workflows/build.yml/badge.svg" alt="Build & Release" />
+  <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml">
+    <img src="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml/badge.svg" alt="Build & Release" />
   </a>
   <img src="https://img.shields.io/badge/Rust-built-orange?style=for-the-badge&logo=rust" alt="Rust built" />
   <img src="https://img.shields.io/badge/Powered%20by-Monster%20Energy-green?style=for-the-badge" alt="Powered by Monster Energy" />
@@ -47,8 +47,8 @@
 
 Готовые бинарники собираются автоматически через **GitHub Actions** под Windows, macOS и Linux:
 
-* **Релизы (по тегам):** [Releases](https://github.com/Vadim-Khristenko/kumir3-core/releases) — стабильные архивы `kumir3-<ос>-<арх>`.
-* **Свежие сборки (каждый коммит):** [Actions → Build & Release](https://github.com/Vadim-Khristenko/kumir3-core/actions/workflows/build.yml) → артефакты внизу страницы запуска.
+* **Релизы (по тегам):** [Releases](https://github.com/VAIPROG/kumir3-core/releases) — стабильные архивы `kumir3-<ос>-<арх>`.
+* **Свежие сборки (каждый коммит):** [Actions → Build & Release](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml) → артефакты внизу страницы запуска.
 
 В архиве три инструмента:
 
@@ -70,7 +70,7 @@ interpreter-cli программа.kum
 Нужен [Rust](https://rustup.rs/) (stable). На Windows для сетевой библиотеки также понадобится [NASM](https://www.nasm.us/).
 
 ```bash
-git clone https://github.com/Vadim-Khristenko/kumir3-core.git
+git clone https://github.com/VAIPROG/kumir3-core.git
 cd kumir3-core
 cargo build --release            # бинарники в target/release/
 cargo test --workspace           # прогнать тесты

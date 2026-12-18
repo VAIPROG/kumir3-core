@@ -25,7 +25,7 @@ pub mod math_constants {
     pub const E: f64 = std::f64::consts::E;
 
     /// Golden ratio (φ = (1 + √5) / 2).
-    pub const PHI: f64 = 1.618033988749895;
+    pub const PHI: f64 = std::f64::consts::GOLDEN_RATIO;
 
     /// Silver ratio (δₛ = 1 + √2).
     pub const SILVER_RATIO: f64 = 2.414213562373095;
@@ -113,7 +113,7 @@ pub mod math_constants {
     // =========================================================================
 
     /// Euler–Mascheroni constant (γ ≈ 0.5772).
-    pub const EULER_MASCHERONI: f64 = 0.5772156649015329;
+    pub const EULER_MASCHERONI: f64 = std::f64::consts::EULER_GAMMA;
 
     /// Apéry's constant (ζ(3) ≈ 1.202) — Riemann zeta function at 3.
     pub const APERY: f64 = 1.2020569031595943;
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn test_euler_mascheroni() {
         let gamma = get_builtin_constant("γ").unwrap();
-        assert!((gamma - 0.5772156649015329).abs() < 1e-10);
+        assert!((gamma - std::f64::consts::EULER_GAMMA).abs() < 1e-10);
     }
 
     #[test]
