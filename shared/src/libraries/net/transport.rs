@@ -103,15 +103,20 @@ pub(crate) fn parse_url(url: &str) -> Result<Url, String> {
 
 /// TLS config is initialized once: parsing root certificates is significant work,
 /// no need to repeat it for every request.
-static TLS_CONFIG: Lazy<Arc<rustls::ClientConfig>> = Lazy::new(|| {
+static TLS_CONFIG: Lazy<Result<Arc<rustls::ClientConfig>, String>> = Lazy::new(|| {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    Arc::new(
-        rustls::ClientConfig::builder()
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+    Ok(Arc::new(
+        rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("Не удалось настроить TLS: {e}"))?
             .with_root_certificates(roots)
             .with_no_client_auth(),
-    )
+    ))
 });
 
 /// A connection: either plain TCP or TLS-encrypted.
@@ -159,7 +164,7 @@ fn connect(url: &Url) -> Result<Connection, String> {
 
     let server_name = rustls::pki_types::ServerName::try_from(url.host.clone())
         .map_err(|_| format!("Имя узла не годится для TLS: {}", url.host))?;
-    let session = rustls::ClientConnection::new(Arc::clone(&TLS_CONFIG), server_name)
+    let session = rustls::ClientConnection::new(TLS_CONFIG.clone()?, server_name)
         .map_err(|e| format!("Не удалось установить защищённое соединение: {e}"))?;
 
     Ok(Connection::Tls(Box::new(rustls::StreamOwned::new(
@@ -395,6 +400,12 @@ fn decode_chunked(body: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tls_config_creates_client_without_network() {
+        let name = rustls::pki_types::ServerName::try_from("example.org").unwrap();
+        rustls::ClientConnection::new(TLS_CONFIG.clone().unwrap(), name).unwrap();
+    }
 
     #[test]
     fn parse_url_basic() {
