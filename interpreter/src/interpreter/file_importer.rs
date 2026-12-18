@@ -178,11 +178,11 @@ impl FileImporter {
 
         // Load module
         self.import_stack.push(resolved.clone());
-        let module = self.load_module(&resolved, alias)?;
+        let result = self.load_module(&resolved, alias);
         self.import_stack.pop();
 
         // Cache
-        let module = Arc::new(module);
+        let module = Arc::new(result?);
         self.loaded.insert(resolved.clone(), module.clone());
 
         // Register alias
@@ -364,6 +364,18 @@ impl Default for FileImporter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_import_can_be_retried() {
+        let dir = std::env::temp_dir().join(format!("kumir-import-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let mut importer = FileImporter::with_base_dir(&dir);
+        assert!(importer.import("./retry.kum", None).is_err());
+        assert!(importer.import_stack.is_empty());
+        fs::write(dir.join("retry.kum"), "алг Тест\nнач\nвывод 42\nкон\n").unwrap();
+        importer.import("./retry.kum", None).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn test_file_importer_creation() {
