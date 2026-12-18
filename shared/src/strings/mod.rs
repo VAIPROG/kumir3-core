@@ -309,19 +309,9 @@ impl StringOperations {
             return if s.is_empty() { 0 } else { 1 };
         }
 
-        let chars: Vec<char> = s.chars().collect();
-        let frag_chars: Vec<char> = frag.chars().collect();
-
-        if frag_chars.len() > chars.len() {
-            return 0;
-        }
-
-        for i in 0..=(chars.len() - frag_chars.len()) {
-            if chars[i..i + frag_chars.len()] == frag_chars[..] {
-                return (i + 1) as i64; // Индексация с 1
-            }
-        }
-        0
+        // find возвращает смещение в байтах, Кумир считает символы с единицы.
+        s.find(frag)
+            .map_or(0, |offset| s[..offset].chars().count() as i64 + 1)
     }
 
     /// позиция после(цел start, лит s, лит frag) — позиция вхождения после позиции start.

@@ -166,6 +166,8 @@ fn test_swap_case() {
 
 #[test]
 fn test_position_found() {
+    assert_eq!(StringOperations::position("🦀я🦀я", "я🦀"), 2);
+    assert_eq!(StringOperations::position("е\u{301}ж", "ж"), 3);
     assert_eq!(StringOperations::position("Hello World", "World"), 7);
     assert_eq!(StringOperations::position("Hello World", "Hello"), 1);
     assert_eq!(StringOperations::position("Hello World", "o"), 5);
