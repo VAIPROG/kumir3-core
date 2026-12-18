@@ -17,13 +17,13 @@ about: Submit a change to kumir3-core
 
 ## 🔗 Related Issues
 
-- Fixes #- Related to #
+Link related issues where applicable.
 
 ## 🧪 Technical Depth & Testing
 
 ### Validation Plan
 
-1. **Unit Tests:** `cargo test -p kumir3-core`
+1. **Unit Tests:** `cargo test --workspace --locked`
 2. **Integration Tests:** (List specific `.kum` scripts used for E2E testing)
 3. **Manual Verification:** (Steps taken in the debugger or CLI)
 

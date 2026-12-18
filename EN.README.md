@@ -1,4 +1,4 @@
-<h1 align="center">📜 Kumir 3 | CoreLibrary — Kumir3 House Edition 🐾</h1>
+<h1 align="center"><img width="100%" src=".github/assets/kumir3-banner.webp" alt="KUMIR 3 — VAIPROG"></h1>
 
 <div align="center">
   <img src="https://img.shields.io/badge/Rust-built-orange?style=for-the-badge&logo=rust" alt="Rust built" />
@@ -40,6 +40,22 @@ It started as a heavy monolith (a total *bug-fest*), but now we are building **K
 
 ---
 
+## Build and run
+
+Install rustup and a native linker. Rust 1.100.1 is pinned in `rust-toolchain.toml`. Windows builds may also need NASM.
+
+```bash
+git clone -b dev https://github.com/VAIPROG/kumir3-core.git
+cd kumir3-core
+cargo build --release --workspace --locked
+cargo test --workspace --locked
+target/release/interpreter-cli examples/test_integration.kum
+```
+
+Run trusted code only. Libraries can access files and invoke shell commands. The interpreter supports the example above. The experimental compiler can emit IR, Rust and simple native programs via rustc. Branches and loops currently produce a diagnostic. WASM and project builds are pending.
+
+[Compiler guide](docs/COMPILER_GUIDE.md) · [Libraries](docs/USER_LIBRARIES.md) · [KITE registry](arch/kite/README.md) · [Core audit](docs/CORE_AUDIT.md) (Russian)
+
 ## ✨ What's Cooking in Kumir 3 (The Roadmap)
 
 We aren't just making an interpreter; we are building an entire ecosystem:
@@ -67,13 +83,12 @@ Kumir3 House is not about boring lectures. It's about:
 
 ---
 
-## 🚀 Our Roadmap (To the stars)
+## 🚀 Our Roadmap
 
-1. ✅ **Stable Core** (We're almost there!).
-2. 📦 **Launch of the Package Manager**.
-3. 🛠 **IDE Plugin API**.
-4. 📚 **Full database** of educational materials and tasks.
-5. 🌍 **Global Domination** (or at least being in every classroom).
+1. Compare native output, diagnostics and exit status against the interpreter.
+2. Resolve names and type expressions using KITE 2 and 4.
+3. Implement branches, loops and calls in the Rust backend.
+4. Extend libraries and developer tools.
 
 ---
 

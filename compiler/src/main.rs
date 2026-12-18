@@ -175,6 +175,28 @@ fn compile(cli: &Cli) -> Result<(), String> {
         out
     });
 
+    // Проверяем и побочные файлы до первой записи, включая ссылки на исходник.
+    for path in [
+        Some(output.clone()),
+        cli.emit_ir.then(|| output.with_extension("ir")),
+        cli.emit_rust.then(|| output.with_extension("rs")),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        match same_file::is_same_file(&cli.input, &path) {
+            Ok(true) => {
+                return Err(format!(
+                    "Нельзя перезаписать исходный файл {}",
+                    path.display()
+                ));
+            }
+            Ok(false) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Не удалось проверить {}: {e}", path.display())),
+        }
+    }
+
     // Compile
     println!("Компиляция {} → {}", cli.input.display(), output.display());
 

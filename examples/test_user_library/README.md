@@ -25,6 +25,8 @@ test_user_library/
 
 ## Использование
 
+Из корня репозитория выполните `cargo run --locked --bin interpreter-cli -- examples/use_test_library.kum`. Последняя строка — `факториал(5) = 120`. Подробнее о [поиске библиотек](../../docs/USER_LIBRARIES.md).
+
 ```kumir
 использовать "путь/к/test_user_library"
 

@@ -13,7 +13,7 @@
 use std::path::Path;
 
 use shared::codegen::ir::IrModule;
-use shared::lexer::tokenize;
+
 use shared::parser::parse;
 use shared::types::Program;
 
@@ -67,21 +67,7 @@ impl Compiler {
 
     /// Checks syntax without compilation.
     pub fn check(&self, source: &str) -> Result<(), String> {
-        // Lexical analysis
-        let tokens = tokenize(source).map_err(|e| format!("Ошибка лексера: {:?}", e))?;
-
-        if self.debug {
-            eprintln!("[DEBUG] Токенов: {}", tokens.len());
-        }
-
-        // Syntax analysis
-        let _program = parse(source).map_err(|e| format!("Ошибка парсера: {:?}", e))?;
-
-        if self.debug {
-            eprintln!("[DEBUG] AST построен успешно");
-        }
-
-        Ok(())
+        self.parse(source).map(|_| ())
     }
 
     // =========================================================================
@@ -90,44 +76,34 @@ impl Compiler {
 
     /// Compiles to native executable.
     pub fn compile_to_exe(&mut self, source: &str, output: &Path) -> Result<(), String> {
-        // Parse source code
+        let backend = RustBackend::new().with_debug(self.debug);
+        backend.compile_to_exe(self.generate_rust(source)?, output)
+    }
+
+    fn build_ir(&mut self, source: &str) -> Result<IrModule, String> {
+        self.last_ir = None;
+        self.last_rust = None;
         let program = self.parse(source)?;
+        self.ast_to_ir(&program)
+    }
 
-        // Transform to IR
-        let ir_module = self.ast_to_ir(&program)?;
-        self.last_ir = Some(ir_module.clone());
-
-        // Optimize IR
-        let optimized = self.optimize_ir(ir_module)?;
-
-        // Generate Rust code
-        let rust_backend = RustBackend::new();
-        let rust_code = rust_backend.generate(&optimized)?;
-        self.last_rust = Some(rust_code.clone());
-
-        // Compile Rust code to executable
-        rust_backend.compile_to_exe(&rust_code, output)?;
-
-        Ok(())
+    fn generate_rust(&mut self, source: &str) -> Result<&str, String> {
+        let ir = self.build_ir(source)?;
+        let optimized = self.optimize_ir(ir)?;
+        let code = RustBackend::new().generate(self.last_ir.insert(optimized))?;
+        Ok(self.last_rust.insert(code))
     }
 
     /// Compiles to WebAssembly module.
     pub fn compile_to_wasm(&mut self, source: &str, _output: &Path) -> Result<(), String> {
-        let program = self.parse(source)?;
-        let ir_module = self.ast_to_ir(&program)?;
-        self.last_ir = Some(ir_module.clone());
-
-        let _optimized = self.optimize_ir(ir_module)?;
-
+        self.last_ir = Some(self.build_ir(source)?);
         // TODO: WASM backend
         Err("WASM backend пока не реализован".to_string())
     }
 
     /// Compiles to IR (intermediate representation).
     pub fn compile_to_ir(&mut self, source: &str, output: &Path) -> Result<(), String> {
-        let program = self.parse(source)?;
-        let ir_module = self.ast_to_ir(&program)?;
-
+        let ir_module = self.build_ir(source)?;
         // Write IR to file
         let ir_text = format!("{:#?}", ir_module);
         std::fs::write(output, ir_text).map_err(|e| format!("Не удалось записать IR: {}", e))?;
@@ -138,20 +114,8 @@ impl Compiler {
 
     /// Compiles to Rust source code.
     pub fn compile_to_rust(&mut self, source: &str, output: &Path) -> Result<(), String> {
-        let program = self.parse(source)?;
-        let ir_module = self.ast_to_ir(&program)?;
-        self.last_ir = Some(ir_module.clone());
-
-        let optimized = self.optimize_ir(ir_module)?;
-
-        let rust_backend = RustBackend::new();
-        let rust_code = rust_backend.generate(&optimized)?;
-
-        std::fs::write(output, &rust_code)
-            .map_err(|e| format!("Не удалось записать Rust код: {}", e))?;
-
-        self.last_rust = Some(rust_code);
-        Ok(())
+        std::fs::write(output, self.generate_rust(source)?)
+            .map_err(|e| format!("Не удалось записать Rust код: {e}"))
     }
 
     // =========================================================================

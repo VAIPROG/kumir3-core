@@ -113,12 +113,12 @@ impl U256 {
         let bit_shift = shift % 64;
         let mut out = [0u64; 4];
 
-        for i in 0..4 {
+        for (i, &limb) in self.d.iter().enumerate() {
             let dest = i + limb_shift;
             if dest < 4 {
-                out[dest] |= self.d[i] << bit_shift;
+                out[dest] |= limb << bit_shift;
                 if bit_shift > 0 && dest + 1 < 4 {
-                    out[dest + 1] |= self.d[i] >> (64 - bit_shift);
+                    out[dest + 1] |= limb >> (64 - bit_shift);
                 }
             }
         }

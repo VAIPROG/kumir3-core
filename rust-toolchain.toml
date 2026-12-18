@@ -8,6 +8,6 @@
 # `cargo test`, починить новые замечания и закоммитить одним изменением.
 # Еженедельная задача `toolchain-drift` в CI заранее показывает, что сломается.
 [toolchain]
-channel = "1.97.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

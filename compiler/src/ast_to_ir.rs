@@ -119,18 +119,18 @@ impl AstToIr {
             }
 
             Stmt::Output(exprs) => {
-                // Для каждого выражения генерируем вызов функции вывода
-                for expr in exprs {
-                    let value_var = self.convert_expr(expr, func, block_id)?;
-                    func.push_to_block(
-                        block_id,
-                        IrInstruction::Call {
-                            dest: None,
-                            func: FuncId("print".to_string()),
-                            args: vec![value_var],
-                        },
-                    );
-                }
+                let args = exprs
+                    .iter()
+                    .map(|expr| self.convert_expr(expr, func, block_id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::Call {
+                        dest: None,
+                        func: FuncId("print".to_string()),
+                        args,
+                    },
+                );
             }
 
             Stmt::Return => {

@@ -7,51 +7,19 @@ use kumir3_compiler::Compiler;
 use std::process::Command;
 
 #[test]
-#[ignore] // Игнорируем по умолчанию, так как требует rustc
 fn test_compile_and_run_simple_program() {
     let mut compiler = Compiler::new();
-
-    let source = r#"
-алг Главный
-нач
-    вывод 42
-кон
-"#;
-
-    let temp_dir = std::env::temp_dir();
-    let output = temp_dir.join("test_kumir_program");
-
-    // Компилируем в исполняемый файл
-    let result = compiler.compile_to_exe(source, &output);
-    assert!(
-        result.is_ok(),
-        "Компиляция должна пройти успешно: {:?}",
-        result
-    );
-
-    // Проверяем что файл создан
-    #[cfg(windows)]
-    let exe_path = output.with_extension("exe");
-    #[cfg(not(windows))]
-    let exe_path = output;
-
-    assert!(exe_path.exists(), "Исполняемый файл должен быть создан");
-
-    // Запускаем программу
-    let output = Command::new(&exe_path)
-        .output()
-        .expect("Не удалось запустить программу");
-
-    // Проверяем вывод
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("42"),
-        "Программа должна вывести 42, получено: {}",
-        stdout
-    );
-
-    // Удаляем временный файл
-    let _ = std::fs::remove_file(&exe_path);
+    let dir = std::env::temp_dir().join(format!("kumir-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    for entry in ["Главный", "main"] {
+        let source = format!("алг {entry}\nнач\n    вывод \"Ответ=\", 6 * 7\nкон\n");
+        compiler.compile_to_exe(&source, &exe).unwrap();
+        let output = Command::new(&exe).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "Ответ=42\n");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -78,7 +46,10 @@ fn test_compile_to_rust_code() {
 
     // Читаем и проверяем содержимое
     let rust_code = std::fs::read_to_string(&output).unwrap();
-    assert!(rust_code.contains("fn Тест("), "Должна быть функция Тест");
+    assert!(
+        rust_code.contains("fn kumir_Тест("),
+        "Должна быть функция Тест"
+    );
     assert!(rust_code.contains("let mut v"), "Должны быть переменные");
 
     // Удаляем временный файл
@@ -116,4 +87,40 @@ fn test_compile_to_ir() {
 
     // Удаляем временный файл
     let _ = std::fs::remove_file(&output);
+}
+
+#[test]
+fn reject_unsupported_branches_before_writing_rust() {
+    let mut compiler = Compiler::new();
+    let source = "алг Главный\nнач\nесли 1 > 0 то\nвывод 1\nиначе\nвывод 2\nвсе\nкон\n";
+    compiler.check(source).unwrap();
+    let path = std::env::temp_dir().join(format!("branch-{}.rs", std::process::id()));
+    let error = compiler.compile_to_rust(source, &path).unwrap_err();
+    assert!(error.contains("переход"), "{error}");
+    assert!(!path.exists());
+}
+
+#[test]
+fn cli_protects_source_before_any_write() {
+    let dir = std::env::temp_dir().join(format!("kumir-path-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let source = "алг main\nнач\nвывод 42\nкон\n";
+    let input = dir.join("program.ir");
+    std::fs::write(&input, source).unwrap();
+    let alias = dir.join("alias.rs");
+    std::fs::hard_link(&input, &alias).unwrap();
+    let rust = dir.join("program.rs");
+    for output in [&input, &alias, &rust] {
+        let result = Command::new(env!("CARGO_BIN_EXE_kumir3-compiler"))
+            .arg(&input)
+            .args(["-t", "rust", "--emit-ir", "-o"])
+            .arg(output)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("исходный файл"));
+        assert_eq!(std::fs::read_to_string(&input).unwrap(), source);
+        assert!(!rust.exists());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

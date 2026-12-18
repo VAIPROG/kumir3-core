@@ -6,7 +6,7 @@
 
 ## Основные принципы
 
-- Работайте в ветках; не пушьте прямо в `dev`/`master`.
+- Работайте в ветках; не пушьте прямо в `dev`/`main`.
 - Открывайте PR из вашей ветки или форка (мы приветствуем форки).
 - Перед крупными изменениями создайте Issue и обсудите дизайн.
 - Пишите тесты для новых фич и багфиксов.
@@ -108,8 +108,10 @@ bun tools/corpus.ts --кратко                          # только ит�
 
 ```bash
 cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo build --workspace --release --locked
 ```
 
 Поднимать версию Rust — отдельным изменением: поменять `channel`, починить новые

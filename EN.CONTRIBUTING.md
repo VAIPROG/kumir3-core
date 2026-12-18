@@ -6,7 +6,7 @@ Thanks for your interest in Kumir 3! We welcome contributions — here are the g
 
 ## Key principles
 
-- Work in branches; do not push directly to `dev`/`master`.
+- Work in branches; do not push directly to `dev`/`main`.
 - Open PRs from your branch or a fork.
 - Create an Issue for major changes and discuss the design first.
 - Add tests for new features and bug fixes.
@@ -62,6 +62,18 @@ BREAKING CHANGES must include `!` in the header or `BREAKING CHANGE:` in the foo
 ---
 
 ## Tests & CI
+
+Branch from the latest `dev` and target it in your pull request. Use rustup with the repository toolchain. Native integration tests require rustc on PATH.
+
+```bash
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --release --locked
+```
+
+Run `cargo test -p kumir3-interpreter --test corpus --locked` for the teaching corpus. When changing execution semantics, include the input, stdout, stderr, exit status and observable side effects.
 
 - Run tests locally before opening a PR.
 - Add integration/regression tests when fixing bugs or adding features.

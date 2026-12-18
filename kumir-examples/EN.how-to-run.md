@@ -1,13 +1,9 @@
-# Run guide 
-
-To run the program using the interpreter, just run the following command
+# Run from the repository root using the pinned Rust toolchain
 
 ```bash
-cargo run --bin interpreter-cli path_to_the_run_program
+cargo run --locked --bin interpreter-cli -- examples/test_integration.kum
+cargo run --locked --bin interpreter-tui -- examples/test_integration.kum
+cargo test --locked -p kumir3-interpreter --test corpus
 ```
 
-or if you want a slightly more interesting output
-
-```bash
-cargo run --bin interpreter-tui path_to_the_run_program
- ```
+[examples](../examples/) · [KITE](../arch/kite/README.md)
