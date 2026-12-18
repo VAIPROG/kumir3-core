@@ -6,10 +6,26 @@
 //! Generates Rust code from IR and compiles via rustc.
 
 use super::Backend;
-use shared::codegen::ir::{BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule};
+use crate::typecheck::{TypeChecker, ValueTypes};
+use shared::codegen::ir::{
+    BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule, IrType, VarId,
+};
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+
+/// Представление скаляра и его начальное значение в нативном коде.
+fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
+    Ok(match typ {
+        IrType::Int | IrType::Void => ("i64", "0i64"),
+        IrType::Float => ("f64", "0f64"),
+        IrType::Bool => ("bool", "false"),
+        IrType::Char => ("char", r"'\0'"),
+        IrType::String => ("&'static str", r#""""#),
+        _ => return Err(format!("Rust: тип {typ:?} пока не поддерживается")),
+    })
+}
 
 /// Бэкенд генерации Rust кода.
 pub struct RustBackend {
@@ -78,8 +94,10 @@ impl RustBackend {
         code.push_str("// Copyright (c) 2024-2026 Vadim Khristenko <just@vai-prog.ru>\n\n");
 
         // Генерируем функции
+        let checker = TypeChecker::new();
         for func in module.functions.values() {
-            self.generate_function(func, &mut code)?;
+            let types = checker.value_types(module, func)?;
+            self.generate_function(func, &types, &mut code)?;
             code.push('\n');
         }
 
@@ -99,57 +117,96 @@ impl RustBackend {
     }
 
     /// Генерирует Rust код для функции.
-    fn generate_function(&self, func: &IrFunction, code: &mut String) -> Result<(), String> {
+    fn generate_function(
+        &self,
+        func: &IrFunction,
+        types: &ValueTypes,
+        code: &mut String,
+    ) -> Result<(), String> {
         // Сохраняем регистр пользовательского имени.
         code.push_str("#[allow(non_snake_case)]\n");
         code.push_str(&format!("fn kumir_{}(", func.name));
 
         // Параметры
-        for (i, (name, _typ)) in func.params.iter().enumerate() {
+        let writes = func
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .filter_map(|instr| match instr {
+                IrInstruction::Store { dest, .. } => Some(*dest),
+                _ => None,
+            })
+            .collect::<HashSet<_>>();
+        for (i, (_, typ)) in func.params.iter().enumerate() {
             if i > 0 {
                 code.push_str(", ");
             }
-            code.push_str(&format!("{}: i64", name)); // TODO: типы параметров
+            if writes.contains(&VarId(i as u32)) {
+                code.push_str("mut ");
+            }
+            code.push_str(&format!("v{i}: {}", scalar(typ)?.0));
         }
 
-        code.push(')');
-
-        // Возвращаемый тип
-        code.push_str(" -> i64"); // TODO: правильный тип
-
-        code.push_str(" {\n");
+        let (ret, default) = scalar(&func.return_type)?;
+        code.push_str(&format!(") -> {ret} {{\n"));
 
         // Тело функции
         for block in &func.blocks {
-            self.generate_block(block, code)?;
+            self.generate_block(block, types, &writes, code)?;
         }
 
-        code.push_str("    0i64\n}\n");
+        if !func.blocks.last().is_some_and(BasicBlock::is_terminated) {
+            code.push_str(&format!("    {default}\n"));
+        }
+        code.push_str("}\n");
 
         Ok(())
     }
 
     /// Генерирует Rust код для базового блока.
-    fn generate_block(&self, block: &BasicBlock, code: &mut String) -> Result<(), String> {
+    fn generate_block(
+        &self,
+        block: &BasicBlock,
+        types: &ValueTypes,
+        writes: &HashSet<VarId>,
+        code: &mut String,
+    ) -> Result<(), String> {
         code.push_str(&format!("    // Block {} ({})\n", block.id.0, block.label));
 
         for instr in &block.instructions {
-            self.generate_instruction(instr, code)?;
+            if let IrInstruction::Alloc { dest, typ } = instr {
+                let typ = types.get(dest).unwrap_or(typ);
+                let (_, default) = scalar(typ)?;
+                let mutable = if writes.contains(dest) { "mut " } else { "" };
+                code.push_str(&format!("    let {mutable}v{} = {default};\n", dest.0));
+            } else {
+                self.generate_instruction(instr, types, code)?;
+            }
         }
 
         Ok(())
     }
 
     /// Генерирует Rust код для инструкции.
-    fn generate_instruction(&self, instr: &IrInstruction, code: &mut String) -> Result<(), String> {
+    fn generate_instruction(
+        &self,
+        instr: &IrInstruction,
+        types: &ValueTypes,
+        code: &mut String,
+    ) -> Result<(), String> {
         use shared::codegen::ir::{IrValue, UnaryOp};
 
         match instr {
-            IrInstruction::Alloc { dest, .. } => {
-                code.push_str(&format!("    let mut v{} = 0i64;\n", dest.0));
-            }
             IrInstruction::Store { src, dest } => {
-                code.push_str(&format!("    v{} = v{};\n", dest.0, src.0));
+                let cast = if matches!(
+                    (types.get(dest), types.get(src)),
+                    (Some(IrType::Float), Some(IrType::Int))
+                ) {
+                    " as f64"
+                } else {
+                    ""
+                };
+                code.push_str(&format!("    v{} = v{}{cast};\n", dest.0, src.0));
             }
             IrInstruction::Load { dest, src } => {
                 code.push_str(&format!("    let v{} = v{};\n", dest.0, src.0));
@@ -158,8 +215,8 @@ impl RustBackend {
                 let val_str = match value {
                     IrValue::Int(i) => format!("{}i64", i),
                     IrValue::Float(f) => format!("{}f64", f),
-                    IrValue::Bool(b) => (if *b { "1i64" } else { "0i64" }).to_string(),
-                    IrValue::Char(c) => format!("{c:?} as i64"),
+                    IrValue::Bool(b) => b.to_string(),
+                    IrValue::Char(c) => format!("{c:?}"),
                     IrValue::String(s) => format!("{s:?}"),
                     IrValue::Null => "0i64".to_string(),
                     _ => return Err(format!("Неподдерживаемое значение: {:?}", value)),
@@ -196,28 +253,10 @@ impl RustBackend {
                     _ => return Err(format!("Неизвестная операция: {:?}", op)),
                 };
 
-                // Для логических операций результат должен быть 0 или 1
-                if matches!(
-                    op,
-                    BinaryOp::Eq
-                        | BinaryOp::Ne
-                        | BinaryOp::Lt
-                        | BinaryOp::Gt
-                        | BinaryOp::Le
-                        | BinaryOp::Ge
-                        | BinaryOp::And
-                        | BinaryOp::Or
-                ) {
-                    code.push_str(&format!(
-                        "    let v{} = if v{} {} v{} {{ 1i64 }} else {{ 0i64 }};\n",
-                        dest.0, left.0, op_str, right.0
-                    ));
-                } else {
-                    code.push_str(&format!(
-                        "    let v{} = v{} {} v{};\n",
-                        dest.0, left.0, op_str, right.0
-                    ));
-                }
+                code.push_str(&format!(
+                    "    let v{} = v{} {} v{};\n",
+                    dest.0, left.0, op_str, right.0
+                ));
             }
             IrInstruction::UnaryOp { dest, op, operand } => {
                 let op_str = match op {
@@ -225,18 +264,10 @@ impl RustBackend {
                     UnaryOp::Not => "!",
                     _ => return Err(format!("Неизвестная унарная операция: {:?}", op)),
                 };
-
-                if matches!(op, UnaryOp::Not) {
-                    code.push_str(&format!(
-                        "    let v{} = if v{} == 0 {{ 1i64 }} else {{ 0i64 }};\n",
-                        dest.0, operand.0
-                    ));
-                } else {
-                    code.push_str(&format!(
-                        "    let v{} = {}v{};\n",
-                        dest.0, op_str, operand.0
-                    ));
-                }
+                code.push_str(&format!(
+                    "    let v{} = {}v{};\n",
+                    dest.0, op_str, operand.0
+                ));
             }
             IrInstruction::Call { dest, func, args } => {
                 // Обработка встроенных функций
@@ -248,7 +279,14 @@ impl RustBackend {
                     }
                     code.push('"');
                     for arg in args {
-                        code.push_str(&format!(", v{}", arg.0));
+                        if types.get(arg) == Some(&IrType::Bool) {
+                            code.push_str(&format!(
+                                ", if v{} {{ \"да\" }} else {{ \"нет\" }}",
+                                arg.0
+                            ));
+                        } else {
+                            code.push_str(&format!(", v{}", arg.0));
+                        }
                     }
                     code.push_str(");\n");
                     if let Some(d) = dest {
@@ -266,8 +304,13 @@ impl RustBackend {
                 } else if func_name == "assert" {
                     if let Some(arg) = args.first() {
                         code.push_str(&format!(
-                            "    assert!(v{} != 0, \"Assertion failed\");\n",
-                            arg.0
+                            "    assert!(v{}{}, \"Assertion failed\");\n",
+                            arg.0,
+                            if types.get(arg) == Some(&IrType::Bool) {
+                                ""
+                            } else {
+                                " != 0"
+                            }
                         ));
                     }
                     if let Some(d) = dest {
@@ -293,7 +336,7 @@ impl RustBackend {
                 if let Some(v) = value {
                     code.push_str(&format!("    return v{};\n", v.0));
                 } else {
-                    code.push_str("    return 0i64;\n");
+                    code.push_str("    return Default::default();\n");
                 }
             }
             IrInstruction::Branch { .. } | IrInstruction::CondBranch { .. } => {

@@ -12,8 +12,12 @@
 //         SECTION: IMPORTS
 // =============================================================================
 
+use shared::codegen::ir::{
+    BinaryOp, IrFunction, IrInstruction, IrModule, IrType, IrValue, UnaryOp, VarId,
+};
 use shared::types::value::TypeKind;
 use shared::typesys::{TypeError, TypeOp, TypeSystem};
+use std::collections::HashMap;
 
 // =============================================================================
 //         SECTION: TYPE CHECKER
@@ -63,6 +67,166 @@ impl TypeChecker {
     /// Common type of two branches (e.g. `если … то A иначе B`).
     pub fn branch_type(&self, a: &TypeKind, b: &TypeKind) -> Result<TypeKind, TypeError> {
         self.engine.common_type(a, b)
+    }
+}
+
+/// Типы временных значений принадлежат одному алгоритму. После свёртки
+/// констант таблица строится заново по фактическим инструкциям IR.
+pub(crate) type ValueTypes = HashMap<VarId, IrType>;
+
+fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
+    Some(match typ {
+        IrType::Bool => TypeKind::Bool,
+        IrType::Int => TypeKind::Int64,
+        IrType::Float => TypeKind::Float64,
+        IrType::String => TypeKind::String,
+        IrType::Char => TypeKind::Char,
+        _ => return None,
+    })
+}
+
+impl TypeChecker {
+    fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if let (Some(to), Some(from)) = (scalar_kind(target), scalar_kind(source)) {
+            self.check_assignment(&to, &from)
+                .map_err(|err| err.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Линейный проход допустим только до появления переходов между блоками.
+    pub(crate) fn value_types(
+        &self,
+        module: &IrModule,
+        function: &IrFunction,
+    ) -> Result<ValueTypes, String> {
+        if function.blocks.len() != 1 {
+            return Err("Rust: переходы между блоками пока не поддерживаются".into());
+        }
+        let mut types: ValueTypes = function
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, (_, typ))| (VarId(i as u32), typ.clone()))
+            .collect();
+        for instr in &function.blocks[0].instructions {
+            let lookup = |id: &VarId| types.get(id).cloned().unwrap_or(IrType::Unknown);
+            let (id, typ) = match instr {
+                IrInstruction::Alloc { dest, typ } => (dest, typ.clone()),
+                IrInstruction::LoadConst { dest, value } => (
+                    dest,
+                    match value {
+                        IrValue::Bool(_) => IrType::Bool,
+                        IrValue::Int(_) => IrType::Int,
+                        IrValue::Float(_) => IrType::Float,
+                        IrValue::Char(_) => IrType::Char,
+                        IrValue::String(_) => IrType::String,
+                        IrValue::Null => IrType::Unknown,
+                    },
+                ),
+                IrInstruction::Load { dest, src } => (dest, lookup(src)),
+                IrInstruction::Store { dest, src } => {
+                    let target = lookup(dest);
+                    let source = lookup(src);
+                    if target != IrType::Unknown {
+                        self.check_scalar(&target, &source)?;
+                        continue;
+                    }
+                    (dest, source)
+                }
+                IrInstruction::BinaryOp {
+                    dest,
+                    op,
+                    left,
+                    right,
+                } => {
+                    let a = lookup(left);
+                    let b = lookup(right);
+                    let result = match op {
+                        BinaryOp::And | BinaryOp::Or => {
+                            let operation = if *op == BinaryOp::And {
+                                TypeOp::And
+                            } else {
+                                TypeOp::Or
+                            };
+                            if let (Some(l), Some(r)) = (scalar_kind(&a), scalar_kind(&b)) {
+                                self.binop_result(operation, &l, &r)
+                                    .map_err(|e| e.to_string())?;
+                            }
+                            IrType::Bool
+                        }
+                        BinaryOp::Eq
+                        | BinaryOp::Ne
+                        | BinaryOp::Lt
+                        | BinaryOp::Le
+                        | BinaryOp::Gt
+                        | BinaryOp::Ge => IrType::Bool,
+                        BinaryOp::Pow => IrType::Int,
+                        _ if a == b => a,
+                        _ => IrType::Unknown,
+                    };
+                    (dest, result)
+                }
+                IrInstruction::UnaryOp {
+                    dest,
+                    op: UnaryOp::Not,
+                    operand,
+                } => {
+                    if !matches!(lookup(operand), IrType::Bool | IrType::Unknown) {
+                        return Err("Оператор «не» требует логического значения".into());
+                    }
+                    (dest, IrType::Bool)
+                }
+                IrInstruction::UnaryOp { dest, operand, .. } => (dest, lookup(operand)),
+                IrInstruction::Call { dest, func, args } => {
+                    let result = match func.0.as_str() {
+                        "input" | "ввод" => IrType::Int,
+                        "print" | "вывод" | "assert" => IrType::Void,
+                        name => {
+                            let callee = module
+                                .functions
+                                .get(name)
+                                .ok_or_else(|| format!("Неизвестный алгоритм: {name}"))?;
+                            if callee.params.len() != args.len() {
+                                return Err(format!(
+                                    "{name}: ожидалось аргументов {}, получено {}",
+                                    callee.params.len(),
+                                    args.len()
+                                ));
+                            }
+                            for ((_, param), arg) in callee.params.iter().zip(args) {
+                                self.check_scalar(param, &lookup(arg))
+                                    .map_err(|error| format!("{name}: {error}"))?;
+                                if param != &lookup(arg) {
+                                    return Err(format!(
+                                        "{name}: преобразование аргумента в {param:?} пока не поддерживается"
+                                    ));
+                                }
+                            }
+                            callee.return_type.clone()
+                        }
+                    };
+                    let Some(id) = dest else { continue };
+                    (id, result)
+                }
+                IrInstruction::Return { value: Some(id) }
+                    if function.return_type != IrType::Void =>
+                {
+                    let source = lookup(id);
+                    self.check_scalar(&function.return_type, &source)?;
+                    if source != function.return_type {
+                        return Err(format!(
+                            "{}: преобразование результата пока не поддерживается",
+                            function.name
+                        ));
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            types.insert(*id, typ);
+        }
+        Ok(types)
     }
 }
 

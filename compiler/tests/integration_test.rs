@@ -124,3 +124,82 @@ fn cli_protects_source_before_any_write() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn native_boolean_output_preserves_integers() {
+    let source = r#"алг Главный
+нач
+    лог x := 1 > 0
+    лог y := нет
+    вывод x, " / ", y, " / ", да, " / ", нет, " / ", 1, " / ", 0
+    x := не x
+    вывод x, " ", x или да, " ", да и y, " ", 2 < 1
+кон
+"#;
+    let dir = std::env::temp_dir().join(format!("kumir-bool-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    for level in 0..=3 {
+        let mut compiler = Compiler::new();
+        compiler.set_opt_level(level);
+        compiler.compile_to_exe(source, &exe).unwrap();
+        let output = Command::new(&exe).output().unwrap();
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "да / нет / да / нет / 1 / 0\nнет да нет нет\n"
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_typed_parameters_result_and_defaults() {
+    let source = r#"алг лог больше(цел x, цел y)
+нач
+    знач := x > y
+кон
+алг Главный
+нач
+    лог флаг
+    авто ответ := больше(7, 5)
+    вывод флаг, " ", ответ, " ", больше(0, 1)
+кон
+"#;
+    let dir = std::env::temp_dir().join(format!("kumir-call-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    Compiler::new().compile_to_exe(source, &exe).unwrap();
+    let output = Command::new(&exe).output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "нет да нет\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn invalid_typed_programs_do_not_write_rust() {
+    let path = std::env::temp_dir().join(format!("kumir-invalid-{}.rs", std::process::id()));
+    let mut compiler = Compiler::new();
+    for (body, message) in [
+        (
+            "конст лог x := да\nx := нет",
+            "Нельзя изменить константу 'x'",
+        ),
+        ("конст лог x := да\nввод x", "Нельзя изменить константу 'x'"),
+        ("лог флаг := 1", "нельзя присвоить"),
+        ("вывод не 1", "требует логического"),
+        ("вывод x", "Неопределённая переменная: x"),
+        ("вывод больше(да, 1)", "нельзя присвоить"),
+        ("вывод больше(1)", "аргументов"),
+    ] {
+        let source = format!(
+            "алг лог больше(цел x, цел y)\nнач\nзнач := x > y\nкон\nалг Главный\nнач\n{body}\nкон\n"
+        );
+        compiler.check(&source).unwrap();
+        let err = compiler.compile_to_rust(&source, &path).unwrap_err();
+        assert!(err.contains(message), "{body}: {err}");
+        assert!(!path.exists());
+    }
+}

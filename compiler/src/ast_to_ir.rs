@@ -9,8 +9,24 @@
 use shared::codegen::ir::{
     BinaryOp, BlockId, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue, UnaryOp, VarId,
 };
-use shared::types::{Algorithm, Expr, Program, Stmt, Value};
-use std::collections::HashMap;
+use shared::types::{Algorithm, Expr, Program, Stmt, TypeKind, Value};
+use std::collections::{HashMap, HashSet};
+
+fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
+    Ok(match kind {
+        TypeKind::Bool => IrType::Bool,
+        TypeKind::Char => IrType::Char,
+        TypeKind::String => IrType::String,
+        TypeKind::Float64 => IrType::Float,
+        TypeKind::Int64 => IrType::Int,
+        _ => {
+            return Err(format!(
+                "IR: тип {} пока не поддерживается",
+                kind.russian_name()
+            ));
+        }
+    })
+}
 
 /// Конвертер AST → IR.
 pub struct AstToIr {
@@ -20,6 +36,7 @@ pub struct AstToIr {
     block_counter: u32,
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
+    constants: HashSet<VarId>,
 }
 
 impl AstToIr {
@@ -29,6 +46,7 @@ impl AstToIr {
             var_counter: 0,
             block_counter: 0,
             var_map: HashMap::new(),
+            constants: HashSet::new(),
         }
     }
 
@@ -49,16 +67,35 @@ impl AstToIr {
     fn convert_algorithm(&mut self, alg: &Algorithm) -> Result<IrFunction, String> {
         // Сбрасываем состояние для новой функции
         self.var_map.clear();
+        self.constants.clear();
         self.var_counter = 0;
         self.block_counter = 0;
 
-        let params: Vec<(String, IrType)> = alg
+        let params = alg
             .params
             .iter()
-            .map(|p| (p.name.to_string(), IrType::Int)) // TODO: правильные типы
-            .collect();
-
-        let return_type = IrType::Void; // TODO: определить из алгоритма
+            .map(|p| {
+                if p.mode != shared::types::ParamMode::In {
+                    return Err(format!(
+                        "Параметр {}: режим {:?} пока не поддерживается",
+                        p.name, p.mode
+                    ));
+                }
+                let typ = p
+                    .type_kind
+                    .as_ref()
+                    .map(scalar_type)
+                    .transpose()?
+                    .unwrap_or(IrType::Unknown);
+                Ok((p.name.to_string(), typ))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let return_type = alg
+            .return_type
+            .as_ref()
+            .map(scalar_type)
+            .transpose()?
+            .unwrap_or(IrType::Void);
 
         let mut func = IrFunction::new(&alg.name, params, return_type);
 
@@ -79,6 +116,15 @@ impl AstToIr {
         Ok(func)
     }
 
+    /// KITE 4 §3.5. Запись через ввод подчиняется тем же правилам, что и присваивание.
+    fn writable(&self, name: &str) -> Result<Option<VarId>, String> {
+        let var = self.var_map.get(name).copied();
+        if var.is_some_and(|id| self.constants.contains(&id)) {
+            return Err(format!("Нельзя изменить константу '{name}'"));
+        }
+        Ok(var)
+    }
+
     /// Конвертирует инструкцию в IR.
     fn convert_stmt(
         &mut self,
@@ -92,7 +138,7 @@ impl AstToIr {
                 let value_var = self.convert_expr(expr, func, block_id)?;
 
                 // Получаем или создаём переменную
-                let dest_var = if let Some(&var) = self.var_map.get(name) {
+                let dest_var = if let Some(var) = self.writable(name)? {
                     var
                 } else {
                     let var = self.alloc_var();
@@ -102,7 +148,7 @@ impl AstToIr {
                         block_id,
                         IrInstruction::Alloc {
                             dest: var,
-                            typ: IrType::Int, // TODO: определить тип
+                            typ: IrType::Unknown,
                         },
                     );
                     var
@@ -345,7 +391,7 @@ impl AstToIr {
                     );
 
                     // Получаем или создаём переменную
-                    let dest_var = if let Some(&var) = self.var_map.get(var_name) {
+                    let dest_var = if let Some(var) = self.writable(var_name)? {
                         var
                     } else {
                         let var = self.alloc_var();
@@ -371,21 +417,23 @@ impl AstToIr {
             }
 
             Stmt::VarDecl {
-                type_kind: _,
+                type_kind,
                 names,
                 init,
-                modifiers: _,
+                modifiers,
             } => {
                 for name in names {
                     let var = self.alloc_var();
                     self.var_map.insert(name.clone(), var);
 
-                    // TODO: конвертировать TypeKind в IrType
+                    if modifiers.constant {
+                        self.constants.insert(var);
+                    }
                     func.push_to_block(
                         block_id,
                         IrInstruction::Alloc {
                             dest: var,
-                            typ: IrType::Int,
+                            typ: scalar_type(type_kind)?,
                         },
                     );
 
@@ -496,17 +544,20 @@ impl AstToIr {
             Stmt::AutoVarDecl {
                 name,
                 init,
-                modifiers: _,
+                modifiers,
             } => {
                 let init_var = self.convert_expr(init, func, block_id)?;
                 let var = self.alloc_var();
                 self.var_map.insert(name.clone(), var);
+                if modifiers.constant {
+                    self.constants.insert(var);
+                }
 
                 func.push_to_block(
                     block_id,
                     IrInstruction::Alloc {
                         dest: var,
-                        typ: IrType::Int, // TODO: вывод типа
+                        typ: IrType::Unknown,
                     },
                 );
                 func.push_to_block(
