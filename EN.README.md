@@ -1,4 +1,4 @@
-<h1 align="center">📜 Kumir 3 | CoreLibrary — Kumir3 House Edition 🐾</h1>
+<h1 align="center"><img width="100%" src=".github/assets/kumir3-banner.webp" alt="KUMIR 3 — VAIPROG"></h1>
 
 <div align="center">
   <img src="https://img.shields.io/badge/Rust-built-orange?style=for-the-badge&logo=rust" alt="Rust built" />
