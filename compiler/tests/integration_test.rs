@@ -88,3 +88,14 @@ fn test_compile_to_ir() {
     // Удаляем временный файл
     let _ = std::fs::remove_file(&output);
 }
+
+#[test]
+fn reject_unsupported_branches_before_writing_rust() {
+    let mut compiler = Compiler::new();
+    let source = "алг Главный\nнач\nесли 1 > 0 то\nвывод 1\nиначе\nвывод 2\nвсе\nкон\n";
+    compiler.check(source).unwrap();
+    let path = std::env::temp_dir().join(format!("branch-{}.rs", std::process::id()));
+    let error = compiler.compile_to_rust(source, &path).unwrap_err();
+    assert!(error.contains("переход"), "{error}");
+    assert!(!path.exists());
+}

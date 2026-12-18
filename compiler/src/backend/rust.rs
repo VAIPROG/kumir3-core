@@ -297,26 +297,14 @@ impl RustBackend {
                     code.push_str("    return 0i64;\n");
                 }
             }
-            IrInstruction::Branch { target } => {
-                code.push_str(&format!("    // goto block {}\n", target.0));
+            IrInstruction::Branch { .. } | IrInstruction::CondBranch { .. } => {
+                return Err("Rust: переходы между блоками пока не поддерживаются".into());
             }
-            IrInstruction::CondBranch {
-                condition,
-                then_block,
-                else_block,
-            } => {
-                code.push_str(&format!("    if v{} != 0 {{\n", condition.0));
-                code.push_str(&format!("        // goto block {}\n", then_block.0));
-                code.push_str("    } else {\n");
-                code.push_str(&format!("        // goto block {}\n", else_block.0));
-                code.push_str("    }\n");
-            }
+            // AstToIr помечает так операции без реализации. Их пропуск меняет программу.
             IrInstruction::Comment(text) => {
-                code.push_str(&format!("    // {}\n", text));
+                return Err(format!("Rust: операция пока не реализована: {text}"));
             }
-            _ => {
-                code.push_str(&format!("    // TODO: {:?}\n", instr));
-            }
+            _ => return Err(format!("Rust: неподдерживаемая инструкция {instr:?}")),
         }
 
         Ok(())
