@@ -7,51 +7,19 @@ use kumir3_compiler::Compiler;
 use std::process::Command;
 
 #[test]
-#[ignore] // Игнорируем по умолчанию, так как требует rustc
 fn test_compile_and_run_simple_program() {
     let mut compiler = Compiler::new();
-
-    let source = r#"
-алг Главный
-нач
-    вывод 42
-кон
-"#;
-
-    let temp_dir = std::env::temp_dir();
-    let output = temp_dir.join("test_kumir_program");
-
-    // Компилируем в исполняемый файл
-    let result = compiler.compile_to_exe(source, &output);
-    assert!(
-        result.is_ok(),
-        "Компиляция должна пройти успешно: {:?}",
-        result
-    );
-
-    // Проверяем что файл создан
-    #[cfg(windows)]
-    let exe_path = output.with_extension("exe");
-    #[cfg(not(windows))]
-    let exe_path = output;
-
-    assert!(exe_path.exists(), "Исполняемый файл должен быть создан");
-
-    // Запускаем программу
-    let output = Command::new(&exe_path)
-        .output()
-        .expect("Не удалось запустить программу");
-
-    // Проверяем вывод
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("42"),
-        "Программа должна вывести 42, получено: {}",
-        stdout
-    );
-
-    // Удаляем временный файл
-    let _ = std::fs::remove_file(&exe_path);
+    let dir = std::env::temp_dir().join(format!("kumir-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    for entry in ["Главный", "main"] {
+        let source = format!("алг {entry}\nнач\n    вывод \"Ответ=\", 6 * 7\nкон\n");
+        compiler.compile_to_exe(&source, &exe).unwrap();
+        let output = Command::new(&exe).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "Ответ=42\n");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -78,7 +46,10 @@ fn test_compile_to_rust_code() {
 
     // Читаем и проверяем содержимое
     let rust_code = std::fs::read_to_string(&output).unwrap();
-    assert!(rust_code.contains("fn Тест("), "Должна быть функция Тест");
+    assert!(
+        rust_code.contains("fn kumir_Тест("),
+        "Должна быть функция Тест"
+    );
     assert!(rust_code.contains("let mut v"), "Должны быть переменные");
 
     // Удаляем временный файл

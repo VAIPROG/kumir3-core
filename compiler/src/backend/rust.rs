@@ -7,8 +7,9 @@
 
 use super::Backend;
 use shared::codegen::ir::{BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule};
+use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// Бэкенд генерации Rust кода.
 pub struct RustBackend {
@@ -33,26 +34,30 @@ impl RustBackend {
             eprintln!("[Rust Backend] Компиляция через rustc...");
         }
 
-        // Создаём временный файл с Rust кодом
-        let temp_dir = std::env::temp_dir();
-        let temp_file = temp_dir.join("kumir_temp.rs");
-
-        std::fs::write(&temp_file, rust_code)
-            .map_err(|e| format!("Не удалось создать временный файл: {}", e))?;
-
-        // Компилируем через rustc
-        let status = Command::new("rustc")
-            .arg(&temp_file)
+        let mut child = Command::new("rustc")
+            .stdin(Stdio::piped())
+            .arg("-")
             .arg("-o")
             .arg(output)
             .arg("-C")
             .arg("opt-level=2")
-            .status()
+            .spawn()
             .map_err(|e| format!("Не удалось запустить rustc: {}", e))?;
 
-        // Удаляем временный файл
-        let _ = std::fs::remove_file(&temp_file);
-
+        // Закрываем stdin до ожидания и забираем статус даже при обрыве канала.
+        let write_result = child
+            .stdin
+            .take()
+            .ok_or_else(|| "Нет stdin rustc".to_string())
+            .and_then(|mut stdin| {
+                stdin
+                    .write_all(rust_code.as_bytes())
+                    .map_err(|e| format!("Ошибка записи в rustc: {e}"))
+            });
+        let status = child
+            .wait()
+            .map_err(|e| format!("Ошибка ожидания rustc: {e}"))?;
+        write_result?;
         if !status.success() {
             return Err("rustc завершился с ошибкой".to_string());
         }
@@ -72,8 +77,7 @@ impl RustBackend {
         code.push_str("// Сгенерировано компилятором Kumir 3\n");
         code.push_str("// Copyright (c) 2024-2026 Vadim Khristenko <just@vai-prog.ru>\n\n");
 
-        // Импорты
-        code.push_str("use std::io::{self, Write};\n\n");
+        code.push_str("#![allow(non_snake_case)]\n\n");
 
         // Генерируем функции
         for func in module.functions.values() {
@@ -86,9 +90,9 @@ impl RustBackend {
         {
             code.push_str("fn main() {\n");
             if module.functions.contains_key("Главный") {
-                code.push_str("    Главный();\n");
+                code.push_str("    kumir_Главный();\n");
             } else {
-                code.push_str("    main();\n");
+                code.push_str("    kumir_main();\n");
             }
             code.push_str("}\n");
         }
@@ -99,7 +103,7 @@ impl RustBackend {
     /// Генерирует Rust код для функции.
     fn generate_function(&self, func: &IrFunction, code: &mut String) -> Result<(), String> {
         // Сигнатура функции
-        code.push_str(&format!("fn {}(", func.name));
+        code.push_str(&format!("fn kumir_{}(", func.name));
 
         // Параметры
         for (i, (name, _typ)) in func.params.iter().enumerate() {
@@ -121,7 +125,7 @@ impl RustBackend {
             self.generate_block(block, code)?;
         }
 
-        code.push_str("}\n");
+        code.push_str("    0i64\n}\n");
 
         Ok(())
     }
@@ -156,8 +160,8 @@ impl RustBackend {
                     IrValue::Int(i) => format!("{}i64", i),
                     IrValue::Float(f) => format!("{}f64", f),
                     IrValue::Bool(b) => (if *b { "1i64" } else { "0i64" }).to_string(),
-                    IrValue::Char(c) => format!("'{}' as i64", c),
-                    IrValue::String(s) => format!("\"{}\"", s.replace("\"", "\\\"")),
+                    IrValue::Char(c) => format!("{c:?} as i64"),
+                    IrValue::String(s) => format!("{s:?}"),
                     IrValue::Null => "0i64".to_string(),
                     _ => return Err(format!("Неподдерживаемое значение: {:?}", value)),
                 };
@@ -239,16 +243,22 @@ impl RustBackend {
                 // Обработка встроенных функций
                 let func_name = &func.0;
                 if func_name == "print" || func_name == "вывод" {
-                    for arg in args {
-                        code.push_str(&format!("    println!(\"{{:?}}\", v{});\n", arg.0));
+                    code.push_str("    println!(\"");
+                    for _ in args {
+                        code.push_str("{}");
                     }
+                    code.push('"');
+                    for arg in args {
+                        code.push_str(&format!(", v{}", arg.0));
+                    }
+                    code.push_str(");\n");
                     if let Some(d) = dest {
                         code.push_str(&format!("    let v{} = 0i64;\n", d.0));
                     }
                 } else if func_name == "input" || func_name == "ввод" {
                     if let Some(d) = dest {
                         code.push_str("    let mut input = String::new();\n");
-                        code.push_str("    io::stdin().read_line(&mut input).unwrap();\n");
+                        code.push_str("    std::io::stdin().read_line(&mut input).unwrap();\n");
                         code.push_str(&format!(
                             "    let v{} = input.trim().parse::<i64>().unwrap_or(0);\n",
                             d.0
@@ -267,9 +277,9 @@ impl RustBackend {
                 } else {
                     // Обычный вызов функции
                     if let Some(d) = dest {
-                        code.push_str(&format!("    let v{} = {}(", d.0, func_name));
+                        code.push_str(&format!("    let v{} = kumir_{}(", d.0, func_name));
                     } else {
-                        code.push_str(&format!("    {}(", func_name));
+                        code.push_str(&format!("    kumir_{}(", func_name));
                     }
                     for (i, arg) in args.iter().enumerate() {
                         if i > 0 {
