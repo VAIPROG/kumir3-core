@@ -77,8 +77,6 @@ impl RustBackend {
         code.push_str("// Сгенерировано компилятором Kumir 3\n");
         code.push_str("// Copyright (c) 2024-2026 Vadim Khristenko <just@vai-prog.ru>\n\n");
 
-        code.push_str("#![allow(non_snake_case)]\n\n");
-
         // Генерируем функции
         for func in module.functions.values() {
             self.generate_function(func, &mut code)?;
@@ -102,7 +100,8 @@ impl RustBackend {
 
     /// Генерирует Rust код для функции.
     fn generate_function(&self, func: &IrFunction, code: &mut String) -> Result<(), String> {
-        // Сигнатура функции
+        // Сохраняем регистр пользовательского имени.
+        code.push_str("#[allow(non_snake_case)]\n");
         code.push_str(&format!("fn kumir_{}(", func.name));
 
         // Параметры
