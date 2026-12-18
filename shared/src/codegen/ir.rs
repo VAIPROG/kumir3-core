@@ -144,6 +144,16 @@ pub enum IrInstruction {
         right: VarId,
     },
 
+    /// Правая часть «и» или «или» выполняется только при необходимости.
+    /// Её временные значения не видны за пределами выражения.
+    ShortCircuit {
+        dest: VarId,
+        op: BinaryOp,
+        left: VarId,
+        rhs: Vec<IrInstruction>,
+        right: VarId,
+    },
+
     /// Унарная операция: %dest = op %operand
     UnaryOp {
         dest: VarId,

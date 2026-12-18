@@ -72,64 +72,53 @@ impl IrOptimizer {
 
     /// Свёртка констант.
     fn constant_folding(&self, func: &mut IrFunction) {
-        let mut constants: HashMap<VarId, IrValue> = HashMap::new();
-
         for block in &mut func.blocks {
-            let mut new_instructions = Vec::new();
+            self.fold_instructions(&mut block.instructions);
+        }
+    }
 
-            for instr in &block.instructions {
-                match instr {
-                    // Запоминаем константы
-                    IrInstruction::LoadConst { dest, value } => {
+    /// Не переносим значения за границы ленивого операнда и не клонируем его тело.
+    fn fold_instructions(&self, instructions: &mut [IrInstruction]) {
+        let mut constants = HashMap::new();
+        for instr in instructions {
+            let (dest, value) = match instr {
+                IrInstruction::LoadConst { dest, value } => {
+                    if matches!(
+                        value,
+                        IrValue::Int(_) | IrValue::Float(_) | IrValue::Bool(_)
+                    ) {
                         constants.insert(*dest, value.clone());
-                        new_instructions.push(instr.clone());
                     }
-
-                    // Свёртка бинарных операций
-                    IrInstruction::BinaryOp {
-                        dest,
-                        op,
-                        left,
-                        right,
-                    } => {
-                        if let (Some(left_val), Some(right_val)) =
-                            (constants.get(left), constants.get(right))
-                            && let Some(result) = self.fold_binary_op(*op, left_val, right_val)
-                        {
-                            // Заменяем операцию на константу
-                            constants.insert(*dest, result.clone());
-                            new_instructions.push(IrInstruction::LoadConst {
-                                dest: *dest,
-                                value: result,
-                            });
-                            continue;
-                        }
-                        new_instructions.push(instr.clone());
-                    }
-
-                    // Свёртка унарных операций
-                    IrInstruction::UnaryOp { dest, op, operand } => {
-                        if let Some(operand_val) = constants.get(operand)
-                            && let Some(result) = self.fold_unary_op(*op, operand_val)
-                        {
-                            constants.insert(*dest, result.clone());
-                            new_instructions.push(IrInstruction::LoadConst {
-                                dest: *dest,
-                                value: result,
-                            });
-                            continue;
-                        }
-                        new_instructions.push(instr.clone());
-                    }
-
-                    // Остальные инструкции
-                    _ => {
-                        new_instructions.push(instr.clone());
-                    }
+                    continue;
                 }
+                IrInstruction::ShortCircuit { rhs, .. } => {
+                    self.fold_instructions(rhs);
+                    continue;
+                }
+                IrInstruction::BinaryOp {
+                    dest,
+                    op,
+                    left,
+                    right,
+                } => (
+                    *dest,
+                    constants
+                        .get(left)
+                        .zip(constants.get(right))
+                        .and_then(|(a, b)| self.fold_binary_op(*op, a, b)),
+                ),
+                IrInstruction::UnaryOp { dest, op, operand } => (
+                    *dest,
+                    constants
+                        .get(operand)
+                        .and_then(|arg| self.fold_unary_op(*op, arg)),
+                ),
+                _ => continue,
+            };
+            if let Some(value) = value {
+                constants.insert(dest, value.clone());
+                *instr = IrInstruction::LoadConst { dest, value };
             }
-
-            block.instructions = new_instructions;
         }
     }
 
@@ -222,9 +211,15 @@ impl IrOptimizer {
         // Находим используемые переменные
         let mut used_vars: HashSet<VarId> = HashSet::new();
 
-        for block in &func.blocks {
-            for instr in &block.instructions {
+        fn collect_uses(instructions: &[IrInstruction], used_vars: &mut HashSet<VarId>) {
+            for instr in instructions {
                 match instr {
+                    IrInstruction::ShortCircuit {
+                        left, right, rhs, ..
+                    } => {
+                        used_vars.extend([*left, *right]);
+                        collect_uses(rhs, used_vars);
+                    }
                     IrInstruction::Load { src, .. } => {
                         used_vars.insert(*src);
                     }
@@ -253,6 +248,10 @@ impl IrOptimizer {
                     _ => {}
                 }
             }
+        }
+
+        for block in &func.blocks {
+            collect_uses(&block.instructions, &mut used_vars);
         }
 
         // Удаляем неиспользуемые Alloc инструкции

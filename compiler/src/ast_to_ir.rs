@@ -656,21 +656,32 @@ impl AstToIr {
 
             Expr::BinaryOp(left, op, right) => {
                 let left_var = self.convert_expr(left, func, block_id)?;
+                let op = self.convert_binary_op_token(op)?;
+                let start = func.blocks[block_id.0 as usize].instructions.len();
                 let right_var = self.convert_expr(right, func, block_id)?;
                 let dest = self.alloc_var();
 
-                let ir_op = self.convert_binary_op_token(op)?;
-
-                func.push_to_block(
-                    block_id,
+                let instr = if matches!(op, BinaryOp::And | BinaryOp::Or) {
+                    // Вызовы справа должны оставаться внутри ленивого выражения.
+                    let rhs = func.blocks[block_id.0 as usize]
+                        .instructions
+                        .split_off(start);
+                    IrInstruction::ShortCircuit {
+                        dest,
+                        op,
+                        left: left_var,
+                        rhs,
+                        right: right_var,
+                    }
+                } else {
                     IrInstruction::BinaryOp {
                         dest,
-                        op: ir_op,
+                        op,
                         left: left_var,
                         right: right_var,
-                    },
-                );
-
+                    }
+                };
+                func.push_to_block(block_id, instr);
                 Ok(dest)
             }
 

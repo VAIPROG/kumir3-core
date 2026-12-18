@@ -136,22 +136,11 @@ fn native_boolean_output_preserves_integers() {
     вывод x, " ", x или да, " ", да и y, " ", 2 < 1
 кон
 "#;
-    let dir = std::env::temp_dir().join(format!("kumir-bool-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    for level in 0..=3 {
-        let mut compiler = Compiler::new();
-        compiler.set_opt_level(level);
-        compiler.compile_to_exe(source, &exe).unwrap();
-        let output = Command::new(&exe).output().unwrap();
-        assert!(output.status.success());
-        assert!(output.stderr.is_empty());
-        assert_eq!(
-            String::from_utf8(output.stdout).unwrap(),
-            "да / нет / да / нет / 1 / 0\nнет да нет нет\n"
-        );
-    }
-    std::fs::remove_dir_all(dir).unwrap();
+    assert_native_output(
+        "bool",
+        source,
+        "да / нет / да / нет / 1 / 0\nнет да нет нет\n",
+    );
 }
 
 #[test]
@@ -167,15 +156,7 @@ fn native_typed_parameters_result_and_defaults() {
     вывод флаг, " ", ответ, " ", больше(0, 1)
 кон
 "#;
-    let dir = std::env::temp_dir().join(format!("kumir-call-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    Compiler::new().compile_to_exe(source, &exe).unwrap();
-    let output = Command::new(&exe).output().unwrap();
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "нет да нет\n");
-    std::fs::remove_dir_all(dir).unwrap();
+    assert_native_output("call", source, "нет да нет\n");
 }
 
 #[test]
@@ -202,4 +183,30 @@ fn invalid_typed_programs_do_not_write_rust() {
         assert!(err.contains(message), "{body}: {err}");
         assert!(!path.exists());
     }
+}
+
+#[test]
+fn native_short_circuit_matches_corpus() {
+    let source = include_str!("../../examples/corpus/2-tipy/logicheskie/vyzovy-v-vyrazheniyah.kum");
+    assert_native_output("lazy", source, "да\nнет\nвызов\nда\nвызов\nнет\n");
+}
+
+fn assert_native_output(case: &str, source: &str, expected: &str) {
+    let dir = std::env::temp_dir().join(format!("kumir-{case}-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let mut compiler = Compiler::new();
+    for level in 0..=3 {
+        compiler.set_opt_level(level);
+        compiler.compile_to_exe(source, &exe).unwrap();
+        let output = Command::new(&exe).output().unwrap();
+        assert!(output.status.success(), "{case} -O {level}: {output:?}");
+        assert!(output.stderr.is_empty(), "{case} -O {level}: {output:?}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            expected,
+            "{case} -O {level}"
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

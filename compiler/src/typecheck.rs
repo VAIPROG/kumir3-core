@@ -109,7 +109,26 @@ impl TypeChecker {
             .enumerate()
             .map(|(i, (_, typ))| (VarId(i as u32), typ.clone()))
             .collect();
-        for instr in &function.blocks[0].instructions {
+        self.infer_instructions(
+            module,
+            function,
+            &function.blocks[0].instructions,
+            &mut types,
+        )?;
+        Ok(types)
+    }
+
+    fn infer_instructions(
+        &self,
+        module: &IrModule,
+        function: &IrFunction,
+        instructions: &[IrInstruction],
+        types: &mut ValueTypes,
+    ) -> Result<(), String> {
+        for instr in instructions {
+            if let IrInstruction::ShortCircuit { rhs, .. } = instr {
+                self.infer_instructions(module, function, rhs, types)?;
+            }
             let lookup = |id: &VarId| types.get(id).cloned().unwrap_or(IrType::Unknown);
             let (id, typ) = match instr {
                 IrInstruction::Alloc { dest, typ } => (dest, typ.clone()),
@@ -134,7 +153,14 @@ impl TypeChecker {
                     }
                     (dest, source)
                 }
-                IrInstruction::BinaryOp {
+                IrInstruction::ShortCircuit {
+                    dest,
+                    op,
+                    left,
+                    right,
+                    ..
+                }
+                | IrInstruction::BinaryOp {
                     dest,
                     op,
                     left,
@@ -226,7 +252,7 @@ impl TypeChecker {
             };
             types.insert(*id, typ);
         }
-        Ok(types)
+        Ok(())
     }
 }
 

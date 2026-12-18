@@ -223,6 +223,27 @@ impl RustBackend {
                 };
                 code.push_str(&format!("    let v{} = {};\n", dest.0, val_str));
             }
+            IrInstruction::ShortCircuit {
+                dest,
+                op,
+                left,
+                rhs,
+                right,
+            } => {
+                let operator = match op {
+                    BinaryOp::And => "&&",
+                    BinaryOp::Or => "||",
+                    _ => return Err(format!("Ожидалось «и» или «или», получено {op:?}")),
+                };
+                code.push_str(&format!(
+                    "    let v{} = v{} {operator} {{\n",
+                    dest.0, left.0
+                ));
+                for nested in rhs {
+                    self.generate_instruction(nested, types, code)?;
+                }
+                code.push_str(&format!("        v{}\n    }};\n", right.0));
+            }
             IrInstruction::BinaryOp {
                 dest,
                 op,
