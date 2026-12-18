@@ -99,3 +99,28 @@ fn reject_unsupported_branches_before_writing_rust() {
     assert!(error.contains("переход"), "{error}");
     assert!(!path.exists());
 }
+
+#[test]
+fn cli_protects_source_before_any_write() {
+    let dir = std::env::temp_dir().join(format!("kumir-path-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let source = "алг main\nнач\nвывод 42\nкон\n";
+    let input = dir.join("program.ir");
+    std::fs::write(&input, source).unwrap();
+    let alias = dir.join("alias.rs");
+    std::fs::hard_link(&input, &alias).unwrap();
+    let rust = dir.join("program.rs");
+    for output in [&input, &alias, &rust] {
+        let result = Command::new(env!("CARGO_BIN_EXE_kumir3-compiler"))
+            .arg(&input)
+            .args(["-t", "rust", "--emit-ir", "-o"])
+            .arg(output)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("исходный файл"));
+        assert_eq!(std::fs::read_to_string(&input).unwrap(), source);
+        assert!(!rust.exists());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
