@@ -56,7 +56,7 @@
 | --- | --- |
 | `interpreter-cli` | Запуск `.kum`-программ в консоли. |
 | `interpreter-tui` | Интерактивный текстовый интерфейс. |
-| `kumir3-compiler` | Компиляция в Rust / IR / WASM. |
+| `kumir3-compiler` | Экспериментальная сборка exe через rustc, генерация Rust и IR. WASM пока недоступен. |
 
 ```bash
 # Запустить программу
@@ -67,18 +67,24 @@ interpreter-cli программа.kum
 
 ## 🛠 Сборка из исходников
 
-Нужен [Rust](https://rustup.rs/) (stable). На Windows для сетевой библиотеки также понадобится [NASM](https://www.nasm.us/).
+Нужен [Rust](https://rustup.rs/) с rustup. Версия 1.100.1 закреплена в `rust-toolchain.toml`. На Windows для сетевой библиотеки также понадобится [NASM](https://www.nasm.us/).
 
 ```bash
-git clone https://github.com/VAIPROG/kumir3-core.git
+git clone -b dev https://github.com/VAIPROG/kumir3-core.git
 cd kumir3-core
-cargo build --release            # бинарники в target/release/
-cargo test --workspace           # прогнать тесты
+cargo build --workspace --release --locked            # бинарники в target/release/
+cargo test --workspace --locked           # прогнать тесты
 ```
 
 ---
 
+Для проверки сборки запустите `target/release/interpreter-cli examples/test_integration.kum`. В PowerShell используйте `.\target\release\interpreter-cli.exe examples/test_integration.kum`.
+
+[Руководство компилятора](docs/COMPILER_GUIDE.md) · [Пользовательские библиотеки](docs/USER_LIBRARIES.md) · [Аудит ядра и план](docs/CORE_AUDIT.md)
+
 ## ⚡ Быстрый старт
+
+Следующие примеры предназначены для интерпретатора. Для нативной сборки пока начните с первого примера. Запускайте только доверенные программы. Библиотеки допускают доступ к файлам и системным командам.
 
 ```kumir
 | hello.kum
@@ -91,8 +97,8 @@ cargo test --workspace           # прогнать тесты
 **Кастомные библиотеки** — подключай свой `.kum` или папку-проект с `kumir.toml`:
 
 ```kumir
-использовать "моя_библиотека.kum"      | соседний файл
-| или: использовать "папка_проекта"    | директория с kumir.toml
+использовать "examples/test_user_library/src/lib.kum"
+| или использовать "examples/test_user_library"
 
 алг Главный
 нач
@@ -150,11 +156,10 @@ Kumir3 House — это не про скучные лекции. Это про:
 
 ## 🚀 Наш Roadmap (Путь к звездам)
 
-1. ✅ Стабильное ядро (уже близко!).
-2. 📦 Запуск пакетного менеджера.
-3. 🛠 API для плагинов IDE.
-4. 📚 Полная база учебных материалов и задач.
-5. 🌍 Мировое господство (ну, или хотя бы во всех школах).
+1. Сравнить вывод, ошибки и коды завершения компилятора и интерпретатора на учебном корпусе.
+2. Добавить разрешение имён и проверку типов по KITE 2 и 4.
+3. Реализовать условия, циклы и вызовы алгоритмов в Rust-бэкенде.
+4. Расширить поддержку библиотек и инструментов разработки.
 
 ---
 

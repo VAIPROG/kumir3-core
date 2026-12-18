@@ -39,7 +39,7 @@ In **kumir3-core**, order is paramount. We use **BDoc (BetterDoc)** — a standa
 
 ## 🦀 LLVM Compiler?
 
-Yes! We are planning a full LLVM backend. If you see strange low-level sections generating IR — do not panic. It’s just our path to world domination and native performance.
+The [compiler](../../docs/COMPILER_GUIDE.md) lowers its own IR to Rust and pipes it to rustc. Direct LLVM code generation is a future option. The next milestones are type checking and control flow.
 
 ---
 
@@ -105,7 +105,7 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/). Your com
 * `!` — **BREAKING CHANGE** (Everything broke, but it was necessary).
 
 **Branches:**
-Never work directly in `master` or `dev`! Create a branch: `feat/cute-astolfo-ui`, `fix/grumpy-cat-logic`, or simply use a fork.
+Never work directly in `main` or `dev`! Create a branch: `feat/cute-astolfo-ui`, `fix/grumpy-cat-logic`, or simply use a fork.
 
 ---
 
