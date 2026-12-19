@@ -12,6 +12,7 @@ use shared::codegen::ir::IrModule;
 use std::path::Path;
 
 mod interpreter;
+mod native;
 mod rust;
 
 pub use interpreter::InterpreterBackend;
