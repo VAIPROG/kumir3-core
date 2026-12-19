@@ -91,6 +91,15 @@ impl IrOptimizer {
                     }
                     continue;
                 }
+                IrInstruction::If {
+                    then_body,
+                    else_body,
+                    ..
+                } => {
+                    self.fold_instructions(then_body);
+                    self.fold_instructions(else_body);
+                    continue;
+                }
                 IrInstruction::ShortCircuit { rhs, .. } => {
                     self.fold_instructions(rhs);
                     continue;
@@ -214,6 +223,19 @@ impl IrOptimizer {
         fn collect_uses(instructions: &[IrInstruction], used_vars: &mut HashSet<VarId>) {
             for instr in instructions {
                 match instr {
+                    IrInstruction::If {
+                        condition,
+                        then_body,
+                        else_body,
+                        results,
+                    } => {
+                        used_vars.insert(*condition);
+                        for result in results {
+                            used_vars.extend([result.then_value, result.else_value]);
+                        }
+                        collect_uses(then_body, used_vars);
+                        collect_uses(else_body, used_vars);
+                    }
                     IrInstruction::ShortCircuit {
                         left, right, rhs, ..
                     } => {

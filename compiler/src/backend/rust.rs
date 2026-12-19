@@ -27,6 +27,25 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
     })
 }
 
+fn collect_writes(body: &[IrInstruction], writes: &mut HashSet<VarId>) {
+    for instr in body {
+        match instr {
+            IrInstruction::Store { dest, .. } => {
+                writes.insert(*dest);
+            }
+            IrInstruction::If {
+                then_body,
+                else_body,
+                ..
+            } => {
+                collect_writes(then_body, writes);
+                collect_writes(else_body, writes);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Бэкенд генерации Rust кода.
 pub struct RustBackend {
     debug: bool,
@@ -128,15 +147,10 @@ impl RustBackend {
         code.push_str(&format!("fn kumir_{}(", func.name));
 
         // Параметры
-        let writes = func
-            .blocks
-            .iter()
-            .flat_map(|block| &block.instructions)
-            .filter_map(|instr| match instr {
-                IrInstruction::Store { dest, .. } => Some(*dest),
-                _ => None,
-            })
-            .collect::<HashSet<_>>();
+        let mut writes = HashSet::new();
+        for block in &func.blocks {
+            collect_writes(&block.instructions, &mut writes);
+        }
         for (i, (_, typ)) in func.params.iter().enumerate() {
             if i > 0 {
                 code.push_str(", ");
@@ -152,7 +166,7 @@ impl RustBackend {
 
         // Тело функции
         for block in &func.blocks {
-            self.generate_block(block, types, &writes, code)?;
+            self.generate_body(&block.instructions, types, &writes, code)?;
         }
 
         if !func.blocks.last().is_some_and(BasicBlock::is_terminated) {
@@ -164,17 +178,49 @@ impl RustBackend {
     }
 
     /// Генерирует Rust код для базового блока.
-    fn generate_block(
+    fn generate_body(
         &self,
-        block: &BasicBlock,
+        body: &[IrInstruction],
         types: &ValueTypes,
         writes: &HashSet<VarId>,
         code: &mut String,
     ) -> Result<(), String> {
-        code.push_str(&format!("    // Block {} ({})\n", block.id.0, block.label));
-
-        for instr in &block.instructions {
-            if let IrInstruction::Alloc { dest, typ } = instr {
+        for instr in body {
+            if let IrInstruction::If {
+                condition,
+                then_body,
+                else_body,
+                results,
+            } = instr
+            {
+                for result in results {
+                    let mutable = if writes.contains(&result.dest) {
+                        "mut "
+                    } else {
+                        ""
+                    };
+                    code.push_str(&format!("    let {mutable}v{};\n", result.dest.0));
+                }
+                code.push_str(&format!("    if v{} {{\n", condition.0));
+                self.generate_body(then_body, types, writes, code)?;
+                for result in results {
+                    code.push_str(&format!(
+                        "    v{} = v{};\n",
+                        result.dest.0, result.then_value.0
+                    ));
+                }
+                if !else_body.is_empty() || !results.is_empty() {
+                    code.push_str("    } else {\n");
+                    self.generate_body(else_body, types, writes, code)?;
+                    for result in results {
+                        code.push_str(&format!(
+                            "    v{} = v{};\n",
+                            result.dest.0, result.else_value.0
+                        ));
+                    }
+                }
+                code.push_str("    }\n");
+            } else if let IrInstruction::Alloc { dest, typ } = instr {
                 let typ = types.get(dest).unwrap_or(typ);
                 let (_, default) = scalar(typ)?;
                 let mutable = if writes.contains(dest) { "mut " } else { "" };

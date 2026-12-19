@@ -126,6 +126,36 @@ impl TypeChecker {
         types: &mut ValueTypes,
     ) -> Result<(), String> {
         for instr in instructions {
+            if let IrInstruction::If {
+                condition,
+                then_body,
+                else_body,
+                results,
+            } = instr
+            {
+                if types.get(condition) != Some(&IrType::Bool) {
+                    return Err("Условие «если» требует логического значения".into());
+                }
+                // VarId уникальны во всём алгоритме, включая вложенные ветви.
+                self.infer_instructions(module, function, then_body, types)?;
+                self.infer_instructions(module, function, else_body, types)?;
+                for result in results {
+                    let left = types.get(&result.then_value);
+                    let right = types.get(&result.else_value);
+                    match (left, right) {
+                        (Some(a), Some(b)) if a == b && *a != IrType::Unknown => {
+                            types.insert(result.dest, a.clone());
+                        }
+                        _ => {
+                            return Err(format!(
+                                "Несовместимые типы '{}' в ветвях условия",
+                                result.name
+                            ));
+                        }
+                    }
+                }
+                continue;
+            }
             if let IrInstruction::ShortCircuit { rhs, .. } = instr {
                 self.infer_instructions(module, function, rhs, types)?;
             }

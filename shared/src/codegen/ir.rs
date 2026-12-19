@@ -124,9 +124,26 @@ pub enum UnaryOp {
     BitNot, // ~x
 }
 
+/// Значение, определённое на обоих путях и доступное после «все».
+#[derive(Debug, Clone)]
+pub struct BranchResult {
+    pub name: String,
+    pub dest: VarId,
+    pub then_value: VarId,
+    pub else_value: VarId,
+}
+
 /// Инструкция IR (SSA-подобная форма)
 #[derive(Debug, Clone)]
 pub enum IrInstruction {
+    /// После выбранной ветви выполнение продолжается со следующей инструкции.
+    If {
+        condition: VarId,
+        then_body: Vec<IrInstruction>,
+        else_body: Vec<IrInstruction>,
+        results: Vec<BranchResult>,
+    },
+
     /// Загрузка константы: %dest = const value
     LoadConst { dest: VarId, value: IrValue },
 

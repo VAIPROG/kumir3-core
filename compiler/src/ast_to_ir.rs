@@ -7,7 +7,8 @@
 //! for further compilation.
 
 use shared::codegen::ir::{
-    BinaryOp, BlockId, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue, UnaryOp, VarId,
+    BinaryOp, BlockId, BranchResult, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue,
+    UnaryOp, VarId,
 };
 use shared::types::{Algorithm, Expr, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
@@ -36,6 +37,7 @@ pub struct AstToIr {
     block_counter: u32,
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
+    result_slot: Option<VarId>,
     constants: HashSet<VarId>,
 }
 
@@ -46,6 +48,7 @@ impl AstToIr {
             var_counter: 0,
             block_counter: 0,
             var_map: HashMap::new(),
+            result_slot: None,
             constants: HashSet::new(),
         }
     }
@@ -105,6 +108,17 @@ impl AstToIr {
             self.var_map.insert(name.clone(), var_id);
         }
 
+        self.result_slot = (func.return_type != IrType::Void).then(|| {
+            let dest = self.alloc_var();
+            func.push_to_block(
+                func.entry_block,
+                IrInstruction::Alloc {
+                    dest,
+                    typ: func.return_type.clone(),
+                },
+            );
+            dest
+        });
         // Конвертируем тело алгоритма
         if let Some(body) = &alg.body {
             let entry_block = func.entry_block;
@@ -113,7 +127,29 @@ impl AstToIr {
             }
         }
 
+        if let Some(slot) = self.result_slot {
+            let entry = &mut func.blocks[0];
+            if !entry.is_terminated() {
+                if !Self::defines_result(&entry.instructions, slot) {
+                    return Err(format!("{}: знач задано не на всех путях", alg.name));
+                }
+                entry.push(IrInstruction::Return { value: Some(slot) });
+            }
+        }
         Ok(func)
+    }
+
+    fn defines_result(body: &[IrInstruction], slot: VarId) -> bool {
+        body.iter().any(|op| match op {
+            IrInstruction::Store { dest, .. } => *dest == slot,
+            IrInstruction::Return { value: Some(_) } => true,
+            IrInstruction::If {
+                then_body,
+                else_body,
+                ..
+            } => Self::defines_result(then_body, slot) && Self::defines_result(else_body, slot),
+            _ => false,
+        })
     }
 
     /// KITE 4 §3.5. Запись через ввод подчиняется тем же правилам, что и присваивание.
@@ -123,6 +159,54 @@ impl AstToIr {
             return Err(format!("Нельзя изменить константу '{name}'"));
         }
         Ok(var)
+    }
+
+    fn convert_arm(
+        &mut self,
+        statements: &[Stmt],
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<Vec<IrInstruction>, String> {
+        let start = func.blocks[block.0 as usize].instructions.len();
+        for stmt in statements {
+            self.convert_stmt(stmt, func, block)?;
+        }
+        Ok(func.blocks[block.0 as usize].instructions.split_off(start))
+    }
+
+    fn join_names(
+        &mut self,
+        left: &HashMap<String, VarId>,
+        right: &HashMap<String, VarId>,
+    ) -> Result<Vec<BranchResult>, String> {
+        let mut results = Vec::new();
+        let mut names: Vec<_> = left
+            .keys()
+            .filter(|name| right.contains_key(*name))
+            .collect();
+        names.sort_unstable();
+        for name in names {
+            let (then_value, else_value) = (left[name], right[name]);
+            if then_value == else_value {
+                continue;
+            }
+            let constant = self.constants.contains(&then_value);
+            if constant != self.constants.contains(&else_value) {
+                return Err(format!("Разная изменяемость '{name}' в ветвях условия"));
+            }
+            let dest = self.alloc_var();
+            if constant {
+                self.constants.insert(dest);
+            }
+            self.var_map.insert(name.clone(), dest);
+            results.push(BranchResult {
+                name: name.clone(),
+                dest,
+                then_value,
+                else_value,
+            });
+        }
+        Ok(results)
     }
 
     /// Конвертирует инструкцию в IR.
@@ -198,43 +282,23 @@ impl AstToIr {
                 then_branch,
                 else_branch,
             } => {
-                let cond_var = self.convert_expr(condition, func, block_id)?;
-
-                let then_block = func.add_block("then");
-                let else_block = func.add_block("else");
-                let merge_block = func.add_block("merge");
-
-                // Условный переход
+                let condition = self.convert_expr(condition, func, block_id)?;
+                // KITE 4 §3.2. Ветви используют общую область алгоритма, но ни одна
+                // из них не может читать имена, объявленные только в другой.
+                let before = self.var_map.clone();
+                let then_body = self.convert_arm(then_branch, func, block_id)?;
+                let then_names = std::mem::replace(&mut self.var_map, before.clone());
+                let else_body =
+                    self.convert_arm(else_branch.as_deref().unwrap_or_default(), func, block_id)?;
+                let else_names = std::mem::replace(&mut self.var_map, before);
+                let results = self.join_names(&then_names, &else_names)?;
                 func.push_to_block(
                     block_id,
-                    IrInstruction::CondBranch {
-                        condition: cond_var,
-                        then_block,
-                        else_block,
-                    },
-                );
-
-                // Then ветка
-                for stmt in then_branch {
-                    self.convert_stmt(stmt, func, then_block)?;
-                }
-                func.push_to_block(
-                    then_block,
-                    IrInstruction::Branch {
-                        target: merge_block,
-                    },
-                );
-
-                // Else ветка
-                if let Some(else_stmts) = else_branch {
-                    for stmt in else_stmts {
-                        self.convert_stmt(stmt, func, else_block)?;
-                    }
-                }
-                func.push_to_block(
-                    else_block,
-                    IrInstruction::Branch {
-                        target: merge_block,
+                    IrInstruction::If {
+                        condition,
+                        then_body,
+                        else_body,
+                        results,
                     },
                 );
             }
@@ -531,14 +595,9 @@ impl AstToIr {
             }
 
             Stmt::ResultAssign(expr) => {
-                // result := expr эквивалентно return expr
-                let value_var = self.convert_expr(expr, func, block_id)?;
-                func.push_to_block(
-                    block_id,
-                    IrInstruction::Return {
-                        value: Some(value_var),
-                    },
-                );
+                let dest = self.result_slot.ok_or("знач вне алгоритма с результатом")?;
+                let src = self.convert_expr(expr, func, block_id)?;
+                func.push_to_block(block_id, IrInstruction::Store { dest, src });
             }
 
             Stmt::AutoVarDecl {
