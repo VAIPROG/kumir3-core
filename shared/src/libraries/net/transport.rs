@@ -119,22 +119,11 @@ mod tests {
     fn exchange(replies: Vec<&'static [u8]>) -> Result<Response, String> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        listener.set_nonblocking(true).unwrap();
         let server = thread::spawn(move || {
             for reply in replies {
-                let start = std::time::Instant::now();
-                let (mut stream, _) = loop {
-                    match listener.accept() {
-                        Ok(pair) => break pair,
-                        Err(e)
-                            if e.kind() == std::io::ErrorKind::WouldBlock
-                                && start.elapsed() < Duration::from_secs(5) =>
-                        {
-                            thread::sleep(Duration::from_millis(5))
-                        }
-                        Err(e) => panic!("{e}"),
-                    }
-                };
+                // Windows inherits nonblocking mode from the listener. Use the
+                // same bounded accept that restores blocking I/O in the library.
+                let mut stream = super::super::sockets::accept(&listener).unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
