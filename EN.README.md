@@ -52,7 +52,7 @@ cargo test --workspace --locked
 target/release/interpreter-cli examples/test_integration.kum
 ```
 
-Run trusted code only. Libraries can access files and invoke shell commands. The interpreter supports the example above. The experimental compiler can emit IR, Rust and simple native programs via rustc. Branches and loops currently produce a diagnostic. WASM and project builds are pending.
+Run trusted code only. Libraries can access files and invoke shell commands. The interpreter supports the example above. The experimental compiler can emit IR, Rust and simple native programs via rustc. Nested conditionals and scalar calls work. Loops still produce a diagnostic. WASM and project builds are pending.
 
 [Compiler guide](docs/COMPILER_GUIDE.md) · [Libraries](docs/USER_LIBRARIES.md) · [KITE registry](arch/kite/README.md) · [Core audit](docs/CORE_AUDIT.md) (Russian)
 
@@ -87,7 +87,7 @@ Kumir3 House is not about boring lectures. It's about:
 
 1. Compare native output, diagnostics and exit status against the interpreter.
 2. Resolve names and type expressions using KITE 2 and 4.
-3. Implement branches, loops and calls in the Rust backend.
+3. Implement loops and reference parameters in the Rust backend.
 4. Extend libraries and developer tools.
 
 ---

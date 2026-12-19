@@ -90,9 +90,9 @@ fn test_compile_to_ir() {
 }
 
 #[test]
-fn reject_unsupported_branches_before_writing_rust() {
+fn reject_unsupported_loops_before_writing_rust() {
     let mut compiler = Compiler::new();
-    let source = "алг Главный\nнач\nесли 1 > 0 то\nвывод 1\nиначе\nвывод 2\nвсе\nкон\n";
+    let source = "алг Главный\nнач\nнц пока 1 > 0\nвывод 1\nкц\nкон\n";
     compiler.check(source).unwrap();
     let path = std::env::temp_dir().join(format!("branch-{}.rs", std::process::id()));
     let error = compiler.compile_to_rust(source, &path).unwrap_err();
@@ -123,4 +123,182 @@ fn cli_protects_source_before_any_write() {
         assert!(!rust.exists());
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_boolean_output_preserves_integers() {
+    let source = r#"алг Главный
+нач
+    лог x := 1 > 0
+    лог y := нет
+    вывод x, " / ", y, " / ", да, " / ", нет, " / ", 1, " / ", 0
+    x := не x
+    вывод x, " ", x или да, " ", да и y, " ", 2 < 1
+кон
+"#;
+    assert_native_output(
+        "bool",
+        source,
+        "да / нет / да / нет / 1 / 0\nнет да нет нет\n",
+    );
+}
+
+#[test]
+fn native_typed_parameters_result_and_defaults() {
+    let source = r#"алг лог больше(цел x, цел y)
+нач
+    знач := x > y
+кон
+алг Главный
+нач
+    лог флаг
+    авто ответ := больше(7, 5)
+    вывод флаг, " ", ответ, " ", больше(0, 1)
+кон
+"#;
+    assert_native_output("call", source, "нет да нет\n");
+}
+
+#[test]
+fn invalid_typed_programs_do_not_write_rust() {
+    let path = std::env::temp_dir().join(format!("kumir-invalid-{}.rs", std::process::id()));
+    let mut compiler = Compiler::new();
+    for (body, message) in [
+        (
+            "конст лог x := да\nx := нет",
+            "Нельзя изменить константу 'x'",
+        ),
+        ("конст лог x := да\nввод x", "Нельзя изменить константу 'x'"),
+        ("лог флаг := 1", "нельзя присвоить"),
+        ("вывод не 1", "требует логического"),
+        ("вывод x", "Неопределённая переменная: x"),
+        ("вывод больше(да, 1)", "нельзя присвоить"),
+        ("вывод больше(1)", "аргументов"),
+    ] {
+        let source = format!(
+            "алг лог больше(цел x, цел y)\nнач\nзнач := x > y\nкон\nалг Главный\nнач\n{body}\nкон\n"
+        );
+        compiler.check(&source).unwrap();
+        let err = compiler.compile_to_rust(&source, &path).unwrap_err();
+        assert!(err.contains(message), "{body}: {err}");
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn native_short_circuit_matches_corpus() {
+    let source = include_str!("../../examples/corpus/2-tipy/logicheskie/vyzovy-v-vyrazheniyah.kum");
+    assert_native_output("lazy", source, "да\nнет\nвызов\nда\nвызов\nнет\n");
+}
+
+fn assert_native_output(case: &str, source: &str, expected: &str) {
+    let dir = std::env::temp_dir().join(format!("kumir-{case}-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let mut compiler = Compiler::new();
+    for level in 0..=3 {
+        compiler.set_opt_level(level);
+        compiler.compile_to_exe(source, &exe).unwrap();
+        let output = Command::new(&exe).output().unwrap();
+        assert!(output.status.success(), "{case} -O {level}: {output:?}");
+        assert!(output.stderr.is_empty(), "{case} -O {level}: {output:?}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            expected,
+            "{case} -O {level}"
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_nested_if_continues_after_merge() {
+    assert_native_output(
+        "nested",
+        include_str!("../../examples/corpus/1-osnovy/vetvleniya/posle-vse.kum"),
+        "7 42\n",
+    );
+}
+
+#[test]
+fn native_if_selects_only_one_path() {
+    let source = r#"алг Главный
+нач
+    цел x := 0
+    если 1 > 0 то
+        вывод 1
+    иначе
+        вывод 2
+    все
+    если нет то
+        вывод "ошибка"
+    иначе
+        x := 3
+    все
+    вывод x
+кон
+"#;
+    assert_native_output("selection", source, "1\n3\n");
+}
+
+#[test]
+fn unsafe_branch_bindings_are_rejected() {
+    let path = std::env::temp_dir().join(format!("kumir-branch-{}.rs", std::process::id()));
+    for (body, message) in [
+        ("если да то\nцел x := 1\nвсе\nвывод x", "x"),
+        ("если да то\nцел x := 1\nиначе\nвывод x\nвсе", "x"),
+        (
+            "если да то\nцел x := 1\nиначе\nлог x := да\nвсе\nвывод x",
+            "тип",
+        ),
+        ("если 1 то\nвывод 2\nвсе", "логическ"),
+    ] {
+        let source = format!("алг Главный\nнач\n{body}\nкон\n");
+        let err = Compiler::new().compile_to_rust(&source, &path).unwrap_err();
+        assert!(err.contains(message), "{err}");
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn native_branch_result() {
+    assert_native_output(
+        "result",
+        r#"алг цел получить(лог флаг)
+нач
+    если флаг то
+        знач := 1
+    иначе
+        знач := 2
+    все
+    вывод "после"
+кон
+алг Главный
+нач
+    вывод получить(да)
+    вывод получить(нет)
+кон
+"#,
+        "после\n1\nпосле\n2\n",
+    );
+}
+
+#[test]
+fn native_branch_if_test() {
+    assert_native_output(
+        "if-test",
+        r#"алг Главный
+нач
+    если нет то
+        лог состояние := нет
+    иначе
+        лог состояние := да
+    все
+    вывод состояние
+    состояние := не состояние
+    вывод состояние
+кон
+"#,
+        "да\nнет\n",
+    );
 }

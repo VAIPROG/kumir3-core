@@ -146,3 +146,23 @@ fn test_ast_to_ir_arithmetic() {
     let result = compiler.check(source);
     assert!(result.is_ok(), "Программа с арифметикой должна парситься");
 }
+
+#[test]
+fn ir_preserves_scalar_signature_and_local_type() {
+    use kumir3_compiler::ast_to_ir::AstToIr;
+    use shared::codegen::ir::{IrInstruction, IrType};
+    let program =
+        shared::parser::parse("алг лог тест(цел x)\nнач\nлог флаг := x > 0\nзнач := флаг\nкон\n")
+            .unwrap();
+    let module = AstToIr::new().convert(&program).unwrap();
+    let func = &module.functions["тест"];
+    assert_eq!(func.params, vec![("x".to_owned(), IrType::Int)]);
+    assert_eq!(func.return_type, IrType::Bool);
+    assert!(func.blocks[0].instructions.iter().any(|i| matches!(
+        i,
+        IrInstruction::Alloc {
+            typ: IrType::Bool,
+            ..
+        }
+    )));
+}
