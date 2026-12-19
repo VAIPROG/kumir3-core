@@ -8,9 +8,10 @@
 //! - Utilities: URL encoding, Base64, DNS, JSON
 //!
 //! Encryption is provided by rustls with webpki-roots certificates;
-//! everything else uses std.
+//! HTTP framing and redirects use ureq.
 
 mod http;
+mod sockets;
 mod tcp;
 mod transport;
 mod udp;
@@ -77,6 +78,7 @@ pub fn create_net_library() -> LibraryDef {
         local_ip_fn(),
     ];
 
+    lib.functions.extend(sockets::functions());
     lib.constants = vec![
         LibConstantDef {
             name: Arc::from("HTTP_ПОРТ"),
@@ -149,6 +151,15 @@ mod tests {
         let dec = base64_decode_fn();
         let decoded = dec.call(&[Value::String("SGVsbG8=".to_string())]).unwrap();
         assert_eq!(decoded, Value::String("Hello".to_string()));
+    }
+
+    #[test]
+    fn reverse_lookup_rejects_names_and_forward_lookup_accepts_ipv6() {
+        assert!(dns_reverse_fn().call(&["localhost".into()]).is_err());
+        assert_eq!(
+            dns_lookup_fn().call(&["::1".into()]).unwrap(),
+            Value::Array(vec!["::1".into()])
+        );
     }
 
     #[test]

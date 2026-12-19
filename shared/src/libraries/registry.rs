@@ -24,14 +24,19 @@ use super::{
 static ENVIRONMENT_MANAGER: Lazy<RwLock<EnvironmentManager>> =
     Lazy::new(|| RwLock::new(EnvironmentManager::default()));
 
-/// One-time initialization: registration of built-in libraries.
-static BUILTINS_LOADER_INIT: Lazy<()> = Lazy::new(|| {
-    let builtins = vec![
+/// Fresh definitions and independent state for a single execution.
+pub fn builtins() -> Vec<LibraryDef> {
+    vec![
         create_time_library(),
         create_syscall_library(),
         create_files_library(),
         create_net_library(),
-    ];
+    ]
+}
+
+/// One-time initialization: registration of built-in libraries.
+static BUILTINS_LOADER_INIT: Lazy<()> = Lazy::new(|| {
+    let builtins = builtins();
 
     for lib in builtins {
         // Register via integrated loader.
@@ -137,6 +142,7 @@ pub fn is_known_library(name: &str) -> bool {
         "syscall",
         "sys",
         "системные_вызовы",
+        "система",
         "os",
         "files",
         "файлы",

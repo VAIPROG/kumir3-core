@@ -21,8 +21,7 @@ pub fn dns_lookup_fn() -> LibFunctionDef {
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент 'хост'".to_string())?;
 
-            let addr_str = format!("{}:0", host);
-            let addrs: Vec<Value> = addr_str
+            let addrs: Vec<Value> = (host.as_str(), 0)
                 .to_socket_addrs()
                 .map_err(|e| format!("Ошибка DNS-резолва '{}': {}", host, e))?
                 .map(|a| Value::String(a.ip().to_string()))
@@ -42,21 +41,12 @@ pub fn dns_reverse_fn() -> LibFunctionDef {
             let ip = args
                 .first()
                 .and_then(|v| v.as_string())
-                .ok_or_else(|| "Ожидется строковый аргумент 'ip'".to_string())?;
+                .ok_or_else(|| "Ожидается строковый аргумент 'ip'".to_string())?;
 
-            // std не имеет обратного DNS, используем прямой поиск хоста
-            let addr_str = format!("{}:0", ip);
-            match addr_str.to_socket_addrs() {
-                Ok(addrs) => {
-                    let first = addrs
-                        .into_iter()
-                        .next()
-                        .map(|a| a.ip().to_string())
-                        .unwrap_or_else(|| ip.to_string());
-                    Ok(Value::String(first))
-                }
-                Err(_) => Ok(Value::String(ip)),
-            }
+            let address = ip.parse().map_err(|_| "Ожидается IP-адрес".to_owned())?;
+            dns_lookup::lookup_addr(&address)
+                .map(Value::String)
+                .map_err(|e| format!("Ошибка обратного поиска {ip}: {e}"))
         })
 }
 

@@ -31,6 +31,7 @@ pub fn create_syscall_library() -> LibraryDef {
         Arc::from("syscall"),
         Arc::from("sys"),
         Arc::from("системные_вызовы"),
+        Arc::from("система"),
         Arc::from("os"),
     ];
     lib.description = Some(Arc::from(

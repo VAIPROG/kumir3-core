@@ -1,9 +1,8 @@
 //! TCP operations: connecting, sending, receiving, listening.
 
+use super::sockets::{accept, connect};
 use std::io::{Read, Write};
-use std::net::TcpStream;
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::types::library::{LibFunctionDef, LibParamDef};
 use crate::types::value::{TypeKind, Value};
@@ -12,7 +11,7 @@ use crate::types::value::{TypeKind, Value};
 pub fn tcp_connect_fn() -> LibFunctionDef {
     LibFunctionDef::new("tcp_подключение")
         .with_aliases(vec![Arc::from("tcp_connect")])
-        .with_description("Подключается к TCP-серверу и возвращает дескриптор соединения")
+        .with_description("Подключается к TCP-серверу и возвращает адреса проверки соединения")
         .with_param(LibParamDef::value("адрес", TypeKind::String))
         .returns(TypeKind::String)
         .with_handler(|args| {
@@ -20,15 +19,7 @@ pub fn tcp_connect_fn() -> LibFunctionDef {
                 .first()
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент 'адрес' (host:port)".to_string())?;
-            // Проверяем соединение (с таймаутом 10 сек)
-            let stream = TcpStream::connect_timeout(
-                &addr
-                    .parse()
-                    .map_err(|e| format!("Неверный адрес '{}': {}", addr, e))?,
-                Duration::from_secs(10),
-            )
-            .map_err(|e| format!("Ошибка подключения к '{}': {}", addr, e))?;
-
+            let stream = connect(&addr)?;
             let local = stream
                 .local_addr()
                 .map(|a| a.to_string())
@@ -38,7 +29,7 @@ pub fn tcp_connect_fn() -> LibFunctionDef {
                 .map(|a| a.to_string())
                 .unwrap_or_default();
 
-            // Закрываем (КуМир 3 не держит handle)
+            // Одноразовая проверка. Для постоянного соединения есть tcp_открыть.
             drop(stream);
             Ok(Value::String(format!("{}→{}", local, peer)))
         })
@@ -62,20 +53,11 @@ pub fn tcp_send_fn() -> LibFunctionDef {
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент 'данные'".to_string())?;
 
-            let mut stream = TcpStream::connect(addr.as_str())
-                .map_err(|e| format!("Ошибка подключения: {}", e))?;
+            let mut stream = connect(&addr)?;
             stream
-                .set_write_timeout(Some(Duration::from_secs(10)))
-                .map_err(|e| format!("Ошибка установки таймаута: {}", e))?;
-
-            let bytes_written = stream
-                .write(data.as_bytes())
-                .map_err(|e| format!("Ошибка отправки: {}", e))?;
-            stream.flush().map_err(|e| format!("Ошибка flush: {}", e))?;
-
-            Ok(Value::Number(crate::types::Number::I64(
-                bytes_written as i64,
-            )))
+                .write_all(data.as_bytes())
+                .map_err(|e| format!("Ошибка отправки: {e}"))?;
+            Ok((data.len() as i64).into())
         })
 }
 
@@ -92,12 +74,7 @@ pub fn tcp_receive_fn() -> LibFunctionDef {
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент 'адрес'".to_string())?;
 
-            let mut stream = TcpStream::connect(addr.as_str())
-                .map_err(|e| format!("Ошибка подключения: {}", e))?;
-            stream
-                .set_read_timeout(Some(Duration::from_secs(10)))
-                .map_err(|e| format!("Ошибка установки таймаута: {}", e))?;
-
+            let mut stream = connect(&addr)?;
             let mut buffer = vec![0u8; 65536];
             let n = stream
                 .read(&mut buffer)
@@ -124,21 +101,10 @@ pub fn tcp_listen_fn() -> LibFunctionDef {
             let listener = std::net::TcpListener::bind(addr.as_str())
                 .map_err(|e| format!("Ошибка привязки к '{}': {}", addr, e))?;
 
-            // Принимаем одно соединение (с таймаутом неблокирующего accept)
-            listener
-                .set_nonblocking(false)
-                .map_err(|e| format!("Ошибка: {}", e))?;
-
-            let (mut stream, peer) = listener
-                .accept()
-                .map_err(|e| format!("Ошибка приёма соединения: {}", e))?;
-
-            stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .map_err(|e| format!("Ошибка таймаута: {}", e))?;
-
+            let mut stream = accept(&listener)?;
+            let peer = stream.peer_addr().map_err(|e| e.to_string())?;
             let mut buffer = vec![0u8; 65536];
-            let n = stream.read(&mut buffer).unwrap_or(0);
+            let n = stream.read(&mut buffer).map_err(|e| e.to_string())?;
             let data = String::from_utf8_lossy(&buffer[..n]).to_string();
 
             Ok(Value::String(format!("от {}: {}", peer, data)))

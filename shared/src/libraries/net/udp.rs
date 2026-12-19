@@ -1,6 +1,6 @@
 //! UDP operations: sending, receiving, broadcasting.
 
-use std::net::UdpSocket;
+use std::net::{ToSocketAddrs, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,10 +25,20 @@ pub fn udp_send_fn() -> LibFunctionDef {
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент 'данные'".to_string())?;
 
-            let socket = UdpSocket::bind("0.0.0.0:0")
-                .map_err(|e| format!("Ошибка создания UDP-сокета: {}", e))?;
+            let peer = addr
+                .to_socket_addrs()
+                .map_err(|e| e.to_string())?
+                .next()
+                .ok_or("Не найден адрес UDP")?;
+            let local = if peer.is_ipv6() {
+                "[::]:0"
+            } else {
+                "0.0.0.0:0"
+            };
+            let socket =
+                UdpSocket::bind(local).map_err(|e| format!("Ошибка создания UDP-сокета: {}", e))?;
             let sent = socket
-                .send_to(data.as_bytes(), addr.as_str())
+                .send_to(data.as_bytes(), peer)
                 .map_err(|e| format!("Ошибка отправки UDP: {}", e))?;
             Ok(Value::Number(crate::types::Number::I64(sent as i64)))
         })
@@ -88,6 +98,9 @@ pub fn udp_broadcast_fn() -> LibFunctionDef {
                 .set_broadcast(true)
                 .map_err(|e| format!("Ошибка включения broadcast: {}", e))?;
 
+            if !(1..=65535).contains(&port) {
+                return Err("Ожидается порт от 1 до 65535".into());
+            }
             let addr = format!("255.255.255.255:{}", port);
             let sent = socket
                 .send_to(data.as_bytes(), &addr)
