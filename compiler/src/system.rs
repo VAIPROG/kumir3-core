@@ -43,7 +43,7 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
             names.insert((*alias).into(), symbol.into());
         }
     }
-    for alg in &program.algorithms {
+    for alg in program.algorithms.iter().chain(program.main.iter()) {
         names.remove(alg.name.as_ref());
     }
     Ok(names)

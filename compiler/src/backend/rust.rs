@@ -8,7 +8,7 @@
 use super::Backend;
 use crate::typecheck::{TypeChecker, ValueTypes};
 use shared::codegen::ir::{
-    BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule, IrType, VarId,
+    BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule, IrType, LoopKind, VarId,
 };
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -41,6 +41,12 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
         match instr {
             IrInstruction::Store { dest, .. } => {
                 *writes.entry(*dest).or_default() += 1;
+            }
+            IrInstruction::Loop { kind, body } => {
+                if let LoopKind::Range { counter, .. } | LoopKind::Each { counter, .. } = kind {
+                    *writes.entry(*counter).or_default() += 1;
+                }
+                collect_writes(body, writes);
             }
             IrInstruction::If {
                 then_body,
@@ -95,6 +101,9 @@ fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
 fn uses_runtime(body: &[IrInstruction]) -> bool {
     body.iter().any(|i| match i {
         IrInstruction::Call { func, .. } => func.0.starts_with('@'),
+        IrInstruction::Loop { kind, body } => {
+            uses_runtime(body) || matches!(kind,LoopKind::Condition{test,..} if uses_runtime(test))
+        }
         IrInstruction::If {
             then_body,
             else_body,
@@ -210,16 +219,11 @@ impl RustBackend {
             code.push('\n');
         }
 
-        // Генерируем main если есть функция Главный
-        if module.functions.contains_key("Главный") || module.functions.contains_key("main")
+        if let Some(entry) = ["", "главный", "Главный", "Тест", "Main", "main"]
+            .into_iter()
+            .find(|entry| module.functions.contains_key(*entry))
         {
-            code.push_str("fn main() {\n");
-            if module.functions.contains_key("Главный") {
-                code.push_str("    kumir_Главный();\n");
-            } else {
-                code.push_str("    kumir_main();\n");
-            }
-            code.push_str("}\n");
+            code.push_str(&format!("fn main() {{ kumir_{entry}(); }}\n"));
         }
 
         if module
@@ -288,7 +292,50 @@ impl RustBackend {
     ) -> Result<(), String> {
         let initialized = initialized_locals(body);
         for instr in body {
-            if let IrInstruction::If {
+            if let IrInstruction::Loop { kind, body } = instr {
+                match kind {
+                    LoopKind::Forever => code.push_str("    loop {\n"),
+                    LoopKind::Repeat(count) => {
+                        code.push_str(&format!("    for _ in 0..v{} {{\n", count.0))
+                    }
+                    LoopKind::Each { source, counter } => code.push_str(&format!(
+                        "    for item in v{}.chars() {{ v{} = item;\n",
+                        source.0, counter.0
+                    )),
+                    LoopKind::Range {
+                        counter,
+                        start,
+                        end,
+                        step,
+                        inclusive,
+                    } => {
+                        let step = step.map_or_else(|| "1i64".to_owned(), |v| format!("v{}", v.0));
+                        let (lt, gt) = if *inclusive { ("<=", ">=") } else { ("<", ">") };
+                        code.push_str(&format!("    let step = {step};\n    if step == 0 {{ eprintln!(\"Шаг цикла не может быть равен нулю\"); std::process::exit(1); }}\n    for item in std::iter::successors(Some(v{}), |i| i.checked_add(step)).take_while(|&i| if step > 0 {{ i {lt} v{} }} else {{ i {gt} v{} }}) {{\n        v{} = item;\n",start.0,end.0,end.0,counter.0));
+                    }
+                    LoopKind::Condition {
+                        test,
+                        condition,
+                        post,
+                    } => {
+                        // A continue in a post-tested loop must still evaluate the condition.
+                        if *post {
+                            code.push_str("    let mut first = true;\n");
+                        }
+                        code.push_str("    loop {\n");
+                        if *post {
+                            code.push_str("        if !first {\n");
+                        }
+                        self.generate_body(test, types, writes, code)?;
+                        code.push_str(&format!("        if !v{} {{ break; }}\n", condition.0));
+                        if *post {
+                            code.push_str("        }\n        first = false;\n");
+                        }
+                    }
+                }
+                self.generate_body(body, types, writes, code)?;
+                code.push_str("    }\n");
+            } else if let IrInstruction::If {
                 condition,
                 then_body,
                 else_body,
@@ -534,6 +581,8 @@ impl RustBackend {
                     code.push_str(");\n");
                 }
             }
+            IrInstruction::Break => code.push_str("    break;\n"),
+            IrInstruction::Continue => code.push_str("    continue;\n"),
             IrInstruction::Return { value } => {
                 if let Some(v) = value {
                     code.push_str(&format!("    return v{};\n", v.0));

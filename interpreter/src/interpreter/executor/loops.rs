@@ -11,6 +11,26 @@ impl Executor {
     //                            LOOPS
     // =============================================================================
 
+    pub(crate) fn execute_repeat(
+        count: &Expr,
+        body: &[Stmt],
+        env: &mut Environment,
+    ) -> RuntimeResult<ControlFlow> {
+        let n = ExprEvaluator::evaluate(count, env)?
+            .as_number()
+            .filter(|n| n.is_integer())
+            .and_then(|n| n.to_i64())
+            .ok_or_else(|| RuntimeError::type_mismatch("целое число повторений", "не целое"))?;
+        for _ in 0..n {
+            match Self::execute_stmts(body, env)? {
+                ControlFlow::Break => break,
+                ControlFlow::Return(v) => return Ok(ControlFlow::Return(v)),
+                ControlFlow::Continue | ControlFlow::None => {}
+            }
+        }
+        Ok(ControlFlow::None)
+    }
+
     pub(crate) fn execute_while(
         condition: &Expr,
         body: &[Stmt],
@@ -65,32 +85,29 @@ impl Executor {
             ));
         }
 
-        let mut i = start_i;
-        loop {
-            // Check exit condition.
-            if step_i > 0 {
-                if i > end_i {
-                    break;
-                }
-            } else if i < end_i {
-                break;
-            }
+        Self::execute_range(variable, start_i, end_i, step_i, true, body, env)
+    }
 
-            // Set the loop variable.
-            env.define_local(variable.to_string(), Value::Number(Number::I64(i)));
-
-            // Execute body.
+    fn execute_range(
+        variable: &str,
+        start: i64,
+        end: i64,
+        step: i64,
+        inclusive: bool,
+        body: &[Stmt],
+        env: &mut Environment,
+    ) -> RuntimeResult<ControlFlow> {
+        // Stop on overflow, including ranges ending exactly at i64::MIN/MAX.
+        let items = std::iter::successors(Some(start), |i| i.checked_add(step))
+            .take_while(|&i| (inclusive && i == end) || if step > 0 { i < end } else { i > end });
+        for i in items {
+            env.define_local(variable.to_string(), Value::int(i));
             match Self::execute_stmts(body, env)? {
                 ControlFlow::Break => break,
-                ControlFlow::Continue => {}
                 ControlFlow::Return(v) => return Ok(ControlFlow::Return(v)),
-                ControlFlow::None => {}
+                ControlFlow::Continue | ControlFlow::None => {}
             }
-
-            // Increment counter.
-            i += step_i;
         }
-
         Ok(ControlFlow::None)
     }
 
@@ -103,7 +120,7 @@ impl Executor {
     ) -> RuntimeResult<ControlFlow> {
         let value = ExprEvaluator::evaluate(iterable, env)?;
 
-        // Материализуем последовательность элементов для перебора.
+        // Диапазон обходим лениво, без выделения массива.
         let items: Vec<Value> = match value {
             Value::Range {
                 start,
@@ -117,25 +134,7 @@ impl Executor {
                         RuntimeErrorKind::Other,
                     ));
                 }
-                let last = if step > 0 {
-                    if inclusive { end } else { end - 1 }
-                } else {
-                    if inclusive { end } else { end + 1 }
-                };
-                let mut v = Vec::new();
-                let mut i = start;
-                if step > 0 {
-                    while i <= last {
-                        v.push(Value::Number(Number::I64(i)));
-                        i += step;
-                    }
-                } else {
-                    while i >= last {
-                        v.push(Value::Number(Number::I64(i)));
-                        i += step;
-                    }
-                }
-                v
+                return Self::execute_range(variable, start, end, step, inclusive, body, env);
             }
             Value::Array(a) => a,
             Value::Tuple(t) => t,

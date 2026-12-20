@@ -51,6 +51,7 @@ impl Executor {
             } => Self::execute_if(condition, then_branch, else_branch.as_deref(), env),
 
             // Loops
+            Stmt::LoopRepeat { count, body } => Self::execute_repeat(count, body, env),
             Stmt::LoopWhile { condition, body } => Self::execute_while(condition, body, env),
 
             Stmt::LoopForEach {

@@ -99,14 +99,73 @@ fn test_compile_to_ir() {
 }
 
 #[test]
-fn reject_unsupported_loops_before_writing_rust() {
-    let mut compiler = Compiler::new();
-    let source = "алг Главный\nнач\nнц пока 1 > 0\nвывод 1\nкц\nкон\n";
-    compiler.check(source).unwrap();
-    let path = std::env::temp_dir().join(format!("branch-{}.rs", std::process::id()));
-    let error = compiler.compile_to_rust(source, &path).unwrap_err();
-    assert!(error.contains("переход"), "{error}");
-    assert!(!path.exists());
+fn invalid_loops_fail_before_writing_rust() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.rs");
+    for body in [
+        "нц пока 1\nвывод 1\nкц",
+        "нц 2.5 раз\nвывод 1\nкц",
+        "прервать",
+        "продолжить",
+        "нц для i от 1 до 2.5\nвывод i\nкц",
+        "нц 0 раз\nцел x := 7\nкц\nвывод x",
+    ] {
+        let source = format!("алг Главный\nнач\n{body}\nкон");
+        let mut compiler = Compiler::new();
+        compiler.check(&source).unwrap();
+        assert!(
+            compiler.compile_to_rust(&source, &path).is_err(),
+            "{source}"
+        );
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn native_loops_match_teaching_examples() {
+    for (case, src, expected) in [
+        (
+            "forms",
+            include_str!("../../examples/corpus/1-osnovy/cikly/shest-form.kum"),
+            "сумма 12\nсчётчик 4\nё\nж\nготово\n",
+        ),
+        (
+            "bounds",
+            include_str!("../../examples/corpus/1-osnovy/cikly/granicy.kum"),
+            "старт\n1\n2\n3\n4\nконец\n",
+        ),
+        (
+            "unicode",
+            include_str!("../../examples/corpus/1-osnovy/cikly/obhod-stroki.kum"),
+            "Букв 6\n",
+        ),
+        (
+            "limits",
+            include_str!("../../examples/corpus/1-osnovy/cikly/granicy-cel.kum"),
+            "9223372036854775807\n1\n-9223372036854775807\n",
+        ),
+        ("unnamed", "алг\nнач\nнц 2 раз\nвывод 7\nкц\nкон", "7\n7\n"),
+    ] {
+        assert_native_output(case, src, expected);
+    }
+}
+
+#[test]
+fn zero_loop_step_is_an_execution_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir
+        .path()
+        .join(format!("step{}", std::env::consts::EXE_SUFFIX));
+    Compiler::new()
+        .compile_to_exe(
+            "алг главный\nнач\nнц для i от 1 до 2 шаг 0\nвывод i\nкц\nкон",
+            &exe,
+        )
+        .unwrap();
+    let out = Command::new(exe).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Шаг цикла"));
 }
 
 #[test]

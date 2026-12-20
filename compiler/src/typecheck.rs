@@ -13,7 +13,7 @@
 // =============================================================================
 
 use shared::codegen::ir::{
-    BinaryOp, IrFunction, IrInstruction, IrModule, IrType, IrValue, UnaryOp, VarId,
+    BinaryOp, IrFunction, IrInstruction, IrModule, IrType, IrValue, LoopKind, UnaryOp, VarId,
 };
 use shared::types::value::TypeKind;
 use shared::typesys::{TypeError, TypeOp, TypeSystem};
@@ -126,6 +126,43 @@ impl TypeChecker {
         types: &mut ValueTypes,
     ) -> Result<(), String> {
         for instr in instructions {
+            if let IrInstruction::Loop { kind, body } = instr {
+                if let LoopKind::Condition { test, .. } = kind {
+                    self.infer_instructions(module, function, test, types)?;
+                }
+                let require = |id: &VarId, ty: IrType| {
+                    if types.get(id) == Some(&ty) {
+                        Ok(())
+                    } else {
+                        Err(format!(
+                            "Цикл: требуется тип {ty:?}, получен {:?}",
+                            types.get(id)
+                        ))
+                    }
+                };
+                match kind {
+                    LoopKind::Forever => {}
+                    LoopKind::Repeat(count) => require(count, IrType::Int)?,
+                    LoopKind::Condition { condition, .. } => require(condition, IrType::Bool)?,
+                    LoopKind::Range {
+                        counter,
+                        start,
+                        end,
+                        step,
+                        ..
+                    } => {
+                        for id in [counter, start, end].into_iter().chain(step.iter()) {
+                            require(id, IrType::Int)?;
+                        }
+                    }
+                    LoopKind::Each { source, counter } => {
+                        require(source, IrType::String)?;
+                        require(counter, IrType::Char)?;
+                    }
+                }
+                self.infer_instructions(module, function, body, types)?;
+                continue;
+            }
             if let IrInstruction::If {
                 condition,
                 then_body,

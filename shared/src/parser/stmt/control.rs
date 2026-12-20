@@ -75,6 +75,25 @@ impl Parser {
             return self.parse_loop_for_body();
         }
 
+        // KITE 12 §3.12. "раз" remains an ordinary identifier outside
+        // the final position of a repeat header.
+        let mut end = 0;
+        while !matches!(
+            self.peek_n(end),
+            Token::Newline | Token::EOF | Token::Comment(_)
+        ) {
+            end += 1;
+        }
+        if end > 1 && matches!(self.peek_n(end-1), Token::Ident(word) if word=="раз") {
+            let count = self.parse_expr()?;
+            self.expect_keyword("раз")?;
+            self.skip_newlines();
+            let body = self.parse_stmts_until(&[Token::EndLoop])?;
+            self.expect(&Token::EndLoop, "кц")?;
+            self.skip_newlines();
+            return Ok(Stmt::LoopRepeat { count, body });
+        }
+
         // Infinite loop (possibly do-while with trailing condition)
         self.skip_newlines();
         let body = self.parse_stmts_until(&[Token::EndLoop])?;
