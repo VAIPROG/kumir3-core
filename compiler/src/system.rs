@@ -2,7 +2,7 @@
 use crate::ast_to_ir::scalar_type;
 use shared::{
     codegen::ir::IrType,
-    types::{ParamMode, Program, Stmt, library::LibraryDef},
+    types::{ParamMode, Program, Stmt, TypeKind, library::LibraryDef},
 };
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -10,9 +10,7 @@ static BUILTINS: LazyLock<Vec<LibraryDef>> = LazyLock::new(shared::libraries::re
 
 pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
     let mut names = HashMap::new();
-    if program.imports.is_empty() {
-        return Ok(names);
-    }
+
     for stmt in &program.imports {
         let Stmt::Import { path, alias, items } = stmt else {
             continue;
@@ -30,13 +28,57 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
             }
         }
     }
+    for (symbol, aliases) in [
+        ("@core::bytes", &["байты", "bytes"][..]),
+        (
+            "@core::text",
+            &["строка_из_байт", "байты_в_строку", "bytes_to_string"][..],
+        ),
+        (
+            "@core::len",
+            &["длина", "длин", "len", "length", "размер", "size"][..],
+        ),
+    ] {
+        for alias in aliases {
+            names.insert((*alias).into(), symbol.into());
+        }
+    }
     for alg in &program.algorithms {
         names.remove(alg.name.as_ref());
     }
     Ok(names)
 }
 
+pub const BYTES: &str = "core.Bytes";
+
+fn buffer() -> IrType {
+    IrType::Struct(BYTES.into())
+}
+fn integers() -> IrType {
+    IrType::Array(Box::new(IrType::Int))
+}
+
+fn library_type(kind: &TypeKind) -> Result<IrType, String> {
+    match kind {
+        TypeKind::Array(elem) if **elem == TypeKind::UInt8 => Ok(buffer()),
+        TypeKind::Array(elem) if **elem == TypeKind::Int64 => Ok(integers()),
+        _ => scalar_type(kind),
+    }
+}
+
 pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
+    if let Some(builtin) = symbol.strip_prefix("@core::") {
+        let [arg] = args else {
+            return Err(format!("{builtin}: ожидается один аргумент"));
+        };
+        let convertible = *arg == IrType::String || *arg == buffer() || *arg == integers();
+        return match builtin {
+            "bytes" if convertible => Ok(buffer()),
+            "text" if *arg == buffer() => Ok(IrType::String),
+            "len" if convertible => Ok(IrType::Int),
+            _ => Err(format!("{builtin}: неподдерживаемый аргумент {arg:?}")),
+        };
+    }
     let (lib, name) = symbol
         .trim_start_matches('@')
         .split_once("::")
@@ -59,7 +101,13 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         ));
     }
     for (p, t) in f.params.iter().zip(args) {
-        if p.mode != ParamMode::In || scalar_type(&p.type_kind)? != *t {
+        let expected = library_type(&p.type_kind)?;
+        let byte_input = matches!(
+            symbol,
+            "@files::запись_байтов" | "@net::tcp_записать_байты" | "@net::udp_послать_байты"
+        ) && (expected == buffer() || expected == integers())
+            && (*t == buffer() || *t == integers());
+        if p.mode != ParamMode::In || (expected != *t && !byte_input) {
             return Err(format!(
                 "{name}: параметр {} требует тип {}",
                 p.name,
@@ -74,7 +122,7 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         return Ok(IrType::Struct(RESPONSE.into()));
     }
     match &f.returns {
-        Some(t) => scalar_type(t),
+        Some(t) => library_type(t),
         None if f.is_procedure => Ok(IrType::Void),
         _ => Err(format!("{name}: неизвестный результат")),
     }

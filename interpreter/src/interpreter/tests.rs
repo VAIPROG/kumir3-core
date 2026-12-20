@@ -1380,3 +1380,28 @@ fn test_compose_operator_rejects_non_function() {
         err.message
     );
 }
+
+#[test]
+fn nested_arguments_run_once_in_source_order() {
+    let source = r#"
+использовать сеть
+алг лит метка(лит текст)
+нач
+    вывод текст
+    знач := текст
+кон
+алг Главный
+нач
+    вывод base64_encode(метка("a"))
+    вывод длина(метка("ёж"))
+    вывод метка(метка("b"))
+    вывод заменить(метка("x"), метка("x"), метка("y"))
+кон
+"#;
+    let mut interp = Interpreter::new();
+    interp.run(source).unwrap();
+    assert_eq!(
+        interp.get_output().lines().collect::<Vec<_>>(),
+        ["a", "YQ==", "ёж", "2", "b", "b", "b", "x", "x", "y", "y"]
+    );
+}

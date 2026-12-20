@@ -25,11 +25,12 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
         IrType::Struct(name)
             if matches!(
                 name.as_str(),
-                crate::system::RESPONSE | crate::system::HEADERS
+                crate::system::RESPONSE | crate::system::HEADERS | crate::system::BYTES
             ) =>
         {
             ("Value", "Value::Null")
         }
+        IrType::Array(t) if **t == IrType::Int => ("Value", "Value::Array(Vec::new())"),
         IrType::String => ("String", "String::new()"),
         _ => return Err(format!("Rust: тип {typ:?} пока не поддерживается")),
     })
@@ -117,7 +118,7 @@ fn bind_result(
         Some(IrType::Float) => "as_float",
         Some(IrType::Char) => "as_char",
         Some(IrType::String) => "as_string",
-        Some(IrType::Struct(_)) => {
+        Some(IrType::Struct(_) | IrType::Array(_)) => {
             code.push_str(&format!("    let v{} = {expr};\n", d.0));
             return Ok(());
         }

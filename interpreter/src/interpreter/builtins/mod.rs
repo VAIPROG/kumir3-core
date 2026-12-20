@@ -40,8 +40,8 @@ impl Builtins {
         if let Some(v) = Self::try_call_ownership(name, args, env)? {
             return Ok(Some(v));
         }
-        // Higher-order functions must be dispatched first: other categories evaluate all
-        // arguments up front, but function arguments stay unevaluated (calling them would fail).
+        // Resolve the callee before evaluating arguments. A missed category must
+        // never run an expression, especially one that consumes input.
         if let Some(v) = Self::try_call_functional(name, args, env)? {
             return Ok(Some(v));
         }
@@ -63,7 +63,7 @@ impl Builtins {
         Ok(None)
     }
 
-    /// Evaluates all arguments (after arity/type checks pass).
+    /// Evaluate only after matching a builtin name.
     fn eval_args(args: &[Expr], env: &mut Environment) -> RuntimeResult<Vec<Value>> {
         args.iter()
             .map(|e| ExprEvaluator::evaluate(e, env))
@@ -74,11 +74,16 @@ impl Builtins {
     //                        HELPER FUNCTIONS
     // =============================================================================
 
-    fn check_args(name: &str, args: &[Value], expected: usize) -> RuntimeResult<()> {
+    fn eval_fixed(
+        name: &str,
+        args: &[Expr],
+        env: &mut Environment,
+        expected: usize,
+    ) -> RuntimeResult<Vec<Value>> {
         if args.len() != expected {
             Err(RuntimeError::argument_count(name, expected, args.len()))
         } else {
-            Ok(())
+            Self::eval_args(args, env)
         }
     }
 

@@ -13,11 +13,10 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
-        let vals = Self::eval_args(args, env)?;
         match name {
             // String operations
             "длина" | "длин" | "len" | "length" | "размер" | "size" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::String(s) => {
                         Ok(Some(Value::Number(Number::I64(s.chars().count() as i64))))
@@ -36,25 +35,20 @@ impl Builtins {
 
             // Bytes operations [KITE 2]
             "байты" | "bytes" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::String(s) => Ok(Some(Value::Bytes(s.clone().into_bytes()))),
                     Value::Bytes(b) => Ok(Some(Value::Bytes(b.clone()))),
-                    Value::Array(arr) => {
-                        let mut out = Vec::with_capacity(arr.len());
-                        for v in arr {
-                            let n = v.as_int().ok_or_else(|| {
-                                RuntimeError::type_mismatch("целое число (байт)", "не целое")
-                            })?;
-                            if !(0..=255).contains(&n) {
-                                return Err(RuntimeError::new(
-                                    format!("Значение байта вне диапазона 0..255: {}", n),
-                                    RuntimeErrorKind::Other,
-                                ));
-                            }
-                            out.push(n as u8);
-                        }
-                        Ok(Some(Value::Bytes(out)))
+                    value @ Value::Array(_) => {
+                        let data = value.checked_bytes().map_err(|message| {
+                            let kind = if message.starts_with("Ожидается") {
+                                RuntimeErrorKind::TypeMismatch
+                            } else {
+                                RuntimeErrorKind::Other
+                            };
+                            RuntimeError::new(message, kind)
+                        })?;
+                        Ok(Some(Value::Bytes(data.into_owned())))
                     }
                     _ => Err(RuntimeError::type_mismatch(
                         "строка или массив целых",
@@ -64,7 +58,7 @@ impl Builtins {
             }
 
             "строка_из_байт" | "байты_в_строку" | "bytes_to_string" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::Bytes(b) => {
                         Ok(Some(Value::String(String::from_utf8_lossy(b).into_owned())))
@@ -74,7 +68,7 @@ impl Builtins {
             }
 
             "символ" | "chr" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let code = vals[0]
                     .as_int()
                     .ok_or_else(|| RuntimeError::type_mismatch("целое число", "не целое"))?;
@@ -84,7 +78,7 @@ impl Builtins {
             }
 
             "код" | "ord" | "code" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::Char(c) => Ok(Some(Value::Number(Number::I64(
                         StringOperations::code_unicode(*c),
@@ -104,6 +98,7 @@ impl Builtins {
 
             "подстрока" | "substring" | "substr" | "копировать_строку" | "вырезка" =>
             {
+                let vals = Self::eval_args(args, env)?;
                 if vals.len() < 2 || vals.len() > 3 {
                     return Err(RuntimeError::argument_count(name, 2, vals.len()));
                 }
@@ -135,7 +130,7 @@ impl Builtins {
             }
 
             "позиция" | "position" | "pos" | "найти" | "find" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let haystack = match &vals[0] {
                     Value::String(s) => s.clone(),
                     _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
@@ -158,7 +153,7 @@ impl Builtins {
 
             "верхний_регистр" | "to_upper" | "upper" | "верхний" | "uppercase" =>
             {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let s = match &vals[0] {
                     Value::String(s) => s.to_uppercase(),
                     _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
@@ -167,7 +162,7 @@ impl Builtins {
             }
 
             "нижний_регистр" | "to_lower" | "lower" | "нижний" | "lowercase" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let s = match &vals[0] {
                     Value::String(s) => s.to_lowercase(),
                     _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
@@ -176,14 +171,14 @@ impl Builtins {
             }
 
             "слева" | "left" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let s = Self::as_str(&vals[0])?;
                 let n = Self::as_count(&vals[1])?;
                 Ok(Some(Value::String(s.chars().take(n).collect())))
             }
 
             "справа" | "right" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let s = Self::as_str(&vals[0])?;
                 let n = Self::as_count(&vals[1])?;
                 let total = s.chars().count();
@@ -193,14 +188,14 @@ impl Builtins {
             }
 
             "повторить" | "repeat" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let s = Self::as_str(&vals[0])?;
                 let n = Self::as_count(&vals[1])?;
                 Ok(Some(Value::String(s.repeat(n))))
             }
 
             "обрезать" | "trim" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let s = match &vals[0] {
                     Value::String(s) => s.trim().to_string(),
                     _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
@@ -209,7 +204,7 @@ impl Builtins {
             }
 
             "заменить" | "replace" => {
-                Self::check_args(name, &vals, 3)?;
+                let vals = Self::eval_fixed(name, args, env, 3)?;
                 let s = match &vals[0] {
                     Value::String(s) => s.clone(),
                     _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
@@ -226,7 +221,7 @@ impl Builtins {
             }
 
             "разделить" | "split" | "разбить" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let s = match &vals[0] {
                     Value::String(s) => s.clone(),
                     _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
@@ -243,7 +238,7 @@ impl Builtins {
             }
 
             "соединить" | "join" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let arr = match &vals[0] {
                     Value::Array(a) => a.clone(),
                     _ => return Err(RuntimeError::type_mismatch("массив", "не массив")),

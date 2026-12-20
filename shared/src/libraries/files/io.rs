@@ -123,7 +123,7 @@ pub fn read_bytes_fn() -> LibFunctionDef {
 pub fn write_bytes_fn() -> LibFunctionDef {
     LibFunctionDef::new("запись_байтов")
         .with_aliases(vec![Arc::from("write_bytes"), Arc::from("записать_байты")])
-        .with_description("Записывает массив байтов в файл")
+        .with_description("Записывает буфер или массив целых от 0 до 255 в файл")
         .with_param(LibParamDef::value("путь", TypeKind::String))
         .with_param(LibParamDef::value(
             "байты",
@@ -135,19 +135,10 @@ pub fn write_bytes_fn() -> LibFunctionDef {
                 .first()
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент 'путь'".to_string())?;
-            let arr = args
+            let bytes = args
                 .get(1)
-                .and_then(|v| v.as_array())
-                .ok_or_else(|| "Ожидается массив байтов".to_string())?;
-            let bytes: Vec<u8> = arr
-                .iter()
-                .map(|v| {
-                    v.as_number()
-                        .and_then(|n| n.to_i64())
-                        .map(|n| n as u8)
-                        .unwrap_or(0)
-                })
-                .collect();
+                .ok_or("Ожидается массив байтов")?
+                .checked_bytes()?;
             std::fs::write(path.as_str(), &bytes)
                 .map_err(|e| format!("Ошибка записи файла '{}': {}", path, e))?;
             Ok(Value::Null)
@@ -183,4 +174,33 @@ pub fn write_lines_fn() -> LibFunctionDef {
                 .map_err(|e| format!("Ошибка записи файла '{}': {}", path, e))?;
             Ok(Value::Null)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn binary_writes_validate_before_replacing_file() {
+        let path = std::env::temp_dir().join(format!("kumir-bytes-{}", std::process::id()));
+        std::fs::create_dir(&path).unwrap();
+        let file = path.join("bytes");
+        let name = Value::from(file.to_str().unwrap());
+        let write = write_bytes_fn();
+        write
+            .call(&[name.clone(), Value::Array(vec![0i64.into(), 255i64.into()])])
+            .unwrap();
+        for invalid in [(-1i64).into(), 256i64.into(), 1.5f64.into(), true.into()] {
+            assert!(
+                write
+                    .call(&[name.clone(), Value::Array(vec![invalid])])
+                    .is_err()
+            );
+            assert_eq!(std::fs::read(&file).unwrap(), [0, 255]);
+        }
+        write
+            .call(&[name.clone(), Value::Bytes(vec![128, 0])])
+            .unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), [128, 0]);
+        std::fs::remove_dir_all(path).unwrap();
+    }
 }

@@ -840,6 +840,7 @@ dependencies = [
  "regex",
  "serde",
  "shared",
+ "tempfile",
  "tokio",
  "toml",
 ]

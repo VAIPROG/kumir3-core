@@ -14,16 +14,17 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
-        let vals = Self::eval_args(args, env)?;
         match name {
             // Utilities
             "печать" | "print" => {
+                let vals = Self::eval_args(args, env)?;
                 let output: Vec<String> = vals.iter().map(|v| v.to_string()).collect();
                 env.print(&output.join(" "));
                 Ok(Some(Value::Null))
             }
 
             "печатьстр" | "println" | "вывод_строки" => {
+                let vals = Self::eval_args(args, env)?;
                 let output: Vec<String> = vals.iter().map(|v| v.to_string()).collect();
                 env.println(&output.join(" "));
                 Ok(Some(Value::Null))
@@ -39,11 +40,12 @@ impl Builtins {
             // Отдельную пустую строку теперь печатают `вывод нс()` или
             // `вывод ""`.
             "нс" | "newline" | "nl" | "новая_строка" => {
-                Self::check_args(name, &vals, 0)?;
+                Self::eval_fixed(name, args, env, 0)?;
                 Ok(Some(Value::String("\n".to_string())))
             }
 
             "время" | "time" => {
+                Self::eval_fixed(name, args, env, 0)?;
                 let duration = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap_or_default();
@@ -51,11 +53,16 @@ impl Builtins {
             }
 
             "пауза" | "sleep" | "ждать" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let ms = vals[0]
-                    .as_int()
+                    .as_number()
+                    .filter(|n| n.is_integer())
+                    .and_then(|n| n.to_i64())
                     .ok_or_else(|| RuntimeError::type_mismatch("целое число", "не целое"))?;
-                std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+                let ms = u64::try_from(ms).map_err(|_| {
+                    RuntimeError::new("Пауза не может быть отрицательной", RuntimeErrorKind::Other)
+                })?;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
                 Ok(Some(Value::Null))
             }
 

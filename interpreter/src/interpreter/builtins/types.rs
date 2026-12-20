@@ -13,62 +13,62 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
-        let vals = Self::eval_args(args, env)?;
         match name {
             // Type conversions
             "цел" | "int" | "целое" | "to_int" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let i = Self::to_int(&vals[0])?;
                 Ok(Some(Value::Number(Number::I64(i))))
             }
 
             "вещ" | "float" | "вещественное" | "to_float" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let f = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::F64(f))))
             }
 
             "лит" | "str" | "строка" | "to_string" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::String(vals[0].to_string())))
             }
 
             "лог" | "bool" | "логическое" | "to_bool" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::Boolean(ExprEvaluator::is_truthy(&vals[0]))))
             }
 
             // Type checks
             "это_число" | "is_number" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::Boolean(vals[0].is_number())))
             }
 
             "это_строка" | "is_string" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::Boolean(vals[0].is_string())))
             }
 
             "это_массив" | "is_array" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::Boolean(vals[0].is_array())))
             }
 
             "это_пусто" | "is_null" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::Boolean(
                     vals[0].is_null() || vals[0].is_undefined(),
                 )))
             }
 
             "тип" | "type" | "typeof" | "type_of" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let type_name = Self::type_name(&vals[0]);
                 Ok(Some(Value::String(type_name)))
             }
 
             // Error construction: ошибка(message) or ошибка(message, kind)
             "ошибка" | "error" => {
+                let vals = Self::eval_args(args, env)?;
                 if vals.is_empty() || vals.len() > 2 {
                     return Err(RuntimeError::argument_count(name, 1, vals.len()));
                 }
@@ -82,7 +82,7 @@ impl Builtins {
 
             // Pairs and tuples
             "пара" | "pair" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 Ok(Some(Value::Pair(
                     Box::new(vals[0].clone()),
                     Box::new(vals[1].clone()),
@@ -90,7 +90,7 @@ impl Builtins {
             }
 
             "тройка" | "triple" => {
-                Self::check_args(name, &vals, 3)?;
+                let vals = Self::eval_fixed(name, args, env, 3)?;
                 Ok(Some(Value::Triple(
                     Box::new(vals[0].clone()),
                     Box::new(vals[1].clone()),
@@ -98,18 +98,21 @@ impl Builtins {
                 )))
             }
 
-            "кортеж" | "tuple" => Ok(Some(Value::Tuple(vals))),
+            "кортеж" | "tuple" => Ok(Some(Value::Tuple(Self::eval_args(args, env)?))),
 
             // Options
             "некоторое" | "some" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Value::Option(Box::new(Some(vals[0].clone())))))
             }
 
-            "ничего" | "none" => Ok(Some(Value::Option(Box::new(None)))),
+            "ничего" | "none" => {
+                Self::eval_fixed(name, args, env, 0)?;
+                Ok(Some(Value::Option(Box::new(None))))
+            }
 
             "есть" | "is_some" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::Option(opt) => Ok(Some(Value::Boolean(opt.is_some()))),
                     _ => Err(RuntimeError::type_mismatch("опция", "не опция")),
@@ -117,7 +120,7 @@ impl Builtins {
             }
 
             "извлечь" | "unwrap" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::Option(opt) => {
                         let inner = opt.as_ref().as_ref().cloned().ok_or_else(|| {
