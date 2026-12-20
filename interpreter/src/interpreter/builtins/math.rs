@@ -15,89 +15,88 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
-        let vals = Self::eval_args(args, env)?;
         match name {
             // Math functions
             "abs" | "модуль" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::abs(&vals[0])?))
             }
 
             "sqrt" | "корень" | "квадратный_корень" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 MathOperators::sqrt(vals[0].clone(), false)
                     .map(Some)
                     .map_err(RuntimeError::from)
             }
 
             "sin" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::sin)?))
             }
 
             "cos" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::cos)?))
             }
 
             "tan" | "tg" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::tan)?))
             }
 
             "asin" | "arcsin" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::asin)?))
             }
 
             "acos" | "arccos" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::acos)?))
             }
 
             "atan" | "arctg" | "arctan" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::atan)?))
             }
 
             "ctg" | "cot" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 MathOperators::ctg(vals[0].clone())
                     .map(Some)
                     .map_err(RuntimeError::from)
             }
 
             "arcctg" | "arccot" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 // arcctg(x) = π/2 − arctg(x), continuous branch on (0, π).
                 let x = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::F64(FRAC_PI_2 - x.atan()))))
             }
 
             "sh" | "sinh" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::sinh)?))
             }
 
             "ch" | "cosh" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::cosh)?))
             }
 
             "th" | "tanh" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 Ok(Some(Self::trig_func(&vals[0], f64::tanh)?))
             }
 
             "atan2" | "arctg2" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 let y = Self::to_f64(&vals[0])?;
                 let x = Self::to_f64(&vals[1])?;
                 Ok(Some(Value::Number(Number::F64(y.atan2(x)))))
             }
 
             "ln" | "log" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 if x <= 0.0 {
                     return Err(RuntimeError::new(
@@ -109,7 +108,7 @@ impl Builtins {
             }
 
             "log10" | "lg" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 if x <= 0.0 {
                     return Err(RuntimeError::new(
@@ -121,38 +120,38 @@ impl Builtins {
             }
 
             "exp" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::F64(x.exp()))))
             }
 
             "pow" | "степень" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 MathOperators::pow(vals[0].clone(), vals[1].clone(), false)
                     .map(Some)
                     .map_err(RuntimeError::from)
             }
 
             "floor" | "пол" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::I64(x.floor() as i64))))
             }
 
             "ceil" | "потолок" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::I64(x.ceil() as i64))))
             }
 
             "цел_часть" | "trunc" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::I64(x.trunc() as i64))))
             }
 
             "frac" | "дробь" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 Ok(Some(Value::Number(Number::F64(x.fract()))))
             }
@@ -161,20 +160,21 @@ impl Builtins {
             // Keywords `див`/`мод` are reserved; English `mod`/`модуль` collide with
             // module keyword, so remainder alias is `остаток`.
             "div" | "цел_деление" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 MathOperators::int_div(vals[0].clone(), vals[1].clone(), false)
                     .map(Some)
                     .map_err(RuntimeError::from)
             }
 
             "остаток" | "rem" => {
-                Self::check_args(name, &vals, 2)?;
+                let vals = Self::eval_fixed(name, args, env, 2)?;
                 MathOperators::modulus(vals[0].clone(), vals[1].clone(), false)
                     .map(Some)
                     .map_err(RuntimeError::from)
             }
 
             "round" | "округлить" | "округл" => {
+                let vals = Self::eval_args(args, env)?;
                 if vals.is_empty() || vals.len() > 2 {
                     return Err(RuntimeError::argument_count(name, 1, vals.len()));
                 }
@@ -191,6 +191,7 @@ impl Builtins {
             }
 
             "min" | "минимум" | "мин" => {
+                let vals = Self::eval_args(args, env)?;
                 if vals.is_empty() {
                     return Err(RuntimeError::argument_count(name, 1, 0));
                 }
@@ -205,6 +206,7 @@ impl Builtins {
             }
 
             "max" | "максимум" | "макс" => {
+                let vals = Self::eval_args(args, env)?;
                 if vals.is_empty() {
                     return Err(RuntimeError::argument_count(name, 1, 0));
                 }
@@ -219,7 +221,7 @@ impl Builtins {
             }
 
             "sign" | "знак" | "sgn" => {
-                Self::check_args(name, &vals, 1)?;
+                let vals = Self::eval_fixed(name, args, env, 1)?;
                 let x = Self::to_f64(&vals[0])?;
                 let sign = if x > 0.0 {
                     1
@@ -231,12 +233,19 @@ impl Builtins {
                 Ok(Some(Value::Number(Number::I64(sign))))
             }
 
-            "пи" | "pi" => Ok(Some(Value::Number(Number::F64(PI)))),
+            "пи" | "pi" => {
+                Self::eval_fixed(name, args, env, 0)?;
+                Ok(Some(Value::Number(Number::F64(PI))))
+            }
 
-            "е" | "e" => Ok(Some(Value::Number(Number::F64(E)))),
+            "е" | "e" => {
+                Self::eval_fixed(name, args, env, 0)?;
+                Ok(Some(Value::Number(Number::F64(E))))
+            }
 
             // Random numbers
             "случайное" | "случ" | "random" | "rand" => {
+                let vals = Self::eval_args(args, env)?;
                 if vals.is_empty() {
                     // Random float in [0, 1)
                     let r = Self::simple_random();

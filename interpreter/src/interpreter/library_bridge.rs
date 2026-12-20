@@ -164,7 +164,7 @@ impl LibraryManager {
         // Argument count is checked here, not in each handler. Otherwise, an extra
         // argument is silently ignored and a missing one yields "parameter not passed"
         // without naming the function or its expected count.
-        if let Some(def) = self.get_function_def(name) {
+        if let Some(def) = self.get_function_def(&full_name) {
             Self::check_arity(&full_name, def, args.len())?;
         }
 
@@ -229,14 +229,9 @@ impl LibraryManager {
 
     /// Gets the definition of a function.
     pub fn get_function_def(&self, name: &str) -> Option<&LibFunctionDef> {
-        for lib in self.loaded.values() {
-            for func in &lib.functions {
-                if func.name.as_ref() == name || func.aliases.iter().any(|a| a.as_ref() == name) {
-                    return Some(func);
-                }
-            }
-        }
-        None
+        let symbol = self.resolve_function_name(name)?;
+        let (library, function) = symbol.rsplit_once("::")?;
+        self.loaded.get(library)?.find_function(function)
     }
 
     /// Gets a constant from a library.
@@ -344,21 +339,15 @@ impl LibraryManager {
             )
         })?;
 
-        for func in &lib.functions {
-            if func.name.as_ref() == func_name
-                || func.aliases.iter().any(|a| a.as_ref() == func_name)
-            {
-                if let Some(handler) = &func.handler {
-                    return handler(args)
-                        .map(Some)
-                        .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other));
-                } else {
-                    return Err(RuntimeError::new(
-                        format!("Функция '{}.{}' не имеет реализации", lib_name, func_name),
-                        RuntimeErrorKind::Other,
-                    ));
-                }
+        if let Some(func) = lib.find_function(func_name) {
+            let symbol = format!("{}::{}", lib.name, func.name);
+            if func.handler.is_none() {
+                return Err(RuntimeError::new(
+                    format!("Функция '{symbol}' не имеет реализации"),
+                    RuntimeErrorKind::Other,
+                ));
             }
+            return self.call_function(&symbol, args);
         }
 
         Err(RuntimeError::new(
@@ -471,11 +460,37 @@ mod socket_tests {
             .unwrap();
         let args = &[id];
         assert!(b.call_function("socket_addr", args).is_err());
+        assert!(a.call_function("socket_close", &[1.5f64.into()]).is_err());
         assert!(a.call_function("tcp_accept", args).is_err());
         assert!(a.call_function("socket_peer", args).is_err());
         a.import("net", Some("n")).unwrap();
         assert!(a.call_function("socket_addr", args).unwrap().is_some());
         a.call_function("socket_close", args).unwrap();
         assert!(a.call_function("socket_close", args).is_err());
+    }
+}
+
+#[cfg(test)]
+mod qualified_tests {
+    use super::*;
+    #[test]
+    fn qualified_aliases_check_arity_and_types() {
+        let mut manager = LibraryManager::new();
+        manager.import("net", Some("n")).unwrap();
+        let extra = [Value::from("abc"), Value::from("extra")];
+        for result in [
+            manager.call_function("base64_encode", &extra),
+            manager.call_function("Сеть::base64_кодирование", &extra),
+            manager.call_qualified_function("n", "base64_encode", &extra),
+        ] {
+            assert_eq!(result.unwrap_err().kind, RuntimeErrorKind::ArgumentCount);
+        }
+        assert_eq!(
+            manager
+                .call_qualified_function("n", "socket_addr", &["x".into()])
+                .unwrap_err()
+                .kind,
+            RuntimeErrorKind::TypeMismatch
+        );
     }
 }
