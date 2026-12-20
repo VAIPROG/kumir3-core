@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "kumir3-compiler"
-version = "0.2.0-alpha.4"
+version = "0.2.0-alpha.5"
 dependencies = [
  "clap",
  "same-file",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "kumir3-interpreter"
-version = "0.2.0-alpha.4"
+version = "0.2.0-alpha.5"
 dependencies = [
  "clap",
  "crossterm",
@@ -1677,7 +1677,7 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "0.2.0-alpha.4"
+version = "0.2.0-alpha.5"
 dependencies = [
  "dirs",
  "dns-lookup",

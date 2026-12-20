@@ -80,7 +80,7 @@ cargo test --workspace --locked           # прогнать тесты
 
 Для проверки сборки запустите `target/release/interpreter-cli examples/test_integration.kum`. В PowerShell используйте `.\target\release\interpreter-cli.exe examples/test_integration.kum`.
 
-[Руководство компилятора](docs/COMPILER_GUIDE.md) · [Системные библиотеки и сеть](docs/SYSTEM_LIBRARIES.md) · [Пользовательские библиотеки](docs/USER_LIBRARIES.md) · [Аудит ядра и план](docs/CORE_AUDIT.md)
+[Шесть форм цикла](examples/corpus/1-osnovy/cikly/shest-form.kum) · [Руководство компилятора](docs/COMPILER_GUIDE.md) · [Системные библиотеки и сеть](docs/SYSTEM_LIBRARIES.md) · [Пользовательские библиотеки](docs/USER_LIBRARIES.md) · [Аудит ядра и план](docs/CORE_AUDIT.md)
 
 ## ⚡ Быстрый старт
 
@@ -158,7 +158,7 @@ Kumir3 House — это не про скучные лекции. Это про:
 
 1. Сравнить вывод, ошибки и коды завершения компилятора и интерпретатора на учебном корпусе.
 2. Добавить разрешение имён и проверку типов по KITE 2 и 4.
-3. Реализовать циклы и передачу аргументов по ссылке в Rust-бэкенде.
+3. Расширить перебор коллекций и реализовать передачу аргументов по ссылке в Rust-бэкенде.
 4. Расширить поддержку библиотек и инструментов разработки.
 
 ---
