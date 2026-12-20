@@ -13,7 +13,7 @@ use shared::codegen::ir::{
 use shared::types::{Algorithm, Expr, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
 
-fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
+pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
     Ok(match kind {
         TypeKind::Bool => IrType::Bool,
         TypeKind::Char => IrType::Char,
@@ -37,6 +37,7 @@ pub struct AstToIr {
     block_counter: u32,
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
+    imports: HashMap<String, String>,
     result_slot: Option<VarId>,
     constants: HashSet<VarId>,
 }
@@ -48,6 +49,7 @@ impl AstToIr {
             var_counter: 0,
             block_counter: 0,
             var_map: HashMap::new(),
+            imports: HashMap::new(),
             result_slot: None,
             constants: HashSet::new(),
         }
@@ -55,6 +57,7 @@ impl AstToIr {
 
     /// Конвертирует программу в IR модуль.
     pub fn convert(&mut self, program: &Program) -> Result<IrModule, String> {
+        self.imports = crate::system::imports(program)?;
         let mut module = IrModule::new("main");
 
         // Конвертируем все алгоритмы
@@ -497,7 +500,12 @@ impl AstToIr {
                         block_id,
                         IrInstruction::Alloc {
                             dest: var,
-                            typ: scalar_type(type_kind)?,
+                            typ: match type_kind {
+                                TypeKind::Array(elem) if **elem == TypeKind::Auto => {
+                                    IrType::Struct(crate::system::TABLE.into())
+                                }
+                                _ => scalar_type(type_kind)?,
+                            },
                         },
                     );
 
@@ -774,7 +782,12 @@ impl AstToIr {
                     block_id,
                     IrInstruction::Call {
                         dest: Some(dest),
-                        func: FuncId(name.to_string()),
+                        func: FuncId(
+                            self.imports
+                                .get(name.as_str())
+                                .cloned()
+                                .unwrap_or_else(|| name.to_string()),
+                        ),
                         args: arg_vars,
                     },
                 );
@@ -783,29 +796,12 @@ impl AstToIr {
             }
 
             Expr::ArrayAccess(name, indices) => {
-                // Загружаем базовый адрес массива
-                let _array_var = if let Some(&var) = self.var_map.get(name) {
-                    let dest = self.alloc_var();
-                    func.push_to_block(block_id, IrInstruction::Load { dest, src: var });
-                    dest
-                } else {
-                    return Err(format!("Неопределённый массив: {}", name));
-                };
-
-                // Вычисляем индексы
-                let mut index_vars = Vec::new();
-                for index in indices {
-                    let index_var = self.convert_expr(index, func, block_id)?;
-                    index_vars.push(index_var);
-                }
-
-                // TODO: правильная индексация многомерных массивов
-                let dest = self.alloc_var();
-                func.push_to_block(
-                    block_id,
-                    IrInstruction::Comment(format!("ArrayAccess: {}[indices]", name)),
-                );
-                Ok(dest)
+                let object = self
+                    .var_map
+                    .get(name)
+                    .copied()
+                    .ok_or_else(|| format!("Неопределённая переменная: {name}"))?;
+                self.lower_keys(object, indices, func, block_id)
             }
 
             Expr::IfExpr {
@@ -900,6 +896,9 @@ impl AstToIr {
             } => {
                 let object_var = self.convert_expr(object, func, block_id)?;
 
+                if method == "__index__" {
+                    return self.lower_keys(object_var, args, func, block_id);
+                }
                 let mut arg_vars = vec![object_var]; // self как первый аргумент
                 for arg in args {
                     let arg_var = self.convert_expr(arg, func, block_id)?;
@@ -958,6 +957,34 @@ impl AstToIr {
 
             _ => Err(format!("Неподдерживаемое выражение: {:?}", expr)),
         }
+    }
+
+    fn lower_keys(
+        &mut self,
+        mut object: VarId,
+        keys: &[Expr],
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<VarId, String> {
+        if keys.is_empty() {
+            return Err("Не указан ключ".into());
+        }
+        for key in keys {
+            let Expr::Literal(Value::String(field)) = key else {
+                return Err("Ожидается строковый литерал ключа HTTP-ответа".into());
+            };
+            let dest = self.alloc_var();
+            func.push_to_block(
+                block,
+                IrInstruction::FieldGet {
+                    dest,
+                    object,
+                    field: field.clone(),
+                },
+            );
+            object = dest;
+        }
+        Ok(object)
     }
 
     /// Конвертирует значение в IR значение.

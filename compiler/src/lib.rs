@@ -7,6 +7,7 @@ pub mod ast_to_ir;
 pub mod backend;
 pub mod compiler;
 pub mod optimizer;
+mod system;
 pub mod typecheck;
 
 pub use ast_to_ir::AstToIr;

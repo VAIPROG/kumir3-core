@@ -112,6 +112,15 @@ impl LibraryManager {
     /// Loads a library definition and registers its functions.
     fn load_library(&mut self, lib: LibraryDef, alias: Option<&str>) -> RuntimeResult<()> {
         let lib_name = lib.name.to_string();
+        // Do not share live sockets between interpreter instances or reset them on a repeated import.
+        let lib = if lib.id.as_ref() == "net" {
+            self.loaded
+                .get(&lib_name)
+                .cloned()
+                .unwrap_or_else(shared::libraries::create_net_library)
+        } else {
+            lib
+        };
 
         for func in &lib.functions {
             if let Some(handler) = &func.handler {
@@ -444,5 +453,29 @@ mod tests {
                 manager.is_library_function("время_мс") || manager.is_library_function("now_ms")
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod socket_tests {
+    use super::*;
+    #[test]
+    fn socket_lifetime_is_local_to_manager() {
+        let mut a = LibraryManager::new();
+        let mut b = LibraryManager::new();
+        a.import("сеть", None).unwrap();
+        b.import("net", None).unwrap();
+        let id = a
+            .call_function("udp_bind", &["127.0.0.1:0".into()])
+            .unwrap()
+            .unwrap();
+        let args = &[id];
+        assert!(b.call_function("socket_addr", args).is_err());
+        assert!(a.call_function("tcp_accept", args).is_err());
+        assert!(a.call_function("socket_peer", args).is_err());
+        a.import("net", Some("n")).unwrap();
+        assert!(a.call_function("socket_addr", args).unwrap().is_some());
+        a.call_function("socket_close", args).unwrap();
+        assert!(a.call_function("socket_close", args).is_err());
     }
 }

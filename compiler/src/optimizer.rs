@@ -242,7 +242,8 @@ impl IrOptimizer {
                         used_vars.extend([*left, *right]);
                         collect_uses(rhs, used_vars);
                     }
-                    IrInstruction::Load { src, .. } => {
+                    IrInstruction::FieldGet { object: src, .. }
+                    | IrInstruction::Load { src, .. } => {
                         used_vars.insert(*src);
                     }
                     IrInstruction::Store { src, dest } => {

@@ -80,7 +80,7 @@ cargo test --workspace --locked           # прогнать тесты
 
 Для проверки сборки запустите `target/release/interpreter-cli examples/test_integration.kum`. В PowerShell используйте `.\target\release\interpreter-cli.exe examples/test_integration.kum`.
 
-[Руководство компилятора](docs/COMPILER_GUIDE.md) · [Пользовательские библиотеки](docs/USER_LIBRARIES.md) · [Аудит ядра и план](docs/CORE_AUDIT.md)
+[Руководство компилятора](docs/COMPILER_GUIDE.md) · [Системные библиотеки и сеть](docs/SYSTEM_LIBRARIES.md) · [Пользовательские библиотеки](docs/USER_LIBRARIES.md) · [Аудит ядра и план](docs/CORE_AUDIT.md)
 
 ## ⚡ Быстрый старт
 

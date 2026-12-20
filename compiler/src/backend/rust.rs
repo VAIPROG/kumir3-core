@@ -10,7 +10,7 @@ use crate::typecheck::{TypeChecker, ValueTypes};
 use shared::codegen::ir::{
     BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule, IrType, VarId,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -22,16 +22,24 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
         IrType::Float => ("f64", "0f64"),
         IrType::Bool => ("bool", "false"),
         IrType::Char => ("char", r"'\0'"),
-        IrType::String => ("&'static str", r#""""#),
+        IrType::Struct(name)
+            if matches!(
+                name.as_str(),
+                crate::system::RESPONSE | crate::system::HEADERS
+            ) =>
+        {
+            ("Value", "Value::Null")
+        }
+        IrType::String => ("String", "String::new()"),
         _ => return Err(format!("Rust: тип {typ:?} пока не поддерживается")),
     })
 }
 
-fn collect_writes(body: &[IrInstruction], writes: &mut HashSet<VarId>) {
+fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
     for instr in body {
         match instr {
             IrInstruction::Store { dest, .. } => {
-                writes.insert(*dest);
+                *writes.entry(*dest).or_default() += 1;
             }
             IrInstruction::If {
                 then_body,
@@ -44,6 +52,83 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashSet<VarId>) {
             _ => {}
         }
     }
+}
+
+// A local needs no default when its first use is a straight-line store.
+// At control-flow boundaries retain the language default conservatively.
+fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
+    let mut stores = HashSet::new();
+    let mut initialized = HashSet::new();
+    for op in body.iter().rev() {
+        match op {
+            IrInstruction::Alloc { dest, .. } => {
+                if stores.remove(dest) {
+                    initialized.insert(*dest);
+                }
+            }
+            IrInstruction::Store { src, dest } => {
+                stores.insert(*dest);
+                stores.remove(src);
+            }
+            IrInstruction::Load { src, .. }
+            | IrInstruction::UnaryOp { operand: src, .. }
+            | IrInstruction::FieldGet { object: src, .. } => {
+                stores.remove(src);
+            }
+            IrInstruction::LoadConst { .. } => {}
+            IrInstruction::Call { args, .. } => {
+                for id in args {
+                    stores.remove(id);
+                }
+            }
+            IrInstruction::BinaryOp { left, right, .. } => {
+                stores.remove(left);
+                stores.remove(right);
+            }
+            _ => stores.clear(),
+        }
+    }
+    initialized
+}
+
+fn uses_runtime(body: &[IrInstruction]) -> bool {
+    body.iter().any(|i| match i {
+        IrInstruction::Call { func, .. } => func.0.starts_with('@'),
+        IrInstruction::If {
+            then_body,
+            else_body,
+            ..
+        } => uses_runtime(then_body) || uses_runtime(else_body),
+        IrInstruction::ShortCircuit { rhs, .. } => uses_runtime(rhs),
+        _ => false,
+    })
+}
+
+fn bind_result(
+    code: &mut String,
+    d: VarId,
+    types: &ValueTypes,
+    symbol: &str,
+    expr: &str,
+) -> Result<(), String> {
+    let accessor = match types.get(&d) {
+        Some(IrType::Int) => "as_int",
+        Some(IrType::Bool) => "as_bool",
+        Some(IrType::Float) => "as_float",
+        Some(IrType::Char) => "as_char",
+        Some(IrType::String) => "as_string",
+        Some(IrType::Struct(_)) => {
+            code.push_str(&format!("    let v{} = {expr};\n", d.0));
+            return Ok(());
+        }
+        Some(IrType::Void) => {
+            code.push_str(&format!("    {expr};\n"));
+            return Ok(());
+        }
+        _ => return Err(format!("Неизвестный тип результата {symbol}")),
+    };
+    code.push_str(&format!("    let v{} = {expr}.{accessor}().unwrap_or_else(|| library_error({symbol:?}, \"Неверный тип результата\"));\n",d.0));
+    Ok(())
 }
 
 /// Бэкенд генерации Rust кода.
@@ -69,6 +154,10 @@ impl RustBackend {
             eprintln!("[Rust Backend] Компиляция через rustc...");
         }
 
+        if rust_code.starts_with("// kumir: shared\n") {
+            return super::native::compile(rust_code, output)
+                .map_err(|e| format!("Сборка с системными библиотеками: {e}"));
+        }
         let mut child = Command::new("rustc")
             .stdin(Stdio::piped())
             .arg("-")
@@ -132,6 +221,17 @@ impl RustBackend {
             code.push_str("}\n");
         }
 
+        if module
+            .functions
+            .values()
+            .flat_map(|f| &f.blocks)
+            .any(|b| uses_runtime(&b.instructions))
+        {
+            code.insert_str(
+                0,
+                concat!("// kumir: shared\n", include_str!("runtime.inc"), "\n"),
+            );
+        }
         Ok(code)
     }
 
@@ -147,7 +247,7 @@ impl RustBackend {
         code.push_str(&format!("fn kumir_{}(", func.name));
 
         // Параметры
-        let mut writes = HashSet::new();
+        let mut writes = HashMap::new();
         for block in &func.blocks {
             collect_writes(&block.instructions, &mut writes);
         }
@@ -155,7 +255,7 @@ impl RustBackend {
             if i > 0 {
                 code.push_str(", ");
             }
-            if writes.contains(&VarId(i as u32)) {
+            if writes.contains_key(&VarId(i as u32)) {
                 code.push_str("mut ");
             }
             code.push_str(&format!("v{i}: {}", scalar(typ)?.0));
@@ -182,9 +282,10 @@ impl RustBackend {
         &self,
         body: &[IrInstruction],
         types: &ValueTypes,
-        writes: &HashSet<VarId>,
+        writes: &HashMap<VarId, usize>,
         code: &mut String,
     ) -> Result<(), String> {
+        let initialized = initialized_locals(body);
         for instr in body {
             if let IrInstruction::If {
                 condition,
@@ -194,7 +295,7 @@ impl RustBackend {
             } = instr
             {
                 for result in results {
-                    let mutable = if writes.contains(&result.dest) {
+                    let mutable = if writes.contains_key(&result.dest) {
                         "mut "
                     } else {
                         ""
@@ -222,9 +323,19 @@ impl RustBackend {
                 code.push_str("    }\n");
             } else if let IrInstruction::Alloc { dest, typ } = instr {
                 let typ = types.get(dest).unwrap_or(typ);
-                let (_, default) = scalar(typ)?;
-                let mutable = if writes.contains(dest) { "mut " } else { "" };
-                code.push_str(&format!("    let {mutable}v{} = {default};\n", dest.0));
+                let (rust_type, default) = scalar(typ)?;
+                let assigned = initialized.contains(dest);
+                let mutable =
+                    if writes.get(dest).copied().unwrap_or_default() > usize::from(assigned) {
+                        "mut "
+                    } else {
+                        ""
+                    };
+                if assigned {
+                    code.push_str(&format!("    let {mutable}v{}: {rust_type};\n", dest.0));
+                } else {
+                    code.push_str(&format!("    let {mutable}v{} = {default};\n", dest.0));
+                }
             } else {
                 self.generate_instruction(instr, types, code)?;
             }
@@ -252,10 +363,10 @@ impl RustBackend {
                 } else {
                     ""
                 };
-                code.push_str(&format!("    v{} = v{}{cast};\n", dest.0, src.0));
+                code.push_str(&format!("    v{} = v{}.clone(){cast};\n", dest.0, src.0));
             }
             IrInstruction::Load { dest, src } => {
-                code.push_str(&format!("    let v{} = v{};\n", dest.0, src.0));
+                code.push_str(&format!("    let v{} = v{}.clone();\n", dest.0, src.0));
             }
             IrInstruction::LoadConst { dest, value } => {
                 let val_str = match value {
@@ -263,7 +374,7 @@ impl RustBackend {
                     IrValue::Float(f) => format!("{}f64", f),
                     IrValue::Bool(b) => b.to_string(),
                     IrValue::Char(c) => format!("{c:?}"),
-                    IrValue::String(s) => format!("{s:?}"),
+                    IrValue::String(s) => format!("{s:?}.to_owned()"),
                     IrValue::Null => "0i64".to_string(),
                     _ => return Err(format!("Неподдерживаемое значение: {:?}", value)),
                 };
@@ -336,10 +447,33 @@ impl RustBackend {
                     dest.0, op_str, operand.0
                 ));
             }
+            IrInstruction::FieldGet {
+                dest,
+                object,
+                field,
+            } => {
+                let expr = format!(
+                    "v{}.get_by_key(&Value::from({field:?})).unwrap_or_else(|| library_error({field:?}, \"Нет поля\")).clone()",
+                    object.0
+                );
+                bind_result(code, *dest, types, field, &expr)?;
+            }
             IrInstruction::Call { dest, func, args } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
-                if func_name == "print" || func_name == "вывод" {
+                if let Some(symbol) = func_name.strip_prefix('@') {
+                    let params = args
+                        .iter()
+                        .map(|v| format!("Value::from(v{}.clone())", v.0))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let expr = format!("library_call({symbol:?}, &[{params}])");
+                    if let Some(d) = dest {
+                        bind_result(code, *d, types, symbol, &expr)?
+                    } else {
+                        code.push_str(&format!("    {expr};\n"))
+                    }
+                } else if func_name == "print" || func_name == "вывод" {
                     code.push_str("    println!(\"");
                     for _ in args {
                         code.push_str("{}");
@@ -394,7 +528,7 @@ impl RustBackend {
                         if i > 0 {
                             code.push_str(", ");
                         }
-                        code.push_str(&format!("v{}", arg.0));
+                        code.push_str(&format!("v{}.clone()", arg.0));
                     }
                     code.push_str(");\n");
                 }

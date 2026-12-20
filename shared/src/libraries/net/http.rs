@@ -65,7 +65,11 @@ fn response_to_value(response: Response) -> Value {
         Value::Boolean((200..300).contains(&response.status)),
     );
     put("причина", "reason", Value::String(response.reason.clone()));
-    put("тело", "body", Value::String(response.body.clone()));
+    put(
+        "тело",
+        "body",
+        Value::String(String::from_utf8_lossy(&response.body).into_owned()),
+    );
     put("заголовки", "headers", Value::Map(headers));
 
     Value::Map(map)
@@ -78,7 +82,9 @@ fn response_to_value(response: Response) -> Value {
 /// since the program would continue working with garbage unaware.
 fn body_or_error(response: Response, url: &str) -> Result<Value, String> {
     if (200..300).contains(&response.status) {
-        return Ok(Value::String(response.body));
+        return Ok(Value::String(
+            String::from_utf8_lossy(&response.body).into_owned(),
+        ));
     }
     Err(format!(
         "Сервер ответил {} {} на запрос {url}",
@@ -173,7 +179,7 @@ pub fn http_download_fn() -> LibFunctionDef {
                     response.status, response.reason
                 ));
             }
-            let bytes = response.body.as_bytes();
+            let bytes = &response.body;
             std::fs::write(&path, bytes)
                 .map_err(|e| format!("Не удалось записать файл {path}: {e}"))?;
             Ok(Value::Number(crate::types::Number::I64(bytes.len() as i64)))
@@ -189,8 +195,8 @@ pub fn http_request_fn() -> LibFunctionDef {
         )
         .with_param(LibParamDef::value("метод", TypeKind::String))
         .with_param(LibParamDef::value("url", TypeKind::String))
-        .with_param(LibParamDef::value("тело", TypeKind::String))
-        .with_param(LibParamDef::value("заголовки", TypeKind::String))
+        .with_param(LibParamDef::value("тело", TypeKind::String).optional())
+        .with_param(LibParamDef::value("заголовки", TypeKind::String).optional())
         .returns(TypeKind::Map(
             Box::new(TypeKind::String),
             Box::new(TypeKind::Any),
@@ -233,7 +239,7 @@ mod tests {
             status: 200,
             reason: "OK".to_string(),
             headers: vec![("Content-Type".to_string(), "text/plain".to_string())],
-            body: "привет".to_string(),
+            body: "привет".as_bytes().to_vec(),
         };
         let Value::Map(map) = response_to_value(response) else {
             panic!("ожидался словарь");
@@ -268,7 +274,7 @@ mod tests {
             status: 200,
             reason: "OK".to_string(),
             headers: vec![("Content-Type".to_string(), "text/html".to_string())],
-            body: String::new(),
+            body: Vec::new(),
         };
         let Value::Map(map) = response_to_value(response) else {
             panic!("ожидался словарь");
@@ -290,7 +296,7 @@ mod tests {
             status: 404,
             reason: "Not Found".to_string(),
             headers: Vec::new(),
-            body: "<html>нет такой страницы</html>".to_string(),
+            body: "<html>нет такой страницы</html>".as_bytes().to_vec(),
         };
         let result = body_or_error(response, "http://example.org/нет");
         assert!(result.is_err());

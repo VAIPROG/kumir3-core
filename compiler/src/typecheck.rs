@@ -173,10 +173,32 @@ impl TypeChecker {
                         IrValue::Null => IrType::Unknown,
                     },
                 ),
+                IrInstruction::FieldGet {
+                    dest,
+                    object,
+                    field,
+                } => (dest, crate::system::field_type(&lookup(object), field)?),
                 IrInstruction::Load { dest, src } => (dest, lookup(src)),
                 IrInstruction::Store { dest, src } => {
                     let target = lookup(dest);
                     let source = lookup(src);
+                    if source == IrType::Void {
+                        return Err("У процедуры нет результата".into());
+                    }
+                    if matches!(&target,IrType::Struct(name) if name==crate::system::TABLE) {
+                        if !matches!(&source, IrType::Struct(_)) {
+                            return Err("Ожидается таблица HTTP-ответа".into());
+                        }
+                        types.insert(*dest, source);
+                        continue;
+                    }
+                    if target != IrType::Unknown
+                        && target != source
+                        && (matches!(&source, IrType::Struct(_))
+                            || matches!(&target, IrType::Struct(_)))
+                    {
+                        return Err("Несовместимые типы таблицы".into());
+                    }
                     if target != IrType::Unknown {
                         self.check_scalar(&target, &source)?;
                         continue;
@@ -235,9 +257,16 @@ impl TypeChecker {
                 }
                 IrInstruction::UnaryOp { dest, operand, .. } => (dest, lookup(operand)),
                 IrInstruction::Call { dest, func, args } => {
+                    if args.iter().any(|v| lookup(v) == IrType::Void) {
+                        return Err("У процедуры нет результата".into());
+                    }
                     let result = match func.0.as_str() {
                         "input" | "ввод" => IrType::Int,
                         "print" | "вывод" | "assert" => IrType::Void,
+                        name if name.starts_with('@') => crate::system::signature(
+                            name,
+                            &args.iter().map(lookup).collect::<Vec<_>>(),
+                        )?,
                         name => {
                             let callee = module
                                 .functions

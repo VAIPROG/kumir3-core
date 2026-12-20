@@ -31,6 +31,7 @@ fn test_compile_to_rust_code() {
 нач
     цел x
     x := 10
+    x := x + 1
     вывод x
 кон
 "#;
@@ -50,7 +51,15 @@ fn test_compile_to_rust_code() {
         rust_code.contains("fn kumir_Тест("),
         "Должна быть функция Тест"
     );
-    assert!(rust_code.contains("let mut v"), "Должны быть переменные");
+    assert!(
+        rust_code.contains("let mut v0: i64;"),
+        "Для повторной записи нужна изменяемая переменная"
+    );
+    assert_native_output(
+        "reassign",
+        &source.replace("алг Тест", "алг Главный"),
+        "11\n",
+    );
 
     // Удаляем временный файл
     let _ = std::fs::remove_file(&output);
