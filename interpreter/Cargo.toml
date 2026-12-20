@@ -21,6 +21,7 @@ ratatui = {workspace = true}
 crossterm = {workspace = true}
 
 [dev-dependencies]
+tempfile = "3"
 # [KITE 18 § 3.6] Режим сравнения `ДОПУСК: регэксп` в раннере учебного корпуса.
 regex = "1.12"
 

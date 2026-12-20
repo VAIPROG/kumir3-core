@@ -186,16 +186,16 @@ impl TypeChecker {
                         return Err("У процедуры нет результата".into());
                     }
                     if matches!(&target,IrType::Struct(name) if name==crate::system::TABLE) {
-                        if !matches!(&source, IrType::Struct(_)) {
-                            return Err("Ожидается таблица HTTP-ответа".into());
+                        if !matches!(&source, IrType::Struct(_) | IrType::Array(_)) {
+                            return Err("Ожидается таблица или буфер".into());
                         }
                         types.insert(*dest, source);
                         continue;
                     }
                     if target != IrType::Unknown
                         && target != source
-                        && (matches!(&source, IrType::Struct(_))
-                            || matches!(&target, IrType::Struct(_)))
+                        && (matches!(&source, IrType::Struct(_) | IrType::Array(_))
+                            || matches!(&target, IrType::Struct(_) | IrType::Array(_)))
                     {
                         return Err("Несовместимые типы таблицы".into());
                     }
