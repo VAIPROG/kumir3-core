@@ -77,6 +77,35 @@ impl Value {
         }
     }
 
+    /// Borrow a buffer or validate an integer array without truncating elements.
+    pub fn checked_bytes(&self) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+        match self {
+            Value::Bytes(data) => Ok(std::borrow::Cow::Borrowed(data)),
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    let Value::Number(number) = item else {
+                        return Err(format!("Ожидается целый байт по индексу {index}"));
+                    };
+                    if !number.is_integer() {
+                        return Err(format!("Ожидается целый байт по индексу {index}"));
+                    }
+                    number
+                        .to_i64()
+                        .and_then(|n| u8::try_from(n).ok())
+                        .ok_or_else(|| {
+                            format!(
+                                "Значение байта вне диапазона 0..255 по индексу {index}: {number}"
+                            )
+                        })
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(std::borrow::Cow::Owned),
+            _ => Err("Ожидается буфер или массив байтов".into()),
+        }
+    }
+
     /// Creates a pair
     pub fn pair(a: Value, b: Value) -> Self {
         Value::Pair(Box::new(a), Box::new(b))

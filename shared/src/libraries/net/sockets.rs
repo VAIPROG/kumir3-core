@@ -104,13 +104,57 @@ fn text(args: &[Value], i: usize) -> Result<&str, String> {
 }
 fn int(args: &[Value], i: usize) -> Result<i64, String> {
     args.get(i)
-        .and_then(Value::as_int)
+        .and_then(Value::as_number)
+        .filter(|n| n.is_integer())
+        .and_then(|n| n.to_i64())
         .ok_or_else(|| format!("Ожидается целое в аргументе {}", i + 1))
 }
 fn utf8(data: Vec<u8>) -> NativeResult {
     String::from_utf8(data)
         .map(Value::String)
         .map_err(|_| "Данные не образуют строку UTF-8".into())
+}
+
+fn tcp_write(s: &Sockets, a: &[Value], bytes: &[u8]) -> NativeResult {
+    let sock = s.get(int(a, 0)?)?;
+    let Socket::Stream(stream) = &*sock else {
+        return Err("Ожидается TCP-соединение".into());
+    };
+
+    (&*stream).write_all(bytes).map_err(|e| e.to_string())?;
+    Ok((bytes.len() as i64).into())
+}
+fn tcp_read_exact(s: &Sockets, a: &[Value]) -> Result<Vec<u8>, String> {
+    let sock = s.get(int(a, 0)?)?;
+    let Socket::Stream(stream) = &*sock else {
+        return Err("Ожидается TCP-соединение".into());
+    };
+    let n = int(a, 1)?;
+    if !(1..=1048576).contains(&n) {
+        return Err("Ожидается от 1 до 1048576 байтов".into());
+    }
+    let mut buf = vec![0; n as usize];
+    (&*stream).read_exact(&mut buf).map_err(|e| e.to_string())?;
+    Ok(buf)
+}
+fn udp_send_to(s: &Sockets, a: &[Value], bytes: &[u8]) -> NativeResult {
+    let sock = s.get(int(a, 0)?)?;
+    let Socket::Datagram(udp, _) = &*sock else {
+        return Err("Ожидается UDP-сокет".into());
+    };
+    let n = udp.send_to(bytes, text(a, 1)?).map_err(|e| e.to_string())?;
+    Ok((n as i64).into())
+}
+fn udp_read(s: &Sockets, a: &[Value]) -> Result<Vec<u8>, String> {
+    let sock = s.get(int(a, 0)?)?;
+    let Socket::Datagram(udp, last) = &*sock else {
+        return Err("Ожидается UDP-сокет".into());
+    };
+    let mut buf = vec![0; 65536];
+    let (n, peer) = udp.recv_from(&mut buf).map_err(|e| e.to_string())?;
+    *last.lock().map_err(|_| "Адрес недоступен")? = Some(peer);
+    buf.truncate(n);
+    Ok(buf)
 }
 
 pub(super) fn functions() -> Vec<LibFunctionDef> {
@@ -135,6 +179,8 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
     let id = ("сокет", I);
     let addr = ("адрес", S);
     let data = ("данные", S);
+    let byte_type = TypeKind::Array(Box::new(TypeKind::UInt8));
+    let buffer = ("буфер", byte_type.clone());
     vec![
         define(
             "tcp_открыть",
@@ -172,34 +218,28 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             "tcp_write",
             vec![id.clone(), data.clone()],
             Some(I),
-            |s, a| {
-                let sock = s.get(int(a, 0)?)?;
-                let Socket::Stream(stream) = &*sock else {
-                    return Err("Ожидается TCP-соединение".into());
-                };
-                let bytes = text(a, 1)?.as_bytes();
-                (&*stream).write_all(bytes).map_err(|e| e.to_string())?;
-                Ok((bytes.len() as i64).into())
-            },
+            |s, a| tcp_write(s, a, text(a, 1)?.as_bytes()),
+        ),
+        define(
+            "tcp_записать_байты",
+            "tcp_write_bytes",
+            vec![id.clone(), buffer.clone()],
+            Some(I),
+            |s, a| tcp_write(s, a, &a.get(1).ok_or("Ожидается буфер")?.checked_bytes()?),
         ),
         define(
             "tcp_прочитать",
             "tcp_read_exact",
             vec![id.clone(), ("байты", I)],
             Some(S),
-            |s, a| {
-                let sock = s.get(int(a, 0)?)?;
-                let Socket::Stream(stream) = &*sock else {
-                    return Err("Ожидается TCP-соединение".into());
-                };
-                let n = int(a, 1)?;
-                if !(1..=1048576).contains(&n) {
-                    return Err("Ожидается от 1 до 1048576 байтов".into());
-                }
-                let mut buf = vec![0; n as usize];
-                (&*stream).read_exact(&mut buf).map_err(|e| e.to_string())?;
-                utf8(buf)
-            },
+            |s, a| utf8(tcp_read_exact(s, a)?),
+        ),
+        define(
+            "tcp_прочитать_байты",
+            "tcp_read_bytes",
+            vec![id.clone(), ("байты", I)],
+            Some(byte_type.clone()),
+            |s, a| Ok(Value::Bytes(tcp_read_exact(s, a)?)),
         ),
         define(
             "udp_открыть",
@@ -217,35 +257,30 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
         define(
             "udp_послать",
             "udp_send_to",
-            vec![id.clone(), addr, data],
+            vec![id.clone(), addr.clone(), data],
             Some(I),
-            |s, a| {
-                let sock = s.get(int(a, 0)?)?;
-                let Socket::Datagram(udp, _) = &*sock else {
-                    return Err("Ожидается UDP-сокет".into());
-                };
-                let n = udp
-                    .send_to(text(a, 2)?.as_bytes(), text(a, 1)?)
-                    .map_err(|e| e.to_string())?;
-                Ok((n as i64).into())
-            },
+            |s, a| udp_send_to(s, a, text(a, 2)?.as_bytes()),
+        ),
+        define(
+            "udp_послать_байты",
+            "udp_send_bytes",
+            vec![id.clone(), addr.clone(), buffer],
+            Some(I),
+            |s, a| udp_send_to(s, a, &a.get(2).ok_or("Ожидается буфер")?.checked_bytes()?),
         ),
         define(
             "udp_прочитать",
             "udp_read",
             vec![id.clone()],
             Some(S),
-            |s, a| {
-                let sock = s.get(int(a, 0)?)?;
-                let Socket::Datagram(udp, last) = &*sock else {
-                    return Err("Ожидается UDP-сокет".into());
-                };
-                let mut buf = vec![0; 65536];
-                let (n, peer) = udp.recv_from(&mut buf).map_err(|e| e.to_string())?;
-                *last.lock().map_err(|_| "Адрес недоступен")? = Some(peer);
-                buf.truncate(n);
-                utf8(buf)
-            },
+            |s, a| utf8(udp_read(s, a)?),
+        ),
+        define(
+            "udp_прочитать_байты",
+            "udp_read_bytes",
+            vec![id.clone()],
+            Some(byte_type.clone()),
+            |s, a| Ok(Value::Bytes(udp_read(s, a)?)),
         ),
         define(
             "сокет_отправитель",
