@@ -133,9 +133,38 @@ pub struct BranchResult {
     pub else_value: VarId,
 }
 
+/// Structured loop header. Only a condition is re-evaluated each iteration.
+#[derive(Debug, Clone)]
+pub enum LoopKind {
+    Forever,
+    Repeat(VarId),
+    Condition {
+        test: Vec<IrInstruction>,
+        condition: VarId,
+        post: bool,
+    },
+    Range {
+        counter: VarId,
+        start: VarId,
+        end: VarId,
+        step: Option<VarId>,
+        inclusive: bool,
+    },
+    Each {
+        counter: VarId,
+        source: VarId,
+    },
+}
+
 /// Инструкция IR (SSA-подобная форма)
 #[derive(Debug, Clone)]
 pub enum IrInstruction {
+    Loop {
+        kind: LoopKind,
+        body: Vec<IrInstruction>,
+    },
+    Break,
+    Continue,
     /// После выбранной ветви выполнение продолжается со следующей инструкции.
     If {
         condition: VarId,
@@ -145,13 +174,22 @@ pub enum IrInstruction {
     },
 
     /// Загрузка константы: %dest = const value
-    LoadConst { dest: VarId, value: IrValue },
+    LoadConst {
+        dest: VarId,
+        value: IrValue,
+    },
 
     /// Загрузка переменной: %dest = load %src
-    Load { dest: VarId, src: VarId },
+    Load {
+        dest: VarId,
+        src: VarId,
+    },
 
     /// Сохранение: store %src, %dest
-    Store { src: VarId, dest: VarId },
+    Store {
+        src: VarId,
+        dest: VarId,
+    },
 
     /// Бинарная операция: %dest = %left op %right
     BinaryOp {
@@ -194,10 +232,14 @@ pub enum IrInstruction {
     },
 
     /// Возврат из функции: ret %value
-    Return { value: Option<VarId> },
+    Return {
+        value: Option<VarId>,
+    },
 
     /// Безусловный переход: br label
-    Branch { target: BlockId },
+    Branch {
+        target: BlockId,
+    },
 
     /// Условный переход: br %cond, then_label, else_label
     CondBranch {
@@ -241,7 +283,10 @@ pub enum IrInstruction {
     },
 
     /// Выделение памяти: %dest = alloc type
-    Alloc { dest: VarId, typ: IrType },
+    Alloc {
+        dest: VarId,
+        typ: IrType,
+    },
 
     /// Выделение массива: %dest = alloc_array type, %size
     AllocArray {

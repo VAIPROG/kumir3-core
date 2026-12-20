@@ -531,7 +531,11 @@ fn stmt_free_vars(stmt: &Stmt, bound: &HashSet<String>) -> HashSet<String> {
                 }
             }
         }
-        Stmt::LoopWhile { condition, body } => {
+        Stmt::LoopRepeat {
+            count: condition,
+            body,
+        }
+        | Stmt::LoopWhile { condition, body } => {
             result.extend(condition.free_vars(bound));
             for s in body {
                 result.extend(stmt_free_vars(s, bound));

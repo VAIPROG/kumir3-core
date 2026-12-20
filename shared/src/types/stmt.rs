@@ -113,6 +113,8 @@ pub enum Stmt {
     // -------------------------------------------------------------------------
     /// Pre-condition loop: loop while condition ... end
     LoopWhile { condition: Expr, body: Vec<Stmt> },
+    /// Repeat a fixed number of times, evaluating count once.
+    LoopRepeat { count: Expr, body: Vec<Stmt> },
     /// Counter loop: loop for i from a to b [step c] ... end
     LoopFor {
         variable: String,
