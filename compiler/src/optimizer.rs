@@ -8,7 +8,9 @@
 //! - Dead code elimination
 //! - Expression simplification
 
-use shared::codegen::ir::{BinaryOp, IrFunction, IrInstruction, IrModule, IrValue, UnaryOp, VarId};
+use shared::codegen::ir::{
+    BinaryOp, IrFunction, IrInstruction, IrModule, IrValue, LoopKind, UnaryOp, VarId,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Оптимизатор IR модуля.
@@ -89,6 +91,13 @@ impl IrOptimizer {
                     ) {
                         constants.insert(*dest, value.clone());
                     }
+                    continue;
+                }
+                IrInstruction::Loop { kind, body } => {
+                    if let LoopKind::Condition { test, .. } = kind {
+                        self.fold_instructions(test);
+                    }
+                    self.fold_instructions(body);
                     continue;
                 }
                 IrInstruction::If {
@@ -223,6 +232,34 @@ impl IrOptimizer {
         fn collect_uses(instructions: &[IrInstruction], used_vars: &mut HashSet<VarId>) {
             for instr in instructions {
                 match instr {
+                    IrInstruction::Loop { kind, body } => {
+                        match kind {
+                            LoopKind::Condition {
+                                test, condition, ..
+                            } => {
+                                collect_uses(test, used_vars);
+                                used_vars.insert(*condition);
+                            }
+                            LoopKind::Range {
+                                counter,
+                                start,
+                                end,
+                                step,
+                                ..
+                            } => {
+                                used_vars.extend([*counter, *start, *end]);
+                                used_vars.extend(step.iter().copied());
+                            }
+                            LoopKind::Each { source, counter } => {
+                                used_vars.extend([*source, *counter])
+                            }
+                            LoopKind::Repeat(count) => {
+                                used_vars.insert(*count);
+                            }
+                            LoopKind::Forever => {}
+                        }
+                        collect_uses(body, used_vars);
+                    }
                     IrInstruction::If {
                         condition,
                         then_body,

@@ -8,7 +8,7 @@
 
 use shared::codegen::ir::{
     BinaryOp, BlockId, BranchResult, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue,
-    UnaryOp, VarId,
+    LoopKind, UnaryOp, VarId,
 };
 use shared::types::{Algorithm, Expr, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
@@ -33,6 +33,7 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
 pub struct AstToIr {
     /// Счётчик переменных
     var_counter: u32,
+    loop_depth: usize,
     /// Счётчик блоков
     block_counter: u32,
     /// Таблица переменных (имя → ID)
@@ -47,6 +48,7 @@ impl AstToIr {
     pub fn new() -> Self {
         Self {
             var_counter: 0,
+            loop_depth: 0,
             block_counter: 0,
             var_map: HashMap::new(),
             imports: HashMap::new(),
@@ -61,7 +63,7 @@ impl AstToIr {
         let mut module = IrModule::new("main");
 
         // Конвертируем все алгоритмы
-        for alg in &program.algorithms {
+        for alg in program.algorithms.iter().chain(program.main.iter()) {
             let func = self.convert_algorithm(alg)?;
             module.add_function(func);
         }
@@ -162,6 +164,89 @@ impl AstToIr {
             return Err(format!("Нельзя изменить константу '{name}'"));
         }
         Ok(var)
+    }
+
+    fn loop_header(
+        &mut self,
+        stmt: &Stmt,
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<LoopKind, String> {
+        let (name, range) = match stmt {
+            Stmt::LoopRepeat { count, .. } => {
+                return Ok(LoopKind::Repeat(self.convert_expr(count, func, block)?));
+            }
+            Stmt::LoopInfinite { .. } => return Ok(LoopKind::Forever),
+            Stmt::LoopWhile { condition, .. } | Stmt::LoopDoWhile { condition, .. } => {
+                let start = func.blocks[block.0 as usize].instructions.len();
+                let condition = self.convert_expr(condition, func, block)?;
+                let test = func.blocks[block.0 as usize].instructions.split_off(start);
+                return Ok(LoopKind::Condition {
+                    test,
+                    condition,
+                    post: matches!(stmt, Stmt::LoopDoWhile { .. }),
+                });
+            }
+            Stmt::LoopFor {
+                variable,
+                from,
+                to,
+                step,
+                ..
+            } => (variable, (from, to, step.as_ref(), true)),
+            Stmt::LoopForEach {
+                variable,
+                iterable:
+                    Expr::Range {
+                        start: Some(start),
+                        end: Some(end),
+                        step,
+                        inclusive,
+                    },
+                ..
+            } => (
+                variable,
+                (start.as_ref(), end.as_ref(), step.as_deref(), *inclusive),
+            ),
+            Stmt::LoopForEach {
+                variable, iterable, ..
+            } => {
+                let source = self.convert_expr(iterable, func, block)?;
+                let counter = self.loop_counter(variable, IrType::Char, func, block)?;
+                return Ok(LoopKind::Each { counter, source });
+            }
+            _ => unreachable!("loop header"),
+        };
+        let (from, to, step, inclusive) = range;
+        let start = self.convert_expr(from, func, block)?;
+        let end = self.convert_expr(to, func, block)?;
+        let step = step
+            .map(|expr| self.convert_expr(expr, func, block))
+            .transpose()?;
+        let counter = self.loop_counter(name, IrType::Int, func, block)?;
+        Ok(LoopKind::Range {
+            counter,
+            start,
+            end,
+            step,
+            inclusive,
+        })
+    }
+
+    fn loop_counter(
+        &mut self,
+        name: &str,
+        typ: IrType,
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<VarId, String> {
+        if let Some(id) = self.writable(name)? {
+            return Ok(id);
+        }
+        let dest = self.alloc_var();
+        self.var_map.insert(name.to_string(), dest);
+        func.push_to_block(block, IrInstruction::Alloc { dest, typ });
+        Ok(dest)
     }
 
     fn convert_arm(
@@ -306,142 +391,26 @@ impl AstToIr {
                 );
             }
 
-            Stmt::LoopWhile { condition, body } => {
-                let loop_cond = func.add_block("loop_cond");
-                let loop_body = func.add_block("loop_body");
-                let loop_exit = func.add_block("loop_exit");
-
-                // Переход к проверке условия
-                func.push_to_block(block_id, IrInstruction::Branch { target: loop_cond });
-
-                // Проверка условия
-                let cond_var = self.convert_expr(condition, func, loop_cond)?;
-                func.push_to_block(
-                    loop_cond,
-                    IrInstruction::CondBranch {
-                        condition: cond_var,
-                        then_block: loop_body,
-                        else_block: loop_exit,
-                    },
-                );
-
-                // Тело цикла
-                for stmt in body {
-                    self.convert_stmt(stmt, func, loop_body)?;
-                }
-                func.push_to_block(loop_body, IrInstruction::Branch { target: loop_cond });
-            }
-
-            Stmt::LoopFor {
-                variable,
-                from,
-                to,
-                step,
-                body,
-            } => {
-                // Инициализация счётчика
-                let from_var = self.convert_expr(from, func, block_id)?;
-                let counter_var = self.alloc_var();
-                self.var_map.insert(variable.clone(), counter_var);
-
+            Stmt::LoopWhile { body, .. }
+            | Stmt::LoopDoWhile { body, .. }
+            | Stmt::LoopInfinite { body }
+            | Stmt::LoopRepeat { body, .. }
+            | Stmt::LoopFor { body, .. }
+            | Stmt::LoopForEach { body, .. } => {
+                let before = self.var_map.clone();
+                let kind = self.loop_header(stmt, func, block_id)?;
+                self.loop_depth += 1;
+                let nested = self.convert_arm(body, func, block_id);
+                self.loop_depth -= 1;
+                // A loop may not execute, so only incoming bindings are definite.
+                self.var_map = before;
                 func.push_to_block(
                     block_id,
-                    IrInstruction::Alloc {
-                        dest: counter_var,
-                        typ: IrType::Int,
+                    IrInstruction::Loop {
+                        kind,
+                        body: nested?,
                     },
                 );
-                func.push_to_block(
-                    block_id,
-                    IrInstruction::Store {
-                        src: from_var,
-                        dest: counter_var,
-                    },
-                );
-
-                let loop_cond = func.add_block("for_cond");
-                let loop_body = func.add_block("for_body");
-                let loop_incr = func.add_block("for_incr");
-                let loop_exit = func.add_block("for_exit");
-
-                func.push_to_block(block_id, IrInstruction::Branch { target: loop_cond });
-
-                // Проверка условия: counter <= to
-                let counter_load = self.alloc_var();
-                func.push_to_block(
-                    loop_cond,
-                    IrInstruction::Load {
-                        dest: counter_load,
-                        src: counter_var,
-                    },
-                );
-                let to_var = self.convert_expr(to, func, loop_cond)?;
-                let cond_var = self.alloc_var();
-                func.push_to_block(
-                    loop_cond,
-                    IrInstruction::BinaryOp {
-                        dest: cond_var,
-                        op: BinaryOp::Le,
-                        left: counter_load,
-                        right: to_var,
-                    },
-                );
-                func.push_to_block(
-                    loop_cond,
-                    IrInstruction::CondBranch {
-                        condition: cond_var,
-                        then_block: loop_body,
-                        else_block: loop_exit,
-                    },
-                );
-
-                // Тело цикла
-                for stmt in body {
-                    self.convert_stmt(stmt, func, loop_body)?;
-                }
-                func.push_to_block(loop_body, IrInstruction::Branch { target: loop_incr });
-
-                // Инкремент счётчика
-                let step_var = if let Some(step_expr) = step {
-                    self.convert_expr(step_expr, func, loop_incr)?
-                } else {
-                    let one = self.alloc_var();
-                    func.push_to_block(
-                        loop_incr,
-                        IrInstruction::LoadConst {
-                            dest: one,
-                            value: IrValue::Int(1),
-                        },
-                    );
-                    one
-                };
-
-                let counter_load2 = self.alloc_var();
-                func.push_to_block(
-                    loop_incr,
-                    IrInstruction::Load {
-                        dest: counter_load2,
-                        src: counter_var,
-                    },
-                );
-                let new_counter = self.alloc_var();
-                func.push_to_block(
-                    loop_incr,
-                    IrInstruction::BinaryOp {
-                        dest: new_counter,
-                        op: BinaryOp::Add,
-                        left: counter_load2,
-                        right: step_var,
-                    },
-                );
-                func.push_to_block(
-                    loop_incr,
-                    IrInstruction::Store {
-                        src: new_counter,
-                        dest: counter_var,
-                    },
-                );
-                func.push_to_block(loop_incr, IrInstruction::Branch { target: loop_cond });
             }
 
             Stmt::Input(vars) => {
@@ -540,58 +509,6 @@ impl AstToIr {
                 );
             }
 
-            Stmt::LoopInfinite { body } => {
-                let loop_body = func.add_block("infinite_body");
-                let _loop_exit = func.add_block("infinite_exit");
-
-                func.push_to_block(block_id, IrInstruction::Branch { target: loop_body });
-
-                // Тело цикла
-                for stmt in body {
-                    self.convert_stmt(stmt, func, loop_body)?;
-                }
-                func.push_to_block(loop_body, IrInstruction::Branch { target: loop_body });
-            }
-
-            Stmt::LoopDoWhile { body, condition } => {
-                let loop_body = func.add_block("do_body");
-                let loop_cond = func.add_block("do_cond");
-                let loop_exit = func.add_block("do_exit");
-
-                func.push_to_block(block_id, IrInstruction::Branch { target: loop_body });
-
-                // Тело цикла
-                for stmt in body {
-                    self.convert_stmt(stmt, func, loop_body)?;
-                }
-                func.push_to_block(loop_body, IrInstruction::Branch { target: loop_cond });
-
-                // Проверка условия после тела
-                let cond_var = self.convert_expr(condition, func, loop_cond)?;
-                func.push_to_block(
-                    loop_cond,
-                    IrInstruction::CondBranch {
-                        condition: cond_var,
-                        then_block: loop_body,
-                        else_block: loop_exit,
-                    },
-                );
-            }
-
-            Stmt::LoopForEach {
-                variable,
-                var_type: _,
-                iterable: _,
-                body: _,
-            } => {
-                // TODO: полная реализация итераторов
-                // Пока генерируем комментарий
-                func.push_to_block(
-                    block_id,
-                    IrInstruction::Comment(format!("TODO: ForEach loop over {}", variable)),
-                );
-            }
-
             Stmt::ArrayAssignment(name, _indices, value) => {
                 let _value_var = self.convert_expr(value, func, block_id)?;
 
@@ -669,12 +586,16 @@ impl AstToIr {
             }
 
             Stmt::Break | Stmt::Continue => {
-                // TODO: требуется отслеживание контекста цикла
+                if self.loop_depth == 0 {
+                    return Err("Команда управления циклом вне цикла".into());
+                }
                 func.push_to_block(
                     block_id,
-                    IrInstruction::Comment(
-                        "TODO: Break/Continue требует контекст цикла".to_string(),
-                    ),
+                    if matches!(stmt, Stmt::Break) {
+                        IrInstruction::Break
+                    } else {
+                        IrInstruction::Continue
+                    },
                 );
             }
 
