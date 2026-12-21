@@ -10,7 +10,7 @@ use shared::codegen::ir::{
     BinaryOp, BlockId, BranchResult, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue,
     LoopKind, UnaryOp, VarId,
 };
-use shared::types::{Algorithm, Expr, Program, Stmt, TypeKind, Value};
+use shared::types::{Algorithm, Expr, ParamMode, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
 
 pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
@@ -39,6 +39,7 @@ pub struct AstToIr {
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
     imports: HashMap<String, String>,
+    outputs: HashMap<String, Vec<usize>>,
     result_slot: Option<VarId>,
     constants: HashSet<VarId>,
 }
@@ -52,6 +53,7 @@ impl AstToIr {
             block_counter: 0,
             var_map: HashMap::new(),
             imports: HashMap::new(),
+            outputs: HashMap::new(),
             result_slot: None,
             constants: HashSet::new(),
         }
@@ -62,7 +64,34 @@ impl AstToIr {
         self.imports = crate::system::imports(program)?;
         let mut module = IrModule::new("main");
 
-        // Конвертируем все алгоритмы
+        // Resolve signatures before lowering forward and recursive calls.
+        self.outputs.clear();
+        for alg in program.algorithms.iter().chain(program.main.iter()) {
+            if shared::constants::builtin_category(&alg.name).is_some()
+                || matches!(alg.name.as_ref(), "print" | "input" | "assert")
+            {
+                return Err(format!("{}: имя занято встроенной функцией", alg.name));
+            }
+            let indices = alg
+                .params
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| {
+                    matches!(
+                        p.mode,
+                        ParamMode::Out | ParamMode::InOut | ParamMode::BorrowMut
+                    )
+                    .then_some(i)
+                })
+                .collect();
+            if self.outputs.insert(alg.name.to_string(), indices).is_some() {
+                return Err(format!(
+                    "{}: перегрузка алгоритмов пока не поддерживается",
+                    alg.name
+                ));
+            }
+        }
+
         for alg in program.algorithms.iter().chain(program.main.iter()) {
             let func = self.convert_algorithm(alg)?;
             module.add_function(func);
@@ -83,7 +112,10 @@ impl AstToIr {
             .params
             .iter()
             .map(|p| {
-                if p.mode != shared::types::ParamMode::In {
+                if !matches!(
+                    p.mode,
+                    ParamMode::In | ParamMode::Out | ParamMode::InOut | ParamMode::BorrowMut
+                ) {
                     return Err(format!(
                         "Параметр {}: режим {:?} пока не поддерживается",
                         p.name, p.mode
@@ -107,6 +139,7 @@ impl AstToIr {
 
         let mut func = IrFunction::new(&alg.name, params, return_type);
 
+        func.outputs = self.outputs[alg.name.as_ref()].clone();
         // Регистрируем параметры как переменные
         for (name, _) in &func.params {
             let var_id = self.alloc_var();
@@ -344,6 +377,7 @@ impl AstToIr {
                 func.push_to_block(
                     block_id,
                     IrInstruction::Call {
+                        write_back: vec![],
                         dest: None,
                         func: FuncId("print".to_string()),
                         args,
@@ -420,6 +454,7 @@ impl AstToIr {
                     func.push_to_block(
                         block_id,
                         IrInstruction::Call {
+                            write_back: vec![],
                             dest: Some(input_var),
                             func: FuncId("input".to_string()),
                             args: vec![],
@@ -502,6 +537,7 @@ impl AstToIr {
                 func.push_to_block(
                     block_id,
                     IrInstruction::Call {
+                        write_back: vec![],
                         dest: None,
                         func: FuncId("assert".to_string()),
                         args: vec![cond_var],
@@ -566,6 +602,7 @@ impl AstToIr {
                     func.push_to_block(
                         block_id,
                         IrInstruction::Call {
+                            write_back: vec![],
                             dest: None,
                             func: FuncId("print".to_string()),
                             args: vec![arg_var],
@@ -698,17 +735,32 @@ impl AstToIr {
                     arg_vars.push(arg_var);
                 }
 
+                let target = self
+                    .imports
+                    .get(name.as_str())
+                    .cloned()
+                    .unwrap_or_else(|| name.to_string());
+                let mut write_back = Vec::new();
+                for &index in self.outputs.get(&target).into_iter().flatten() {
+                    let Some(Expr::Variable(var)) = args.get(index) else {
+                        return Err(format!(
+                            "{name}: аргумент {} должен быть переменной",
+                            index + 1
+                        ));
+                    };
+                    let slot = self.var_map[var.as_str()];
+                    if self.constants.contains(&slot) {
+                        return Err(format!("{name}: нельзя изменить константу {var}"));
+                    }
+                    write_back.push(slot);
+                }
                 let dest = self.alloc_var();
                 func.push_to_block(
                     block_id,
                     IrInstruction::Call {
+                        write_back,
                         dest: Some(dest),
-                        func: FuncId(
-                            self.imports
-                                .get(name.as_str())
-                                .cloned()
-                                .unwrap_or_else(|| name.to_string()),
-                        ),
+                        func: FuncId(target),
                         args: arg_vars,
                     },
                 );
@@ -830,6 +882,7 @@ impl AstToIr {
                 func.push_to_block(
                     block_id,
                     IrInstruction::Call {
+                        write_back: vec![],
                         dest: Some(dest),
                         func: FuncId(format!("method_{}", method)),
                         args: arg_vars,

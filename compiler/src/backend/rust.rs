@@ -39,12 +39,21 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
 fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
     for instr in body {
         match instr {
+            IrInstruction::Call { write_back, .. } => {
+                for slot in write_back {
+                    *writes.entry(*slot).or_default() += 1;
+                }
+            }
+            IrInstruction::ShortCircuit { rhs, .. } => collect_writes(rhs, writes),
             IrInstruction::Store { dest, .. } => {
                 *writes.entry(*dest).or_default() += 1;
             }
             IrInstruction::Loop { kind, body } => {
                 if let LoopKind::Range { counter, .. } | LoopKind::Each { counter, .. } = kind {
                     *writes.entry(*counter).or_default() += 1;
+                }
+                if let LoopKind::Condition { test, .. } = kind {
+                    collect_writes(test, writes);
                 }
                 collect_writes(body, writes);
             }
@@ -267,7 +276,16 @@ impl RustBackend {
         }
 
         let (ret, default) = scalar(&func.return_type)?;
-        code.push_str(&format!(") -> {ret} {{\n"));
+        if func.outputs.is_empty() {
+            code.push_str(&format!(") -> {ret} {{\n"));
+        } else {
+            // Early returns exit the closure, leaving the final parameter values available.
+            code.push_str(&format!(") -> ({ret}"));
+            for &i in &func.outputs {
+                code.push_str(&format!(", {}", scalar(&func.params[i].1)?.0));
+            }
+            code.push_str(&format!(") {{\n    let result = (|| -> {ret} {{\n"));
+        }
 
         // Тело функции
         for block in &func.blocks {
@@ -276,6 +294,13 @@ impl RustBackend {
 
         if !func.blocks.last().is_some_and(BasicBlock::is_terminated) {
             code.push_str(&format!("    {default}\n"));
+        }
+        if !func.outputs.is_empty() {
+            code.push_str("    })();\n    (result");
+            for i in &func.outputs {
+                code.push_str(&format!(", v{i}"));
+            }
+            code.push_str(")\n");
         }
         code.push_str("}\n");
 
@@ -456,6 +481,16 @@ impl RustBackend {
                 right,
             } => {
                 let op_str = match op {
+                    BinaryOp::Add
+                        if types.get(left) == Some(&IrType::String)
+                            && types.get(right) == Some(&IrType::String) =>
+                    {
+                        code.push_str(&format!(
+                            "    let v{} = v{} + &v{};\n",
+                            dest.0, left.0, right.0
+                        ));
+                        return Ok(());
+                    }
                     BinaryOp::Add => "+",
                     BinaryOp::Sub => "-",
                     BinaryOp::Mul => "*",
@@ -506,7 +541,12 @@ impl RustBackend {
                 );
                 bind_result(code, *dest, types, field, &expr)?;
             }
-            IrInstruction::Call { dest, func, args } => {
+            IrInstruction::Call {
+                dest,
+                func,
+                args,
+                write_back,
+            } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
                 if let Some(symbol) = func_name.strip_prefix('@') {
@@ -566,8 +606,14 @@ impl RustBackend {
                         code.push_str(&format!("    let v{} = 0i64;\n", d.0));
                     }
                 } else {
-                    // Обычный вызов функции
-                    if let Some(d) = dest {
+                    if !write_back.is_empty() {
+                        let result = dest.map_or_else(|| "_".to_string(), |d| format!("v{}", d.0));
+                        code.push_str(&format!("    let ({result}"));
+                        for i in 0..write_back.len() {
+                            code.push_str(&format!(", out{i}"));
+                        }
+                        code.push_str(&format!(") = kumir_{func_name}("));
+                    } else if let Some(d) = dest {
                         code.push_str(&format!("    let v{} = kumir_{}(", d.0, func_name));
                     } else {
                         code.push_str(&format!("    kumir_{}(", func_name));
@@ -579,6 +625,9 @@ impl RustBackend {
                         code.push_str(&format!("v{}.clone()", arg.0));
                     }
                     code.push_str(");\n");
+                    for (i, slot) in write_back.iter().enumerate() {
+                        code.push_str(&format!("    v{} = out{i};\n", slot.0));
+                    }
                 }
             }
             IrInstruction::Break => code.push_str("    break;\n"),

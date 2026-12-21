@@ -218,6 +218,8 @@ pub enum IrInstruction {
 
     /// Вызов функции: %dest = call func(%args...)
     Call {
+        /// Caller slots updated in parameter order after a successful call.
+        write_back: Vec<VarId>,
         dest: Option<VarId>,
         func: FuncId,
         args: Vec<VarId>,
@@ -373,6 +375,8 @@ impl BasicBlock {
 pub struct IrFunction {
     pub name: String,
     pub params: Vec<(String, IrType)>,
+    /// Parameter indices returned alongside the ordinary result.
+    pub outputs: Vec<usize>,
     pub return_type: IrType,
     pub blocks: Vec<BasicBlock>,
     pub locals: HashMap<String, (VarId, IrType)>,
@@ -386,6 +390,7 @@ impl IrFunction {
         Self {
             name: name.to_string(),
             params,
+            outputs: vec![],
             return_type,
             blocks: vec![entry],
             locals: HashMap::new(),
@@ -544,6 +549,7 @@ impl IrBuilder {
     pub fn call(&mut self, func: &str, args: Vec<VarId>) -> Option<VarId> {
         let dest = Some(self.new_var());
         self.emit(IrInstruction::Call {
+            write_back: vec![],
             dest,
             func: FuncId(func.to_string()),
             args,
@@ -554,6 +560,7 @@ impl IrBuilder {
     /// Вызов процедуры (без возврата)
     pub fn call_void(&mut self, func: &str, args: Vec<VarId>) {
         self.emit(IrInstruction::Call {
+            write_back: vec![],
             dest: None,
             func: FuncId(func.to_string()),
             args,
