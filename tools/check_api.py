@@ -6,6 +6,8 @@ import socket
 import subprocess
 import sys
 import time
+import tempfile
+from pathlib import Path
 
 
 def check(port):
@@ -57,10 +59,19 @@ def check(port):
 
 
 def exercise(command):
+    with tempfile.TemporaryDirectory() as tmp:
+        storage = Path(tmp) / "progress.json"
+        for restart in (False, True):
+            serve(command, storage, restart)
+
+
+def serve(command, storage, restart):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     env = dict(os.environ, KUMIR_BIND=f"127.0.0.1:{port}")
+    env["KUMIR_DATA"] = str(storage)
+    env["KUMIR_WEB"] = str(Path(__file__).resolve().parents[1] / "examples/backend/index.html")
     process = subprocess.Popen(command, env=env)
     try:
         for _ in range(100):
@@ -69,8 +80,33 @@ def exercise(command):
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=1):
                     break
-            except ConnectionRefusedError:
+            except (ConnectionRefusedError, TimeoutError):
                 time.sleep(0.05)
+        expected = dict(backend=True, api=True, web=False, mobile=False)
+
+        def progress(method, payload=None, status=200):
+            client = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                client.request(method, "/api/progress", body=payload)
+                response = client.getresponse()
+                value = json.loads(response.read())
+                if response.status != status:
+                    raise RuntimeError((response.status, value))
+                return value
+            finally:
+                client.close()
+
+        if restart:
+            if progress("GET") != expected:
+                raise RuntimeError("state lost after server restart")
+            return
+        if progress("GET") != dict.fromkeys(expected, False):
+            raise RuntimeError("incorrect initial state")
+        if progress("PUT", json.dumps(expected)) != expected:
+            raise RuntimeError("write failed")
+        progress("PUT", b'{"backend":123}', 400)
+        if progress("GET") != expected:
+            raise RuntimeError("invalid update changed state")
         check(port)
         print("HTTP checks passed", command)
     finally:
