@@ -84,6 +84,10 @@ impl CallFrame {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
 
+    pub(crate) fn get_mut(&mut self, name: &str) -> Option<&mut Value> {
+        self.scopes.iter_mut().rev().find_map(|s| s.get_mut(name))
+    }
+
     /// Checks if a name exists in any scope of this frame.
     pub(crate) fn contains(&self, name: &str) -> bool {
         self.scopes.iter().any(|s| s.contains(name))

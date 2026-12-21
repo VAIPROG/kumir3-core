@@ -188,13 +188,19 @@ jobs:
           cargo build --release --workspace --locked --target ${{ matrix.target }}
           echo "::endgroup::"
 
+      - name: Stage and test portable runtime
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/kumir3-compiler${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
+          python tools/package_runtime.py dist
+
       - name: Package (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist
           cp "target/${{ matrix.target }}/release/interpreter-cli" dist/
           cp "target/${{ matrix.target }}/release/interpreter-tui" dist/
-          cp "target/${{ matrix.target }}/release/kumir3-compiler" dist/
           cp README.md LICENSE-MIT LICENSE-APACHE dist/ 2>/dev/null || true
           tar -czf "${{ matrix.archive }}" -C dist .
           shasum -a 256 "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
@@ -206,7 +212,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/interpreter-cli.exe" dist/
           Copy-Item "target/${{ matrix.target }}/release/interpreter-tui.exe" dist/
-          Copy-Item "target/${{ matrix.target }}/release/kumir3-compiler.exe" dist/
           Copy-Item README.md,LICENSE-MIT,LICENSE-APACHE dist/ -ErrorAction SilentlyContinue
           Compress-Archive -Path dist/* -DestinationPath "${{ matrix.archive }}"
           $hash = (Get-FileHash "${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLower()

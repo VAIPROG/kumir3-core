@@ -39,6 +39,9 @@ impl ExprEvaluator {
         // to `__index__` call because the array access node stores a variable name,
         // not an expression. Semantics are exactly the same as `a[i]`.
         if method == "__index__" {
+            if let Some(item) = Self::nested_item(object, args, env)? {
+                return Ok(item.clone());
+            }
             let value = Self::evaluate(object, env)?;
             return Self::index_value(value, args, env);
         }
