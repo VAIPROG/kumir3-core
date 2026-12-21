@@ -12,7 +12,39 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
-        match method {
+        let op = shared::collections::canonical(method);
+        match op {
+            "first"
+            | "last"
+            | "empty"
+            | "reverse"
+            | "длина"
+            | "length"
+            | "len"
+            | "верхний_регистр"
+            | "to_upper"
+            | "upper"
+            | "нижний_регистр"
+            | "to_lower"
+            | "lower"
+            | "обрезать"
+            | "trim"
+                if !args.is_empty() =>
+            {
+                Err(RuntimeError::argument_count(method, 0, args.len()))
+            }
+            "first" | "last" => {
+                let ch = if op == "first" {
+                    s.chars().next()
+                } else {
+                    s.chars().next_back()
+                };
+                ch.map(Value::Char).ok_or_else(|| {
+                    RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds)
+                })
+            }
+            "empty" => Ok(Value::Boolean(s.is_empty())),
+            "reverse" => Ok(Value::String(s.chars().rev().collect())),
             "длина" | "length" | "len" => {
                 Ok(Value::Number(Number::I64(s.chars().count() as i64)))
             }
@@ -22,13 +54,17 @@ impl ExprEvaluator {
             "нижний_регистр" | "to_lower" | "lower" => {
                 Ok(Value::String(s.to_lowercase()))
             }
-            "содержит" | "contains" => {
+            "index_of" | "contains" => {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
                 let substr = Self::evaluate(&args[0], env)?;
                 if let Value::String(sub) = substr {
-                    Ok(Value::Boolean(s.contains(&sub)))
+                    if op == "index_of" {
+                        Ok(Value::from(shared::collections::position(s, &sub)))
+                    } else {
+                        Ok(Value::Boolean(s.contains(&sub)))
+                    }
                 } else {
                     Err(RuntimeError::type_mismatch("строка", "не строка"))
                 }

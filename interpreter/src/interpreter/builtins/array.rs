@@ -12,7 +12,7 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
-        match name {
+        match shared::collections::canonical(name) {
             // Array constructors and basic operations
             "таб" | "array" | "массив" => {
                 Ok(Some(Value::Array(Self::eval_args(args, env)?)))
@@ -39,9 +39,14 @@ impl Builtins {
                 })?))
             }
 
-            "первый" | "first" | "head" => {
+            "first" => {
                 let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
+                    Value::String(s) => {
+                        Ok(Some(Value::Char(s.chars().next().ok_or_else(|| {
+                            RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds)
+                        })?)))
+                    }
                     Value::Array(a) => Ok(Some(a.first().cloned().ok_or_else(|| {
                         RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
                     })?)),
@@ -49,9 +54,12 @@ impl Builtins {
                 }
             }
 
-            "последний" | "last" => {
+            "last" => {
                 let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
+                    Value::String(s) => Ok(Some(Value::Char(s.chars().next_back().ok_or_else(
+                        || RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds),
+                    )?))),
                     Value::Array(a) => Ok(Some(a.last().cloned().ok_or_else(|| {
                         RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
                     })?)),
@@ -59,7 +67,7 @@ impl Builtins {
                 }
             }
 
-            "сумма" | "sum" => {
+            "sum" => {
                 let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::Array(a) => {
@@ -90,7 +98,7 @@ impl Builtins {
                 }
             }
 
-            "обратить" | "reverse" | "перевернуть" => {
+            "reverse" => {
                 let vals = Self::eval_fixed(name, args, env, 1)?;
                 match &vals[0] {
                     Value::Array(a) => {
@@ -122,7 +130,7 @@ impl Builtins {
                 }
             }
 
-            "содержит" | "contains" => {
+            "contains" => {
                 let vals = Self::eval_fixed(name, args, env, 2)?;
                 match &vals[0] {
                     Value::Array(a) => Ok(Some(Value::Boolean(a.contains(&vals[1])))),
@@ -141,15 +149,11 @@ impl Builtins {
             }
 
             // Index of element (array) or substring (string), 1-indexed; 0 means not found.
-            "индекс" | "index_of" => {
+            "index_of" => {
                 let vals = Self::eval_fixed(name, args, env, 2)?;
                 match &vals[0] {
                     Value::Array(a) => {
-                        let idx = a
-                            .iter()
-                            .position(|v| v == &vals[1])
-                            .map(|p| p as i64 + 1)
-                            .unwrap_or(0);
+                        let idx = shared::collections::index_of(a, &vals[1]);
                         Ok(Some(Value::Number(Number::I64(idx))))
                     }
                     Value::String(s) => {
@@ -157,10 +161,7 @@ impl Builtins {
                             Value::String(n) => n.clone(),
                             other => other.to_string(),
                         };
-                        let idx = s
-                            .find(&needle)
-                            .map(|p| s[..p].chars().count() as i64 + 1)
-                            .unwrap_or(0);
+                        let idx = shared::collections::position(s, &needle);
                         Ok(Some(Value::Number(Number::I64(idx))))
                     }
                     _ => Err(RuntimeError::type_mismatch(
@@ -170,7 +171,7 @@ impl Builtins {
                 }
             }
 
-            "пусто" | "empty" | "is_empty" => {
+            "empty" => {
                 let vals = Self::eval_fixed(name, args, env, 1)?;
                 let empty = match &vals[0] {
                     Value::Array(a) => a.is_empty(),

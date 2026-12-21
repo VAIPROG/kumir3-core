@@ -4,6 +4,7 @@
 //! Shared core library for Kumir 3 — lexer, parser, type system, and runtime.
 
 pub mod codegen;
+pub mod collections;
 pub mod constants;
 pub mod f128;
 pub mod iostream;

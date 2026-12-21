@@ -51,3 +51,16 @@ fn in_place_updates_respect_read_only_bindings() {
         );
     }
 }
+
+#[test]
+fn russian_collection_methods_reject_invalid_calls() {
+    for body in [
+        "таб цел m := [1]\nвывод m.первая(2)",
+        "таб цел m := [1]\nвывод m.индекс()",
+        "лит т := \"\"\nвывод т.последняя()",
+    ] {
+        let output = run(&format!("алг главный\nнач\n{body}\nкон"));
+        assert!(!output.status.success(), "{body}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"));
+    }
+}
