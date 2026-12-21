@@ -136,7 +136,7 @@ impl Interpreter {
 
     /// Calls an algorithm by name with arguments.
     pub fn call_algorithm(&mut self, name: &str, args: &[Value]) -> RuntimeResult<Value> {
-        let algorithm = self.env.get_algorithm(name)?.clone();
+        let algorithm = self.env.algorithm_handle(name)?.clone();
 
         if args.len() != algorithm.params.len() {
             return Err(RuntimeError::argument_count(

@@ -152,13 +152,22 @@ impl Environment {
         let mut via: Option<&str> = None;
 
         for _ in 0..MAX_BORROW_CHAIN {
-            let Some(value) = self.binding(current) else {
+            let Some((value, moved)) = self
+                .call_stack
+                .last()
+                .and_then(|f| f.binding_state(current))
+                .or_else(|| {
+                    self.globals
+                        .get(current)
+                        .map(|v| (v, self.globals.is_moved(current)))
+                })
+            else {
                 return Err(match via {
                     Some(reference) => dangling_error(reference, current),
                     None => RuntimeError::undefined_variable(current),
                 });
             };
-            if self.binding_is_moved(current) {
+            if moved {
                 return Err(moved_error(current));
             }
             match borrow_marker(value) {

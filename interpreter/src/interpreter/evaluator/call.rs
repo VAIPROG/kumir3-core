@@ -53,7 +53,7 @@ impl ExprEvaluator {
         }
 
         // Check overloaded algorithms.
-        if let Some(overloaded) = env.get_overloaded_algorithm(name).cloned() {
+        if let Some(overloaded) = env.overload_handle(name).cloned() {
             // Select matching overload by argument count.
             for alg in &overloaded.overloads {
                 if alg.params.len() == args.len() {
@@ -68,7 +68,7 @@ impl ExprEvaluator {
         }
 
         // Get algorithm.
-        let algorithm = match env.get_algorithm(name) {
+        let algorithm = match env.algorithm_handle(name) {
             Ok(alg) => alg.clone(),
             Err(err) => return Err(Self::explain_unknown_call(name, err)),
         };
@@ -242,7 +242,7 @@ impl ExprEvaluator {
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
         // Get algorithm.
-        let algorithm = match env.get_algorithm(name) {
+        let algorithm = match env.algorithm_handle(name) {
             Ok(alg) => alg.clone(),
             Err(err) => return Err(Self::explain_unknown_call(name, err)),
         };
