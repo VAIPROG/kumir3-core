@@ -98,34 +98,19 @@ impl Builtins {
 
             "подстрока" | "substring" | "substr" | "копировать_строку" | "вырезка" =>
             {
-                let vals = Self::eval_args(args, env)?;
-                if vals.len() < 2 || vals.len() > 3 {
-                    return Err(RuntimeError::argument_count(name, 2, vals.len()));
+                if !(2..=3).contains(&args.len()) {
+                    return Err(RuntimeError::argument_count(name, 2, args.len()));
                 }
-                let s = match &vals[0] {
-                    Value::String(s) => s.clone(),
-                    _ => return Err(RuntimeError::type_mismatch("строка", "не строка")),
-                };
-                let start = vals[1]
-                    .as_int()
-                    .ok_or_else(|| RuntimeError::type_mismatch("целое число", "не целое"))?
-                    as usize;
-
-                let chars: Vec<char> = s.chars().collect();
-                let len = if vals.len() == 3 {
-                    vals[2]
-                        .as_int()
-                        .ok_or_else(|| RuntimeError::type_mismatch("целое число", "не целое"))?
-                        as usize
-                } else {
-                    chars.len() - start + 1
-                };
-
-                // Kumir indices are 1-based.
-                let start_idx = start.saturating_sub(1);
-                let end_idx = (start_idx + len).min(chars.len());
-
-                let result: String = chars[start_idx..end_idx].iter().collect();
+                let vals = Self::eval_args(args, env)?;
+                let text = Self::as_str(&vals[0])?;
+                let start = Self::to_int(&vals[1])?;
+                let count = vals
+                    .get(2)
+                    .map(Self::to_int)
+                    .transpose()?
+                    .unwrap_or(i64::MAX);
+                let result = StringOperations::substring(text, start, count)
+                    .map_err(|e| RuntimeError::new(e.msg(), RuntimeErrorKind::Other))?;
                 Ok(Some(Value::String(result)))
             }
 
@@ -191,7 +176,10 @@ impl Builtins {
                 let vals = Self::eval_fixed(name, args, env, 2)?;
                 let s = Self::as_str(&vals[0])?;
                 let n = Self::as_count(&vals[1])?;
-                Ok(Some(Value::String(s.repeat(n))))
+                Ok(Some(Value::String(
+                    StringOperations::repeat(s, n as i64)
+                        .map_err(|e| RuntimeError::new(e.msg(), RuntimeErrorKind::Other))?,
+                )))
             }
 
             "обрезать" | "trim" => {

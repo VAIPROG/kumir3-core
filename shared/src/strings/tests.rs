@@ -704,3 +704,15 @@ fn test_format() {
     let result = StringOperations::format("{} {} {}", &[Value::from("a")]);
     assert_eq!(result, "a {} {}");
 }
+
+#[test]
+fn checked_unicode_offsets_and_counts() {
+    assert_eq!(
+        StringOperations::substring("а🦀", 2, i64::MAX).unwrap(),
+        "🦀"
+    );
+    assert_eq!(StringOperations::substring("а🦀", 3, 1).unwrap(), "");
+    assert!(StringOperations::substring("а🦀", i64::MAX, 1).is_err());
+    assert!(StringOperations::repeat("abc", i64::MAX).is_err());
+    assert_eq!(StringOperations::right("а🦀", 1).unwrap(), "🦀");
+}
