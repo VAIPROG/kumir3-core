@@ -184,6 +184,29 @@ impl Environment {
         self.resolve_read(name)
     }
 
+    /// In-place edits must respect moves, borrows and constant bindings.
+    pub(crate) fn variable_mut(&mut self, name: &str) -> RuntimeResult<&mut Value> {
+        self.resolve_read(name)?;
+        let name = self.resolve_write(name)?;
+        let slot = if let Some(frame) = self.call_stack.last_mut()
+            && frame.contains(&name)
+        {
+            if frame.is_const(&name) {
+                None
+            } else {
+                frame.get_mut(&name)
+            }
+        } else {
+            self.globals.get_mut(&name)
+        };
+        slot.ok_or_else(|| {
+            RuntimeError::new(
+                format!("Нельзя изменить константу '{name}'"),
+                super::error::RuntimeErrorKind::Other,
+            )
+        })
+    }
+
     /// Присваивает значение переменной.
     ///
     /// [KITE 4] Ищет имя в текущем кадре, затем в глобальных; если нигде нет —

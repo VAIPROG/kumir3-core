@@ -17,8 +17,75 @@ impl ExprEvaluator {
         indices: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
-        let array = env.get_variable(name)?.clone();
-        Self::index_value(array, indices, env)
+        let array = env.get_variable(name)?;
+        if let Some(item) = Self::borrow_index(array, indices, env)? {
+            return Ok(item.clone());
+        }
+        if let (Value::String(text), [index]) = (array, indices)
+            && let Some(index) = Self::simple_index(index, env)?
+        {
+            return Self::string_at(text, index);
+        }
+        Self::index_value(array.clone(), indices, env)
+    }
+
+    // Calls in indices may mutate the container. Keep snapshot semantics for them.
+    pub(crate) fn simple_index(expr: &Expr, env: &Environment) -> RuntimeResult<Option<i64>> {
+        let value = match expr {
+            Expr::Literal(v) => v,
+            Expr::Variable(name) => env.get_variable(name)?,
+            _ => return Ok(None),
+        };
+        TypeOps::to_index(value).map(Some)
+    }
+
+    fn borrow_index<'a>(
+        value: &'a Value,
+        indices: &[Expr],
+        env: &Environment,
+    ) -> RuntimeResult<Option<&'a Value>> {
+        let (Value::Array(items), [index]) = (value, indices) else {
+            return Ok(None);
+        };
+        let Some(i) = Self::simple_index(index, env)? else {
+            return Ok(None);
+        };
+        usize::try_from(i)
+            .ok()
+            .and_then(|n| items.get(n))
+            .map(Some)
+            .ok_or_else(|| RuntimeError::index_out_of_bounds(i, items.len()))
+    }
+
+    pub(super) fn nested_item<'a>(
+        object: &Expr,
+        args: &[Expr],
+        env: &'a Environment,
+    ) -> RuntimeResult<Option<&'a Value>> {
+        let parent = match object {
+            Expr::ArrayAccess(name, indices) => {
+                Self::borrow_index(env.get_variable(name)?, indices, env)?
+            }
+            Expr::MethodCall {
+                object,
+                method,
+                args,
+            } if method == "__index__" => Self::nested_item(object, args, env)?,
+            _ => None,
+        };
+        match parent {
+            Some(value) => Self::borrow_index(value, args, env),
+            None => Ok(None),
+        }
+    }
+
+    fn string_at(text: &str, idx: i64) -> RuntimeResult<Value> {
+        usize::try_from(idx)
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|n| text.chars().nth(n))
+            .map(Value::Char)
+            .ok_or_else(|| RuntimeError::index_out_of_bounds(idx, text.chars().count()))
     }
 
     /// Indexing arbitrary values.
@@ -57,12 +124,7 @@ impl ExprEvaluator {
                 let index = Self::evaluate(&indices[0], env)?;
                 let idx = TypeOps::to_index(&index)?;
 
-                let chars: Vec<char> = s.chars().collect();
-                if idx < 1 || idx as usize > chars.len() {
-                    return Err(RuntimeError::index_out_of_bounds(idx, chars.len()));
-                }
-
-                Ok(Value::Char(chars[(idx - 1) as usize]))
+                Self::string_at(&s, idx)
             }
             Value::Map(map) => {
                 if indices.len() != 1 {

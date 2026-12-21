@@ -60,6 +60,39 @@ impl Executor {
     ) -> RuntimeResult<ControlFlow> {
         let value = ExprEvaluator::evaluate(value_expr, env)?;
 
+        // Validate before taking a mutable borrow. Complex indices still use
+        // a snapshot because evaluating them may change the container.
+        if !indices.is_empty()
+            && indices
+                .iter()
+                .all(|e| matches!(e, Expr::Variable(_) | Expr::Literal(_)))
+            && let Value::Array(_) = env.get_variable(name)?
+        {
+            let mut path = Vec::with_capacity(indices.len());
+            let mut item = env.get_variable(name)?;
+            for index in indices {
+                let Value::Array(row) = item else {
+                    return Err(RuntimeError::type_mismatch("таблица", "другой тип"));
+                };
+                let i = ExprEvaluator::simple_index(index, env)?.expect("literal or variable");
+                let n = usize::try_from(i)
+                    .ok()
+                    .filter(|&n| n < row.len())
+                    .ok_or_else(|| RuntimeError::index_out_of_bounds(i, row.len()))?;
+                path.push(n);
+                item = &row[n];
+            }
+            let mut slot = env.variable_mut(name)?;
+            for n in path {
+                let Value::Array(row) = slot else {
+                    unreachable!("validated table path")
+                };
+                slot = &mut row[n];
+            }
+            Self::store_element(slot, value)?;
+            return Ok(ControlFlow::None);
+        }
+
         // Fetch the array.
         let array = env.get_variable(name)?.clone();
 
@@ -82,23 +115,7 @@ impl Executor {
                         .and_then(|n| elements.get_mut(n))
                         .ok_or_else(|| RuntimeError::index_out_of_bounds(i, len))?;
                 }
-                // [KITE 2 § 3.1] Элемент таблицы размерного типа хранит свою
-                // ширину так же, как переменная: `таб цел_8 t` не даёт положить
-                // в `t[0]` число 300. Ширина берётся у элемента, который там
-                // сейчас лежит, — по той же причине, что и в присваивании.
-                let value = match &*slot {
-                    current @ Value::Number(_) => {
-                        let declared = current.type_kind();
-                        if TypeOps::has_declared_width(&declared) {
-                            TypeOps::fit_to_declared(value, &declared)?
-                        } else {
-                            value
-                        }
-                    }
-                    _ => value,
-                };
-
-                *slot = value;
+                Self::store_element(slot, value)?;
                 env.set_variable(name, root)?;
             }
             Value::Map(mut map) => {
@@ -122,6 +139,27 @@ impl Executor {
         }
 
         Ok(ControlFlow::None)
+    }
+
+    fn store_element(slot: &mut Value, value: Value) -> RuntimeResult<()> {
+        // [KITE 2 § 3.1] Элемент таблицы размерного типа хранит свою
+        // ширину так же, как переменная: `таб цел_8 t` не даёт положить
+        // в `t[0]` число 300. Ширина берётся у элемента, который там
+        // сейчас лежит, — по той же причине, что и в присваивании.
+        let value = match &*slot {
+            current @ Value::Number(_) => {
+                let declared = current.type_kind();
+                if TypeOps::has_declared_width(&declared) {
+                    TypeOps::fit_to_declared(value, &declared)?
+                } else {
+                    value
+                }
+            }
+            _ => value,
+        };
+
+        *slot = value;
+        Ok(())
     }
 
     // =============================================================================

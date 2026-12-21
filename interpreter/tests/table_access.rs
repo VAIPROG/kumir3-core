@@ -1,0 +1,53 @@
+use std::process::{Command, Output};
+
+fn run(source: &str) -> Output {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tables.kum");
+    std::fs::write(&path, source).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_interpreter-cli"))
+        .arg(path)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn indices_preserve_snapshots_borrows_and_unicode() {
+    let output = run(r#"
+алг цел выбрать(аргрез таб цел м)
+нач
+    м[0] := м[0] + 1
+    знач := 0
+кон
+алг главный
+нач
+    таб цел м := [1]
+    вывод м[выбрать(м)]
+    вывод м[0]
+    авто вид := заимствовать измен м
+    вид[0] := 8
+    вывод м[0]
+    лит текст := "ё🦀a"
+    вывод текст[1], текст[2], текст[3]
+кон
+"#);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "1\n2\n8\nё🦀a\n");
+}
+
+#[test]
+fn in_place_updates_respect_read_only_bindings() {
+    for (body, message) in [
+        ("конст таб цел м := [1]\nм[0] := 7", "константу"),
+        (
+            "таб цел м := [1]\nавто вид := заимствовать м\nвид[0] := 7",
+            "неизменяемую",
+        ),
+    ] {
+        let output = run(&format!("алг главный\nнач\n{body}\nкон"));
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(message),
+            "{output:?}"
+        );
+    }
+}
