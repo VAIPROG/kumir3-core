@@ -40,6 +40,8 @@ It started as a heavy monolith (a total *bug-fest*), but now we are building **K
 
 ---
 
+[Example HTTP service](examples/backend/api.kum) · [Local API checks and Docker instructions in Russian](docs/PROD.md)
+
 ## Build and run
 
 Install rustup and a native linker. Rust 1.100.1 is pinned in `rust-toolchain.toml`. Windows builds may also need NASM.
