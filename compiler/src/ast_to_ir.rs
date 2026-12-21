@@ -529,8 +529,15 @@ impl AstToIr {
             }
 
             Stmt::ExprStmt(expr) => {
-                // Вычисляем выражение, результат игнорируем
-                self.convert_expr(expr, func, block_id)?;
+                // A call used as a statement still has effects and output parameters.
+                let result = self.convert_expr(expr, func, block_id)?;
+                if let Some(IrInstruction::Call { dest, .. }) = func
+                    .get_block_mut(block_id)
+                    .and_then(|b| b.instructions.last_mut())
+                    && *dest == Some(result)
+                {
+                    *dest = None;
+                }
             }
 
             Stmt::Assert(expr) => {

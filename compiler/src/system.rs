@@ -101,6 +101,19 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         ));
     }
     for (p, t) in f.params.iter().zip(args) {
+        if symbol == "@net::json_строка"
+            && matches!(
+                t,
+                IrType::Int
+                    | IrType::Float
+                    | IrType::Bool
+                    | IrType::Char
+                    | IrType::String
+                    | IrType::Array(_)
+            )
+        {
+            continue;
+        }
         let expected = library_type(&p.type_kind)?;
         let byte_input = matches!(
             symbol,

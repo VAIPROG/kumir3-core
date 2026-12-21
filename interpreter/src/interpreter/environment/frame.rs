@@ -84,6 +84,13 @@ impl CallFrame {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
 
+    pub(crate) fn binding_state(&self, name: &str) -> Option<(&Value, bool)> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name).map(|v| (v, scope.is_moved(name))))
+    }
+
     pub(crate) fn get_mut(&mut self, name: &str) -> Option<&mut Value> {
         self.scopes.iter_mut().rev().find_map(|s| s.get_mut(name))
     }

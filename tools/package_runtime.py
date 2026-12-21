@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from check_api import exercise
+
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ".exe" if os.name == "nt" else ""
@@ -60,6 +62,10 @@ def smoke_test(dist):
     with tempfile.TemporaryDirectory(prefix="kumir kit ") as tmp:
         work = Path(tmp)
         env["CARGO_HOME"] = str(work / "empty")
+        api = work / ("api" + EXE)
+        subprocess.run([compiler, ROOT / "examples/backend/api.kum", "-o", api],
+                       cwd=work, env=env, check=True, timeout=120)
+        exercise([api])
         for example, expected in [
             ("corpus/2-tipy/tablicy/kub.kum", "77"),
             ("set/sockets.kum", "4\nёж\n2\nok\n8\nтест\n4\npong"),

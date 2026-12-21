@@ -112,6 +112,19 @@ fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
     initialized
 }
 
+// Breaks inside nested loops target those loops, not the enclosing server loop.
+fn breaks_current_loop(body: &[IrInstruction]) -> bool {
+    body.iter().any(|op| match op {
+        IrInstruction::Break => true,
+        IrInstruction::If {
+            then_body,
+            else_body,
+            ..
+        } => breaks_current_loop(then_body) || breaks_current_loop(else_body),
+        _ => false,
+    })
+}
+
 fn uses_runtime(body: &[IrInstruction]) -> bool {
     body.iter().any(|i| match i {
         IrInstruction::ArrayLiteral { .. }
@@ -304,7 +317,8 @@ impl RustBackend {
             self.generate_body(&block.instructions, types, &writes, code)?;
         }
 
-        if !func.blocks.last().is_some_and(BasicBlock::is_terminated) {
+        let diverges = matches!(func.blocks.last().and_then(|b|b.instructions.last()),Some(IrInstruction::Loop{kind:LoopKind::Forever,body}) if !breaks_current_loop(body));
+        if !diverges && !func.blocks.last().is_some_and(BasicBlock::is_terminated) {
             code.push_str(&format!("    {default}\n"));
         }
         if !func.outputs.is_empty() {

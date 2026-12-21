@@ -35,10 +35,10 @@ pub struct Environment {
     call_stack: Vec<CallFrame>,
 
     /// Defined algorithms
-    algorithms: HashMap<String, Algorithm>,
+    algorithms: HashMap<String, Arc<Algorithm>>,
 
     /// Overloaded algorithms
-    overloaded_algorithms: HashMap<String, OverloadedAlgorithm>,
+    overloaded_algorithms: HashMap<String, Arc<OverloadedAlgorithm>>,
 
     /// Defined classes
     classes: HashMap<String, ClassDef>,
@@ -125,7 +125,7 @@ impl Environment {
         // Load overloaded algorithms
         for overloaded in &program.overloaded_algorithms {
             env.overloaded_algorithms
-                .insert(overloaded.name.to_string(), overloaded.clone());
+                .insert(overloaded.name.to_string(), Arc::new(overloaded.clone()));
         }
 
         // Load classes
@@ -297,16 +297,21 @@ impl Environment {
     /// Определяет алгоритм.
     pub fn define_algorithm(&mut self, algorithm: Algorithm) {
         self.algorithms
-            .insert(algorithm.name.to_string(), algorithm);
+            .insert(algorithm.name.to_string(), Arc::new(algorithm));
     }
 
     /// Определяет алгоритм с заданным именем (для импортов с префиксом модуля).
     pub fn define_algorithm_with_name(&mut self, name: &str, algorithm: Algorithm) {
-        self.algorithms.insert(name.to_string(), algorithm);
+        self.algorithms
+            .insert(name.to_string(), Arc::new(algorithm));
     }
 
     /// Получает алгоритм по имени.
     pub fn get_algorithm(&self, name: &str) -> RuntimeResult<&Algorithm> {
+        self.algorithm_handle(name).map(Arc::as_ref)
+    }
+
+    pub(crate) fn algorithm_handle(&self, name: &str) -> RuntimeResult<&Arc<Algorithm>> {
         self.algorithms
             .get(name)
             .ok_or_else(|| RuntimeError::undefined_algorithm(name))
@@ -314,6 +319,10 @@ impl Environment {
 
     /// Получает перегруженный алгоритм.
     pub fn get_overloaded_algorithm(&self, name: &str) -> Option<&OverloadedAlgorithm> {
+        self.overload_handle(name).map(Arc::as_ref)
+    }
+
+    pub(crate) fn overload_handle(&self, name: &str) -> Option<&Arc<OverloadedAlgorithm>> {
         self.overloaded_algorithms.get(name)
     }
 

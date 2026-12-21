@@ -39,7 +39,13 @@ fn configure(stream: TcpStream) -> Result<TcpStream, String> {
 }
 
 pub(super) fn accept(listener: &TcpListener) -> Result<TcpStream, String> {
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    accept_with_limit(listener, Some(TIMEOUT))
+}
+
+fn accept_with_limit(listener: &TcpListener, limit: Option<Duration>) -> Result<TcpStream, String> {
+    listener
+        .set_nonblocking(limit.is_some())
+        .map_err(|e| e.to_string())?;
     let start = Instant::now();
     loop {
         match listener.accept() {
@@ -48,7 +54,7 @@ pub(super) fn accept(listener: &TcpListener) -> Result<TcpStream, String> {
                 return configure(stream);
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                if start.elapsed() >= TIMEOUT {
+                if limit.is_some_and(|deadline| start.elapsed() >= deadline) {
                     return Err("Истекло время ожидания TCP".into());
                 }
                 std::thread::sleep(Duration::from_millis(5))
@@ -182,6 +188,53 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
     let byte_type = TypeKind::Array(Box::new(TypeKind::UInt8));
     let buffer = ("буфер", byte_type.clone());
     vec![
+        define(
+            "http_принять",
+            "http_accept",
+            vec![id.clone()],
+            Some(I),
+            |s, a| {
+                let sock = s.get(int(a, 0)?)?;
+                let Socket::Listener(listener) = &*sock else {
+                    return Err("Ожидается TCP-сервер".into());
+                };
+                s.insert(Socket::Stream(accept_with_limit(listener, None)?))
+            },
+        ),
+        define(
+            "http_прочитать",
+            "http_read",
+            vec![id.clone()],
+            Some(TypeKind::Array(Box::new(S))),
+            |s, a| {
+                let sock = s.get(int(a, 0)?)?;
+                let Socket::Stream(stream) = &*sock else {
+                    return Err("Ожидается TCP-соединение".into());
+                };
+                Ok(super::server::request(stream))
+            },
+        ),
+        define(
+            "http_ответить",
+            "http_respond",
+            vec![id.clone(), ("код", I), ("тип", S), ("тело", S)],
+            Some(TypeKind::Bool),
+            |s, a| {
+                let sock = s.get(int(a, 0)?)?;
+                let Socket::Stream(stream) = &*sock else {
+                    return Err("Ожидается TCP-соединение".into());
+                };
+                let code = int(a, 1)?;
+                let mime = text(a, 2)?;
+                if !(200..=599).contains(&code)
+                    || mime.is_empty()
+                    || !mime.bytes().all(|b| (32..=126).contains(&b))
+                {
+                    return Err("Неверный статус или тип HTTP-ответа".into());
+                }
+                Ok(super::server::respond(stream, code as u16, mime, text(a, 3)?).into())
+            },
+        ),
         define(
             "tcp_открыть",
             "tcp_open",
