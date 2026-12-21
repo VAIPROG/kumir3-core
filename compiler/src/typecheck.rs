@@ -293,7 +293,12 @@ impl TypeChecker {
                     (dest, IrType::Bool)
                 }
                 IrInstruction::UnaryOp { dest, operand, .. } => (dest, lookup(operand)),
-                IrInstruction::Call { dest, func, args } => {
+                IrInstruction::Call {
+                    dest,
+                    func,
+                    args,
+                    write_back,
+                } => {
                     if args.iter().any(|v| lookup(v) == IrType::Void) {
                         return Err("У процедуры нет результата".into());
                     }
@@ -324,6 +329,16 @@ impl TypeChecker {
                                         "{name}: преобразование аргумента в {param:?} пока не поддерживается"
                                     ));
                                 }
+                            }
+                            if callee.outputs.len() != write_back.len()
+                                || callee.outputs.iter().zip(write_back).any(|(&index, slot)| {
+                                    callee
+                                        .params
+                                        .get(index)
+                                        .is_none_or(|(_, typ)| typ != &lookup(slot))
+                                })
+                            {
+                                return Err(format!("{name}: неверные выходные параметры"));
                             }
                             callee.return_type.clone()
                         }

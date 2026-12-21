@@ -370,3 +370,77 @@ fn native_branch_if_test() {
         "да\nнет\n",
     );
 }
+
+#[test]
+fn native_recursive_output_parameters() {
+    assert_native_output(
+        "factorial-count",
+        include_str!("../../examples/corpus/3-oop-funkc/algoritmy/faktorial-schetchik.kum"),
+        "120 за 5\n",
+    );
+}
+
+#[test]
+fn native_ordered_outputs_and_lazy_calls() {
+    assert_native_output(
+        "output-order",
+        r#"алг заполнить_оба(рез цел x, рез цел y)
+нач
+    x := 41
+    y := 42
+кон
+алг лог отметить(аргрез лит текст)
+нач
+    текст := текст + "!"
+    знач := да
+кон
+алг главный
+нач
+    цел число := 1
+    заполнить_оба(число, число)
+    лит слово := "ёж"
+    вывод нет и отметить(слово)
+    вывод слово
+    вывод да и отметить(слово)
+    вывод число, слово
+кон
+"#,
+        "нет\nёж\nда\n42ёж!\n",
+    );
+}
+
+#[test]
+fn reject_invalid_output_arguments() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.rs");
+    for (body, reason) in [
+        ("изменить(1 + 2)", "переменной"),
+        ("конст цел x := 1\nизменить(x)", "константу"),
+        ("лит x := \"x\"\nизменить(x)", "изменить:"),
+    ] {
+        let source =
+            format!("алг изменить(аргрез цел x)\nнач\nx := 2\nкон\nалг главный\nнач\n{body}\nкон");
+        let error = Compiler::new().compile_to_rust(&source, &path).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn native_mutual_recursion() {
+    assert_native_output(
+        "mutual",
+        include_str!("../../examples/corpus/3-oop-funkc/algoritmy/vzaimnaya-rekursiya.kum"),
+        "да нет\n",
+    );
+}
+
+#[test]
+fn builtin_collision_is_not_silently_compiled_as_a_user_function() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = "алг пара(цел x, цел y)\nнач\nвывод x, y\nкон\nалг главный\nнач\nпара(1,2)\nкон";
+    let err = Compiler::new()
+        .compile_to_rust(source, &dir.path().join("invalid.rs"))
+        .unwrap_err();
+    assert!(err.contains("встроенной"), "{err}");
+}
