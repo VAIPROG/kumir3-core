@@ -444,3 +444,52 @@ fn builtin_collision_is_not_silently_compiled_as_a_user_function() {
         .unwrap_err();
     assert!(err.contains("встроенной"), "{err}");
 }
+
+#[test]
+fn native_nested_tables() {
+    assert_native_output(
+        "ragged",
+        include_str!("../../examples/corpus/2-tipy/tablicy/stupenki.kum"),
+        "[[10], [3, 4, 99], []]\n[[1, 2], [3, 4, 5], []]\n116\n",
+    );
+    assert_native_output(
+        "cube",
+        include_str!("../../examples/corpus/2-tipy/tablicy/kub.kum"),
+        "77\n",
+    );
+}
+
+#[test]
+fn native_table_bounds_are_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir
+        .path()
+        .join(format!("bounds{}", std::env::consts::EXE_SUFFIX));
+    for body in ["m[0][-1] := 7", "вывод m[0][1]"] {
+        let source = format!("алг главный\nнач\nтаб таб цел m := [[1]]\n{body}\nкон");
+        Compiler::new().compile_to_exe(&source, &exe).unwrap();
+        let result = Command::new(&exe).output().unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("вне границ"));
+    }
+}
+
+#[test]
+fn invalid_table_operations_fail_before_codegen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.rs");
+    for body in [
+        "таб цел m := [1, да]",
+        "таб цел m := [1]\nm[0] := нет",
+        "таб цел m := [1]\nвывод m[да]",
+        "таб цел m := [1]\nm[0][0] := 1",
+        "конст таб цел m := [1]\nm[0] := 1",
+    ] {
+        let source = format!("алг главный\nнач\n{body}\nкон");
+        assert!(
+            Compiler::new().compile_to_rust(&source, &path).is_err(),
+            "{body}"
+        );
+        assert!(!path.exists());
+    }
+}

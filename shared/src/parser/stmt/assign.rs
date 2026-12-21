@@ -109,7 +109,18 @@ impl Parser {
                     self.advance();
                     let indices = self.comma_sep(&Token::RBracket, |p| p.parse_expr())?;
                     self.expect(&Token::RBracket, "]")?;
+                    if indices.len() != 1 {
+                        return Err(ParseError::custom(
+                            "Ожидается один индекс в каждой паре скобок",
+                            self.span(),
+                        )
+                        .into());
+                    }
                     match expr {
+                        Expr::ArrayAccess(name, mut path) => {
+                            path.extend(indices);
+                            expr = Expr::ArrayAccess(name, path);
+                        }
                         Expr::Variable(name) => {
                             expr = Expr::ArrayAccess(name, indices);
                         }

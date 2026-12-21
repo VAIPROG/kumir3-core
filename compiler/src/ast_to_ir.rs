@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
     Ok(match kind {
+        TypeKind::Array(elem) => IrType::Array(Box::new(scalar_type(elem)?)),
         TypeKind::Bool => IrType::Bool,
         TypeKind::Char => IrType::Char,
         TypeKind::String => IrType::String,
@@ -545,13 +546,26 @@ impl AstToIr {
                 );
             }
 
-            Stmt::ArrayAssignment(name, _indices, value) => {
-                let _value_var = self.convert_expr(value, func, block_id)?;
-
-                // TODO: правильная индексация массивов
+            Stmt::ArrayAssignment(name, indices, value) => {
+                let array = *self
+                    .var_map
+                    .get(name)
+                    .ok_or_else(|| format!("Неопределённая таблица: {name}"))?;
+                if self.constants.contains(&array) {
+                    return Err(format!("Нельзя изменить константу '{name}'"));
+                }
+                let value = self.convert_expr(value, func, block_id)?;
+                let indices = indices
+                    .iter()
+                    .map(|e| self.convert_expr(e, func, block_id))
+                    .collect::<Result<Vec<_>, _>>()?;
                 func.push_to_block(
                     block_id,
-                    IrInstruction::Comment(format!("TODO: ArrayAssignment {}[...] := value", name)),
+                    IrInstruction::ArrayWrite {
+                        array,
+                        indices,
+                        value,
+                    },
                 );
             }
 
@@ -768,6 +782,15 @@ impl AstToIr {
                 Ok(dest)
             }
 
+            Expr::ArrayLiteral(items) => {
+                let elements = items
+                    .iter()
+                    .map(|e| self.convert_expr(e, func, block_id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let dest = self.alloc_var();
+                func.push_to_block(block_id, IrInstruction::ArrayLiteral { dest, elements });
+                Ok(dest)
+            }
             Expr::ArrayAccess(name, indices) => {
                 let object = self
                     .var_map
@@ -935,30 +958,31 @@ impl AstToIr {
 
     fn lower_keys(
         &mut self,
-        mut object: VarId,
+        object: VarId,
         keys: &[Expr],
         func: &mut IrFunction,
         block: BlockId,
     ) -> Result<VarId, String> {
-        if keys.is_empty() {
-            return Err("Не указан ключ".into());
-        }
-        for key in keys {
-            let Expr::Literal(Value::String(field)) = key else {
-                return Err("Ожидается строковый литерал ключа HTTP-ответа".into());
-            };
-            let dest = self.alloc_var();
-            func.push_to_block(
-                block,
-                IrInstruction::FieldGet {
-                    dest,
-                    object,
-                    field: field.clone(),
-                },
-            );
-            object = dest;
-        }
-        Ok(object)
+        let [key] = keys else {
+            return Err("Укажите один индекс в каждой паре скобок".into());
+        };
+        let dest = self.alloc_var();
+        let op = if let Expr::Literal(Value::String(field)) = key {
+            IrInstruction::FieldGet {
+                dest,
+                object,
+                field: field.clone(),
+            }
+        } else {
+            let index = self.convert_expr(key, func, block)?;
+            IrInstruction::ArrayGet {
+                dest,
+                array: object,
+                index,
+            }
+        };
+        func.push_to_block(block, op);
+        Ok(dest)
     }
 
     /// Конвертирует значение в IR значение.
