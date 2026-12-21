@@ -52,7 +52,7 @@ cargo test --workspace --locked
 target/release/interpreter-cli examples/test_integration.kum
 ```
 
-Run trusted code only. Libraries can access files and invoke shell commands. The interpreter supports the example above. The experimental compiler can emit IR, Rust and simple native programs via rustc. Nested conditionals and scalar calls work. [System libraries](docs/SYSTEM_LIBRARIES.md) include TCP, UDP and HTTP. Native programs that call these functions need Cargo and a local core checkout at build time. All six [loop forms](examples/corpus/1-osnovy/cikly/shest-form.kum) work with scalar counters, strings and explicit integer ranges. WASM and project builds are pending.
+Run trusted code only. Libraries can access files and invoke shell commands. The interpreter supports the example above. The experimental compiler can emit IR, Rust and simple native programs via rustc. Nested conditionals and scalar calls work. [System libraries](docs/SYSTEM_LIBRARIES.md) include TCP, UDP and HTTP. For archives with a bundled `runtime`, keep that directory beside the compiler. Building native programs requires the matching Rust 1.100.1 toolchain and a linker. Without the bundle, library calls require Cargo and a trusted local core checkout. All six [loop forms](examples/corpus/1-osnovy/cikly/shest-form.kum) work with scalar counters, strings and explicit integer ranges. WASM and project builds are pending.
 
 [Compiler guide](docs/COMPILER_GUIDE.md) · [Libraries](docs/USER_LIBRARIES.md) · [KITE registry](arch/kite/README.md) · [Core audit](docs/CORE_AUDIT.md) (Russian)
 

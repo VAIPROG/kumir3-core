@@ -1,0 +1,79 @@
+"""Stage the host Rust runtime next to kumir3-compiler; run from the repo root."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def stage(runtime):
+    # Release binaries use LTO and stripping. Libraries passed to rustc later
+    # must retain machine code and Rust metadata, so build them separately.
+    env = dict(os.environ, CARGO_PROFILE_RELEASE_LTO="off",
+               CARGO_PROFILE_RELEASE_STRIP="none")
+    messages = subprocess.check_output([
+        "cargo", "build", "--release", "--locked", "-p", "shared",
+        "--message-format=json-render-diagnostics",
+    ], cwd=ROOT, env=env)
+    runtime.mkdir()
+    for line in messages.splitlines():
+        event = json.loads(line)
+        if event["reason"] != "compiler-artifact":
+            continue
+        macros = "proc-macro" in event["target"]["kind"]
+        for file in map(Path, event["filenames"]):
+            if file.suffix != ".rlib" and not (
+                macros and file.suffix in {".so", ".dll", ".dylib"}
+            ):
+                continue
+            shutil.copy2(file, runtime)
+            package = Path(event["manifest_path"]).parent
+            if package == ROOT / "shared":
+                continue
+            for notice in package.iterdir():
+                if notice.is_file() and notice.name.upper().startswith(
+                    ("LICENSE", "COPYING", "NOTICE", "COPYRIGHT")
+                ):
+                    dest = runtime / "licenses" / package.name
+                    dest.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(notice, dest)
+    if not (runtime / "libshared.rlib").is_file():
+        raise RuntimeError("Cargo did not produce libshared.rlib")
+    (runtime / "toolchain.txt").write_bytes(
+        subprocess.check_output(["rustc", "-vV"], cwd=ROOT)
+    )
+
+
+def smoke_test(dist):
+    compiler = dist / ("kumir3-compiler" + EXE)
+    env = os.environ.copy()
+    env.pop("KUMIR3_CORE", None)
+    env["RUSTUP_TOOLCHAIN"] = subprocess.check_output(
+        ["rustc", "-V"], cwd=ROOT, encoding="utf8"
+    ).split()[1]
+    with tempfile.TemporaryDirectory(prefix="kumir kit ") as tmp:
+        work = Path(tmp)
+        env["CARGO_HOME"] = str(work / "empty")
+        for example, expected in [
+            ("corpus/2-tipy/tablicy/kub.kum", "77"),
+            ("set/sockets.kum", "4\nёж\n2\nok\n8\nтест\n4\npong"),
+        ]:
+            binary = work / (Path(example).stem + EXE)
+            subprocess.run([compiler, ROOT / "examples" / example, "-o", binary],
+                           cwd=work, env=env, check=True, timeout=120)
+            result = subprocess.check_output([binary], cwd=work, env=env,
+                                             encoding="utf8", timeout=30)
+            if result.strip() != expected:
+                raise RuntimeError(f"{example}: {result!r}")
+
+
+if __name__ == "__main__":
+    dist = Path(sys.argv[1]).resolve()
+    stage(dist / "runtime")
+    smoke_test(dist)
