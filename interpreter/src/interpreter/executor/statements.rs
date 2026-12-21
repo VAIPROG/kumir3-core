@@ -64,25 +64,29 @@ impl Executor {
         let array = env.get_variable(name)?.clone();
 
         match array {
-            Value::Array(mut elements) => {
-                if indices.len() != 1 {
-                    return Err(RuntimeError::not_implemented("многомерные массивы"));
+            mut root @ Value::Array(_) => {
+                if indices.is_empty() {
+                    return Err(RuntimeError::type_mismatch("индекс", "пустой список"));
                 }
-
-                let idx = ExprEvaluator::evaluate(&indices[0], env)?;
-                let i = idx
-                    .as_int()
-                    .ok_or_else(|| RuntimeError::type_mismatch("целое число", "не целое"))?;
-
-                if i < 0 || i as usize >= elements.len() {
-                    return Err(RuntimeError::index_out_of_bounds(i, elements.len()));
+                let mut slot = &mut root;
+                for index in indices {
+                    let Value::Array(elements) = slot else {
+                        return Err(RuntimeError::type_mismatch("таблица", "другой тип"));
+                    };
+                    let i = ExprEvaluator::evaluate(index, env)?
+                        .as_int()
+                        .ok_or_else(|| RuntimeError::type_mismatch("целое число", "не целое"))?;
+                    let len = elements.len();
+                    slot = usize::try_from(i)
+                        .ok()
+                        .and_then(|n| elements.get_mut(n))
+                        .ok_or_else(|| RuntimeError::index_out_of_bounds(i, len))?;
                 }
-
                 // [KITE 2 § 3.1] Элемент таблицы размерного типа хранит свою
                 // ширину так же, как переменная: `таб цел_8 t` не даёт положить
                 // в `t[0]` число 300. Ширина берётся у элемента, который там
                 // сейчас лежит, — по той же причине, что и в присваивании.
-                let value = match &elements[i as usize] {
+                let value = match &*slot {
                     current @ Value::Number(_) => {
                         let declared = current.type_kind();
                         if TypeOps::has_declared_width(&declared) {
@@ -94,8 +98,8 @@ impl Executor {
                     _ => value,
                 };
 
-                elements[i as usize] = value;
-                env.set_variable(name, Value::Array(elements))?;
+                *slot = value;
+                env.set_variable(name, root)?;
             }
             Value::Map(mut map) => {
                 if indices.len() != 1 {
