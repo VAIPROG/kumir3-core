@@ -74,6 +74,29 @@ impl TypeChecker {
 /// констант таблица строится заново по фактическим инструкциям IR.
 pub(crate) type ValueTypes = HashMap<VarId, IrType>;
 
+// An empty literal has no element type until a sibling or declaration supplies it.
+fn unify_elements(a: IrType, b: IrType) -> Result<IrType, String> {
+    match (a, b) {
+        (IrType::Void, _) | (_, IrType::Void) => Err("У процедуры нет результата".into()),
+        (IrType::Unknown, t) | (t, IrType::Unknown) => Ok(t),
+        (IrType::Array(x), IrType::Array(y)) => {
+            Ok(IrType::Array(Box::new(unify_elements(*x, *y)?)))
+        }
+        (x, y) if x == y => Ok(x),
+        _ => Err("Элементы таблицы должны иметь одинаковый тип".into()),
+    }
+}
+
+fn index_type(array: IrType, index: IrType) -> Result<IrType, String> {
+    if index != IrType::Int {
+        return Err("Индекс таблицы должен быть целым".into());
+    }
+    match array {
+        IrType::Array(t) if *t != IrType::Unknown => Ok(*t),
+        _ => Err("Ожидается таблица с известным типом элементов".into()),
+    }
+}
+
 fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
     Some(match typ {
         IrType::Bool => TypeKind::Bool,
@@ -210,6 +233,30 @@ impl TypeChecker {
                         IrValue::Null => IrType::Unknown,
                     },
                 ),
+                IrInstruction::ArrayLiteral { dest, elements } => {
+                    let elem = elements
+                        .iter()
+                        .map(lookup)
+                        .try_fold(IrType::Unknown, unify_elements)?;
+                    (dest, IrType::Array(Box::new(elem)))
+                }
+                IrInstruction::ArrayGet { dest, array, index } => {
+                    (dest, index_type(lookup(array), lookup(index))?)
+                }
+                IrInstruction::ArrayWrite {
+                    array,
+                    indices,
+                    value,
+                } => {
+                    let mut elem = lookup(array);
+                    for index in indices {
+                        elem = index_type(elem, lookup(index))?;
+                    }
+                    if indices.is_empty() || unify_elements(elem.clone(), lookup(value))? != elem {
+                        return Err("Неверный тип элемента таблицы".into());
+                    }
+                    continue;
+                }
                 IrInstruction::FieldGet {
                     dest,
                     object,
@@ -227,6 +274,11 @@ impl TypeChecker {
                             return Err("Ожидается таблица или буфер".into());
                         }
                         types.insert(*dest, source);
+                        continue;
+                    }
+                    if matches!((&target, &source), (IrType::Array(_), IrType::Array(_)))
+                        && unify_elements(target.clone(), source.clone())? == target
+                    {
                         continue;
                     }
                     if target != IrType::Unknown

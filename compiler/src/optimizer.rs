@@ -294,6 +294,18 @@ impl IrOptimizer {
                     IrInstruction::UnaryOp { operand, .. } => {
                         used_vars.insert(*operand);
                     }
+                    IrInstruction::ArrayLiteral { elements, .. } => used_vars.extend(elements),
+                    IrInstruction::ArrayGet { array, index, .. } => {
+                        used_vars.extend([*array, *index])
+                    }
+                    IrInstruction::ArrayWrite {
+                        array,
+                        indices,
+                        value,
+                    } => {
+                        used_vars.extend([*array, *value]);
+                        used_vars.extend(indices);
+                    }
                     IrInstruction::Call { args, .. } => {
                         for arg in args {
                             used_vars.insert(*arg);

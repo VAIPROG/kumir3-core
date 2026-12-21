@@ -256,6 +256,17 @@ pub enum IrInstruction {
         incoming: Vec<(VarId, BlockId)>,
     },
 
+    /// Construct a table from evaluated elements in source order.
+    ArrayLiteral {
+        dest: VarId,
+        elements: Vec<VarId>,
+    },
+    /// Update a nested cell without replacing its parent rows.
+    ArrayWrite {
+        array: VarId,
+        indices: Vec<VarId>,
+        value: VarId,
+    },
     /// Доступ к элементу массива: %dest = %array[%index]
     ArrayGet {
         dest: VarId,

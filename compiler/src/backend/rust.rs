@@ -30,7 +30,7 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
         {
             ("Value", "Value::Null")
         }
-        IrType::Array(t) if **t == IrType::Int => ("Value", "Value::Array(Vec::new())"),
+        IrType::Array(_) => ("Value", "Value::Array(Vec::new())"),
         IrType::String => ("String", "String::new()"),
         _ => return Err(format!("Rust: тип {typ:?} пока не поддерживается")),
     })
@@ -45,7 +45,7 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
                 }
             }
             IrInstruction::ShortCircuit { rhs, .. } => collect_writes(rhs, writes),
-            IrInstruction::Store { dest, .. } => {
+            IrInstruction::ArrayWrite { array: dest, .. } | IrInstruction::Store { dest, .. } => {
                 *writes.entry(*dest).or_default() += 1;
             }
             IrInstruction::Loop { kind, body } => {
@@ -109,6 +109,13 @@ fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
 
 fn uses_runtime(body: &[IrInstruction]) -> bool {
     body.iter().any(|i| match i {
+        IrInstruction::ArrayLiteral { .. }
+        | IrInstruction::ArrayGet { .. }
+        | IrInstruction::ArrayWrite { .. }
+        | IrInstruction::Alloc {
+            typ: IrType::Array(_),
+            ..
+        } => true,
         IrInstruction::Call { func, .. } => func.0.starts_with('@'),
         IrInstruction::Loop { kind, body } => {
             uses_runtime(body) || matches!(kind,LoopKind::Condition{test,..} if uses_runtime(test))
@@ -235,12 +242,11 @@ impl RustBackend {
             code.push_str(&format!("fn main() {{ kumir_{entry}(); }}\n"));
         }
 
-        if module
-            .functions
-            .values()
-            .flat_map(|f| &f.blocks)
-            .any(|b| uses_runtime(&b.instructions))
-        {
+        if module.functions.values().any(|f| {
+            matches!(f.return_type, IrType::Array(_))
+                || f.params.iter().any(|(_, t)| matches!(t, IrType::Array(_)))
+                || f.blocks.iter().any(|b| uses_runtime(&b.instructions))
+        }) {
             code.insert_str(
                 0,
                 concat!("// kumir: shared\n", include_str!("runtime.inc"), "\n"),
@@ -528,6 +534,41 @@ impl RustBackend {
                 code.push_str(&format!(
                     "    let v{} = {}v{};\n",
                     dest.0, op_str, operand.0
+                ));
+            }
+            IrInstruction::ArrayLiteral { dest, elements } => {
+                let values = elements
+                    .iter()
+                    .map(|v| format!("Value::from(v{}.clone())", v.0))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                code.push_str(&format!(
+                    "    let v{} = Value::Array(vec![{values}]);\n",
+                    dest.0
+                ));
+            }
+            IrInstruction::ArrayGet { dest, array, index } => {
+                bind_result(
+                    code,
+                    *dest,
+                    types,
+                    "таблица",
+                    &format!("table_read(&v{}, v{})", array.0, index.0),
+                )?;
+            }
+            IrInstruction::ArrayWrite {
+                array,
+                indices,
+                value,
+            } => {
+                let path = indices
+                    .iter()
+                    .map(|v| format!("v{}", v.0))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                code.push_str(&format!(
+                    "    table_write(&mut v{}, &[{path}], Value::from(v{}.clone()));\n",
+                    array.0, value.0
                 ));
             }
             IrInstruction::FieldGet {

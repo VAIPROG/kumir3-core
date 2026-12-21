@@ -75,7 +75,7 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         return match builtin {
             "bytes" if convertible => Ok(buffer()),
             "text" if *arg == buffer() => Ok(IrType::String),
-            "len" if convertible => Ok(IrType::Int),
+            "len" if convertible || matches!(arg, IrType::Array(_)) => Ok(IrType::Int),
             _ => Err(format!("{builtin}: неподдерживаемый аргумент {arg:?}")),
         };
     }
