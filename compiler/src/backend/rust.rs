@@ -91,6 +91,11 @@ fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
             | IrInstruction::FieldGet { object: src, .. } => {
                 stores.remove(src);
             }
+            IrInstruction::ArrayLiteral { elements, .. } => {
+                for id in elements {
+                    stores.remove(id);
+                }
+            }
             IrInstruction::LoadConst { .. } => {}
             IrInstruction::Call { args, .. } => {
                 for id in args {
@@ -263,7 +268,8 @@ impl RustBackend {
         code: &mut String,
     ) -> Result<(), String> {
         // Сохраняем регистр пользовательского имени.
-        code.push_str("#[allow(non_snake_case)]\n");
+        // Loop counters have a language default even if the first iteration overwrites it.
+        code.push_str("#[allow(non_snake_case, unused_assignments)]\n");
         code.push_str(&format!("fn kumir_{}(", func.name));
 
         // Параметры
@@ -647,6 +653,8 @@ impl RustBackend {
                         code.push_str(&format!("    let v{} = 0i64;\n", d.0));
                     }
                 } else {
+                    // Procedure calls only produce output parameters.
+                    let dest = dest.filter(|v| types.get(v) != Some(&IrType::Void));
                     if !write_back.is_empty() {
                         let result = dest.map_or_else(|| "_".to_string(), |d| format!("v{}", d.0));
                         code.push_str(&format!("    let ({result}"));

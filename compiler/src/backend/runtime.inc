@@ -8,7 +8,7 @@ fn library_error(symbol: &str, message: &str) -> ! {
     std::process::exit(1)
 }
 
-fn library_call(symbol: &str, args: &[Value]) -> Value {
+pub fn library_call(symbol: &str, args: &[Value]) -> Value {
     let (lib, name) = symbol.split_once("::").expect("library symbol");
     if lib == "core" {
         return match (name, args) {
@@ -35,12 +35,12 @@ fn table_index(index: i64, len: usize) -> usize {
     })
 }
 
-fn table_read(table: &Value, index: i64) -> Value {
+pub fn table_read(table: &Value, index: i64) -> Value {
     let Value::Array(row) = table else { library_error("таблица", "Ожидается таблица") };
     row[table_index(index, row.len())].clone()
 }
 
-fn table_write(mut table: &mut Value, indices: &[i64], value: Value) {
+pub fn table_write(mut table: &mut Value, indices: &[i64], value: Value) {
     for &index in indices {
         let Value::Array(row) = table else { library_error("таблица", "Ожидается таблица") };
         let i = table_index(index, row.len());
