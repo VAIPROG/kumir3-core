@@ -80,6 +80,11 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
             names.insert((*alias).into(), symbol.into());
         }
     }
+    for &(op, aliases) in shared::collections::OPERATIONS {
+        for &alias in aliases {
+            names.insert(alias.into(), format!("@core::{op}"));
+        }
+    }
     for alg in program.algorithms.iter().chain(program.main.iter()) {
         names.remove(alg.name.as_ref());
     }
@@ -107,8 +112,12 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
     if let Some(builtin) = symbol.strip_prefix("@core::") {
         use IrType::{Array, Char, Int, String as Text};
         return match (builtin, args) {
-            ("contains", [Text, Text]) | ("empty", [Array(_)]) => Ok(IrType::Bool),
+            ("contains", [Text, Text]) | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
             ("contains", [Array(elem), item]) if **elem == *item => Ok(IrType::Bool),
+            ("index_of", [Text, Text]) => Ok(Int),
+            ("index_of", [Array(elem), item]) if **elem == *item => Ok(Int),
+            ("reverse", [arg @ (Array(_) | Text)]) => Ok(arg.clone()),
+            ("first" | "last", [Text]) => Ok(Char),
             ("array_len", [Array(_)]) => Ok(Int),
             ("first" | "last", [Array(elem)]) if **elem != IrType::Unknown => Ok((**elem).clone()),
             ("sum", [Array(elem)]) if matches!(**elem, Int | IrType::Float) => Ok(IrType::Float),

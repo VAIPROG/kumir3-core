@@ -480,6 +480,8 @@ fn invalid_table_operations_fail_before_codegen() {
     let path = dir.path().join("invalid.rs");
     for body in [
         "таб цел m := [1, да]",
+        "таб цел m := [1]\nвывод m.первая(2)",
+        "таб цел m := [1]\nвывод m.индекс()",
         "таб цел m := [1]\nm[0] := нет",
         "таб цел m := [1]\nвывод m[да]",
         "таб цел m := [1]\nm[0][0] := 1",
@@ -509,5 +511,14 @@ fn native_string_and_array_methods() {
         "method-chain",
         include_str!("../../examples/corpus/2-tipy/stroki/cepochka-metodov.kum"),
         "ПУТЬ api 2\nда нет\nда Путь → API\n6\n",
+    );
+}
+
+#[test]
+fn native_russian_collection_methods() {
+    assert_native_output(
+        "russian-collections",
+        include_str!("../../examples/corpus/2-tipy/stroki/russkie-metody.kum"),
+        "путь\napi\nда\napi/путь\n2 0 нет\nПИ ИП 2\nпуть api да\n6 3 да\n",
     );
 }

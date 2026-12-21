@@ -915,7 +915,7 @@ impl AstToIr {
                         write_back: vec![],
                         dest: Some(dest),
                         func: FuncId(
-                            match method.as_str() {
+                            match shared::collections::canonical(method.as_str()) {
                                 "длина" | "length" | "len" => "@core::len",
                                 "размер" | "size" => "@core::array_len",
                                 "верхний_регистр" | "to_upper" | "upper" => {
@@ -927,11 +927,14 @@ impl AstToIr {
                                 "обрезать" | "trim" => "@core::trim",
                                 "заменить" | "replace" => "@core::replace",
                                 "разделить" | "split" => "@core::split",
-                                "содержит" | "contains" => "@core::contains",
-                                "пусто" | "is_empty" | "empty" => "@core::empty",
-                                "первый" | "first" => "@core::first",
-                                "последний" | "last" => "@core::last",
-                                "сумма" | "sum" => "@core::sum",
+                                "contains" => "@core::contains",
+                                "empty" => "@core::empty",
+                                "first" => "@core::first",
+                                "last" => "@core::last",
+                                "sum" => "@core::sum",
+                                "reverse" => "@core::reverse",
+                                "index_of" => "@core::index_of",
+                                "соединить" | "join" => "@core::join",
                                 _ => return Err(format!("Неизвестный метод: {method}")),
                             }
                             .into(),

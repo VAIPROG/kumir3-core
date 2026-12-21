@@ -155,25 +155,48 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
-        match method {
+        let op = shared::collections::canonical(method);
+        match op {
+            "first" | "last" | "empty" | "reverse" | "длина" | "length" | "len" | "сумма"
+            | "sum" | "размер" | "size"
+                if !args.is_empty() =>
+            {
+                Err(RuntimeError::argument_count(method, 0, args.len()))
+            }
             "длина" | "length" | "len" | "размер" | "size" => {
                 Ok(Value::Number(Number::I64(arr.len() as i64)))
             }
-            "пусто" | "is_empty" | "empty" => Ok(Value::Boolean(arr.is_empty())),
-            "первый" | "first" => arr.first().cloned().ok_or_else(|| {
+            "reverse" => Ok(Value::Array(arr.iter().rev().cloned().collect())),
+            "соединить" | "join" => {
+                if args.len() != 1 {
+                    return Err(RuntimeError::argument_count(method, 1, args.len()));
+                }
+                let Value::String(sep) = Self::evaluate(&args[0], env)? else {
+                    return Err(RuntimeError::type_mismatch("строка", "не строка"));
+                };
+                Ok(Value::String(
+                    shared::strings::StringOperations::join_values(arr, &sep),
+                ))
+            }
+            "empty" => Ok(Value::Boolean(arr.is_empty())),
+            "first" => arr.first().cloned().ok_or_else(|| {
                 RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
             }),
-            "последний" | "last" => arr.last().cloned().ok_or_else(|| {
+            "last" => arr.last().cloned().ok_or_else(|| {
                 RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
             }),
-            "содержит" | "contains" => {
+            "index_of" | "contains" => {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
                 let value = Self::evaluate(&args[0], env)?;
-                Ok(Value::Boolean(arr.contains(&value)))
+                if op == "index_of" {
+                    Ok(Value::from(shared::collections::index_of(arr, &value)))
+                } else {
+                    Ok(Value::Boolean(arr.contains(&value)))
+                }
             }
-            "сумма" | "sum" => {
+            "sum" => {
                 let mut sum: f64 = 0.0;
                 for val in arr {
                     if let Some(n) = val.as_number().and_then(|n| n.to_f64()) {

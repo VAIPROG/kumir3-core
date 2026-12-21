@@ -19,6 +19,14 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
             ("contains", [Text(s), Text(part)]) => Value::from(s.contains(part)),
             ("contains", [Array(items), value]) => Value::from(items.contains(value)),
             ("array_len", [Array(items)]) => Value::from(items.len() as i64),
+            ("empty", [Text(s)]) => Value::from(s.is_empty()),
+            ("reverse", [Text(s)]) => Text(s.chars().rev().collect()),
+            ("reverse", [Array(items)]) => Array(items.iter().rev().cloned().collect()),
+            ("index_of", [Array(items), value]) => Value::from(shared::collections::index_of(items, value)),
+            ("first" | "last", [Text(s)]) => {
+                let ch = if name == "first" { s.chars().next() } else { s.chars().next_back() };
+                Char(ch.unwrap_or_else(|| library_error(symbol, "Строка пуста")))
+            }
             ("empty", [Array(items)]) => Value::from(items.is_empty()),
             ("first" | "last", [Array(items)]) => {
                 let item = if name == "first" { items.first() } else { items.last() };
@@ -31,7 +39,7 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
             ("ord", [Text(s)]) if s.chars().count() == 1 => Value::from(s.chars().next().unwrap() as i64),
             ("substring", [Text(s), i]) => checked(Strings::substring(s, integer(i), i64::MAX)),
             ("substring", [Text(s), i, n]) => checked(Strings::substring(s, integer(i), integer(n))),
-            ("position", [Text(s), Text(t)]) => Value::from(s.find(t).map_or(0, |i| s[..i].chars().count() as i64 + 1)),
+            ("position" | "index_of", [Text(s), Text(t)]) => Value::from(shared::collections::position(s, t)),
             ("upper", [Text(s)]) => Text(s.to_uppercase()),
             ("lower", [Text(s)]) => Text(s.to_lowercase()),
             ("trim", [Text(s)]) => Text(s.trim().to_owned()),
