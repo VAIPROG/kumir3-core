@@ -493,3 +493,21 @@ fn invalid_table_operations_fail_before_codegen() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn native_kite16_string_functions() {
+    assert_native_output(
+        "kite16-strings",
+        include_str!("../../examples/corpus/2-tipy/stroki/obrabotka-tegov.kum"),
+        "ЁЖ🦀\n1071 4\nж 🦀\napi/web..\n",
+    );
+}
+
+#[test]
+fn native_string_and_array_methods() {
+    assert_native_output(
+        "method-chain",
+        include_str!("../../examples/corpus/2-tipy/stroki/cepochka-metodov.kum"),
+        "ПУТЬ api 2\nда нет\nда Путь → API\n6\n",
+    );
+}

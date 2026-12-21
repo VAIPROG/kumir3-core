@@ -11,7 +11,36 @@ fn library_error(symbol: &str, message: &str) -> ! {
 pub fn library_call(symbol: &str, args: &[Value]) -> Value {
     let (lib, name) = symbol.split_once("::").expect("library symbol");
     if lib == "core" {
+        use shared::strings::StringOperations as Strings;
+        use Value::{String as Text, Array, Char};
+        let integer = |v: &Value| v.as_int().unwrap_or_else(|| library_error(symbol, "Ожидается целое"));
+        let checked = |r: shared::strings::StringResult<String>| Text(r.unwrap_or_else(|e| library_error(symbol, &e.msg())));
         return match (name, args) {
+            ("contains", [Text(s), Text(part)]) => Value::from(s.contains(part)),
+            ("contains", [Array(items), value]) => Value::from(items.contains(value)),
+            ("array_len", [Array(items)]) => Value::from(items.len() as i64),
+            ("empty", [Array(items)]) => Value::from(items.is_empty()),
+            ("first" | "last", [Array(items)]) => {
+                let item = if name == "first" { items.first() } else { items.last() };
+                item.cloned().unwrap_or_else(|| library_error(symbol, "Массив пуст"))
+            }
+            ("sum", [Array(items)]) => Value::from(items.iter().map(|v| v.as_float()
+                .unwrap_or_else(|| library_error(symbol, "Ожидается число"))).sum::<f64>()),
+            ("chr", [n]) => Char(Strings::char_from_unicode(integer(n)).unwrap_or_else(|e| library_error(symbol, &e.msg()))),
+            ("ord", [Char(c)]) => Value::from(*c as i64),
+            ("ord", [Text(s)]) if s.chars().count() == 1 => Value::from(s.chars().next().unwrap() as i64),
+            ("substring", [Text(s), i]) => checked(Strings::substring(s, integer(i), i64::MAX)),
+            ("substring", [Text(s), i, n]) => checked(Strings::substring(s, integer(i), integer(n))),
+            ("position", [Text(s), Text(t)]) => Value::from(s.find(t).map_or(0, |i| s[..i].chars().count() as i64 + 1)),
+            ("upper", [Text(s)]) => Text(s.to_uppercase()),
+            ("lower", [Text(s)]) => Text(s.to_lowercase()),
+            ("trim", [Text(s)]) => Text(s.trim().to_owned()),
+            ("replace", [Text(s), Text(from), Text(to)]) => Text(s.replace(from, to)),
+            ("left", [Text(s), n]) => checked(Strings::left(s, integer(n))),
+            ("right", [Text(s), n]) => checked(Strings::right(s, integer(n))),
+            ("repeat", [Text(s), n]) => checked(Strings::repeat(s, integer(n))),
+            ("split", [Text(s), Text(sep)]) => Array(s.split(sep).map(Value::from).collect()),
+            ("join", [Array(items), Text(sep)]) => Text(Strings::join_values(items, sep)),
             ("bytes", [Value::String(text)]) => Value::Bytes(text.as_bytes().to_vec()),
             ("bytes", [v]) => Value::Bytes(v.checked_bytes()
                 .unwrap_or_else(|e| library_error(symbol, &e)).into_owned()),

@@ -113,9 +113,9 @@ impl Builtins {
     }
 
     /// Extracts a string from a value (strict: only `Value::String` is accepted).
-    fn as_str(value: &Value) -> RuntimeResult<String> {
+    fn as_str(value: &Value) -> RuntimeResult<&str> {
         match value {
-            Value::String(s) => Ok(s.clone()),
+            Value::String(s) => Ok(s),
             _ => Err(RuntimeError::type_mismatch("строка", "не строка")),
         }
     }

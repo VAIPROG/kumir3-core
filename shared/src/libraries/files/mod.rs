@@ -6,7 +6,6 @@
 //! - Directory operations
 //! - File metadata
 //!
-//! No external dependencies, uses only std.
 
 mod dir;
 mod io;
@@ -41,8 +40,10 @@ pub fn create_files_library() -> LibraryDef {
     lib.functions = vec![
         // === Reading/writing ===
         read_text_fn(),
+        read_text_or_fn(),
         read_lines_fn(),
         write_text_fn(),
+        atomic_text_fn(),
         append_text_fn(),
         read_bytes_fn(),
         write_bytes_fn(),
@@ -87,7 +88,34 @@ mod tests {
         let lib = create_files_library();
         assert_eq!(lib.id.as_ref(), "files");
         assert!(!lib.functions.is_empty());
-        assert_eq!(lib.functions.len(), 29);
+        assert_eq!(lib.functions.len(), 31);
+    }
+
+    #[test]
+    fn atomic_replace_and_fallback() {
+        use crate::types::Value;
+        let dir = tempfile::tempdir().unwrap();
+        let path = Value::string(dir.path().join("data").to_str().unwrap());
+        let read = || {
+            read_text_or_fn()
+                .call(&[path.clone(), "missing".into()])
+                .unwrap()
+        };
+        assert_eq!(read(), Value::from("missing"));
+        for s in ["один", "два"] {
+            assert_eq!(
+                atomic_text_fn().call(&[path.clone(), s.into()]).unwrap(),
+                Value::from(true)
+            );
+            assert_eq!(read(), Value::from(s));
+        }
+        assert_eq!(
+            atomic_text_fn()
+                .call(&[dir.path().to_str().unwrap().into(), "bad".into()])
+                .unwrap(),
+            Value::from(false)
+        );
+        assert_eq!(read(), Value::from("два"));
     }
 
     #[test]

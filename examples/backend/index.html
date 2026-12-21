@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка к PROD · Кумир 3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#192e32;font:16px/1.5 system-ui,sans-serif}
+main,header{max-width:980px;margin:auto;padding:0 5vw}
+header{display:flex;justify-content:space-between;align-items:center;padding-block:26px}
+strong{font-size:20px;letter-spacing:-.9px}small,span{font:600 13px ui-monospace,monospace}
+section{display:flex;align-items:center;justify-content:space-between;padding:36px 6%;background:#123a3d;color:white;border-radius:24px}
+section small{color:#bde5c9;letter-spacing:1.8px}
+h1{font-size:clamp(28px,4.4vw,46px);letter-spacing:-1.5px;line-height:1.1;margin:12px 0}
+p{margin:0;color:#556869}section p{color:#d4e4df}
+figure{position:relative;width:132px;margin:0;flex:none}svg{display:block;width:100%;transform:rotate(-90deg)}
+circle{stroke:#315557;fill:none;stroke-width:8}#arc{stroke:#c6fb7b;transition:stroke-dasharray .25s}
+figcaption{position:absolute;inset:0;display:grid;place-content:center;font-weight:750;font-size:27px}
+h2{font-size:23px;letter-spacing:-.8px;margin:30px 0 10px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+label{display:flex;align-items:center;gap:20px;padding:19px 4px;border-bottom:1px solid #d1d9d3;cursor:pointer}
+label span{color:#627a79}b{font-size:18px}label p{font-size:15px;margin-top:3px}
+input{margin:0 0 0 auto;accent-color:#116454;width:25px;height:25px;flex:none;cursor:pointer}
+label:has(:checked) b{color:#116454}label:focus-within{outline:2px solid #116454}
+footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:22px 0 40px}
+button{background:#163d40;color:white;border:0;padding:12px 22px;border-radius:12px;font:600 16px system-ui;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button:hover:enabled{background:#116454}
+#status{font-size:14px}#status.error{color:#aa3023}
+@media(max-width:570px){section{padding:24px 5%;gap:10px}figure{width:82px}figcaption{font-size:19px}section p{font-size:13px}
+label{gap:12px}label span{display:none}label p{font-size:14px}footer{flex-direction:column-reverse}button{width:100%}}
+</style>
+</head>
+<body>
+<header><strong>Кумир 3</strong><small>PROD · 2026/27</small></header>
+<main>
+<section>
+<div><small>ВТОРОЙ ОТБОР</small><h1>План подготовки</h1><p>Старт 12 января в 10:00 МСК</p></div>
+<figure aria-label="Готовность"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43"/><circle id="arc" cx="50" cy="50" r="43" pathLength="4" stroke-dasharray="0 4"/></svg><figcaption id="count">—</figcaption></figure>
+</section>
+<h2>Проверки перед стартом</h2>
+<form>
+<fieldset disabled aria-label="Направления">
+<label><span>01</span><div><b>Бэкенд</b><p>Данные сохраняются после перезапуска сервера.</p></div><input type="checkbox" name="backend"></label>
+<label><span>02</span><div><b>API</b><p>Корректные запросы проходят, ошибки не меняют данные.</p></div><input type="checkbox" name="api"></label>
+<label><span>03</span><div><b>Веб-интерфейс</b><p>Можно пройти весь сценарий с клавиатуры и мышью.</p></div><input type="checkbox" name="web"></label>
+<label><span>04</span><div><b>Мобильное приложение</b><p>Приложение получает и обновляет данные через API.</p></div><input type="checkbox" name="mobile"></label>
+</fieldset>
+<footer><p role="status" id="status">Загружаем план…</p><button disabled>Сохранить</button></footer>
+</form>
+</main>
+<script>
+const form = document.querySelector('form'), group = form.querySelector('fieldset');
+const boxes = [...form.querySelectorAll('input')], button = form.querySelector('button');
+const message = document.querySelector('#status');
+function render(text, error = false) {
+  const n = boxes.filter(box => box.checked).length;
+  document.querySelector('#count').textContent = n + ' / 4';
+  document.querySelector('#arc').setAttribute('stroke-dasharray', n + ' 4');
+  message.textContent = text;
+  message.classList.toggle('error', error);
+}
+async function sync(save) {
+  group.disabled = button.disabled = true;
+  const state = Object.fromEntries(boxes.map(box => [box.name, box.checked]));
+  if (save) render('Сохраняем…');
+  try {
+    const response = await fetch('/api/progress', save ? {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(state)
+    } : {cache:'no-store'});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (!boxes.every(box => typeof data[box.name] === 'boolean')) throw Error();
+    boxes.forEach(box => box.checked = data[box.name]);
+    render(save ? 'Изменения сохранены' : 'Отметьте пройденные проверки');
+    group.disabled = false;
+    button.textContent = 'Сохранить';
+  } catch {
+    group.disabled = !save;
+    message.textContent = save ? 'Не удалось сохранить. Повторите попытку.' : 'Не удалось загрузить план';
+    message.classList.add('error');
+    button.textContent = 'Повторить';
+    button.disabled = false;
+  }
+}
+form.addEventListener('change', () => { render('Есть несохранённые изменения'); button.disabled = false; });
+form.addEventListener('submit', event => { event.preventDefault(); sync(!group.disabled); });
+sync(false);
+</script>
+</body>
+</html>

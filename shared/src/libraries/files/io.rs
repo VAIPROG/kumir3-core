@@ -23,6 +23,24 @@ pub fn read_text_fn() -> LibFunctionDef {
         })
 }
 
+/// A caller-supplied fallback lets long-running services handle read errors.
+pub fn read_text_or_fn() -> LibFunctionDef {
+    LibFunctionDef::new("чтение_текста_или")
+        .with_aliases(vec![Arc::from("read_text_or")])
+        .with_description("Возвращает запасной текст при ошибке чтения UTF-8")
+        .with_param(LibParamDef::value("путь", TypeKind::String))
+        .with_param(LibParamDef::value("замена", TypeKind::String))
+        .returns(TypeKind::String)
+        .with_handler(|args| {
+            let [Value::String(path), Value::String(fallback)] = args else {
+                return Err("Нужны путь и замена".into());
+            };
+            Ok(Value::String(
+                std::fs::read_to_string(path).unwrap_or_else(|_| fallback.clone()),
+            ))
+        })
+}
+
 /// чтение_строк(путь) → [лит]
 pub fn read_lines_fn() -> LibFunctionDef {
     LibFunctionDef::new("чтение_строк")
@@ -173,6 +191,36 @@ pub fn write_lines_fn() -> LibFunctionDef {
             std::fs::write(path.as_str(), content.as_bytes())
                 .map_err(|e| format!("Ошибка записи файла '{}': {}", path, e))?;
             Ok(Value::Null)
+        })
+}
+
+/// Replace a text file only after the complete write succeeds. The temporary
+/// file must be on the same filesystem as the destination.
+pub fn atomic_text_fn() -> LibFunctionDef {
+    use std::{io::Write, path::Path};
+    LibFunctionDef::new("запись_атомарно")
+        .with_aliases(vec![Arc::from("atomic_write_text")])
+        .with_description("Атомарная замена текстового файла, нет при ошибке записи")
+        .with_param(LibParamDef::value("путь", TypeKind::String))
+        .with_param(LibParamDef::value("текст", TypeKind::String))
+        .returns(TypeKind::Bool)
+        .with_handler(|args| {
+            let [Value::String(path), Value::String(text)] = args else {
+                return Err("Нужны путь и текст".into());
+            };
+            let path = Path::new(path);
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            let save = || -> std::io::Result<()> {
+                let mut file = tempfile::NamedTempFile::new_in(parent)?;
+                file.write_all(text.as_bytes())?;
+                file.as_file().sync_all()?;
+                file.persist(path)?;
+                Ok(())
+            };
+            Ok(save().is_ok().into())
         })
 }
 

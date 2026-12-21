@@ -914,7 +914,28 @@ impl AstToIr {
                     IrInstruction::Call {
                         write_back: vec![],
                         dest: Some(dest),
-                        func: FuncId(format!("method_{}", method)),
+                        func: FuncId(
+                            match method.as_str() {
+                                "длина" | "length" | "len" => "@core::len",
+                                "размер" | "size" => "@core::array_len",
+                                "верхний_регистр" | "to_upper" | "upper" => {
+                                    "@core::upper"
+                                }
+                                "нижний_регистр" | "to_lower" | "lower" => {
+                                    "@core::lower"
+                                }
+                                "обрезать" | "trim" => "@core::trim",
+                                "заменить" | "replace" => "@core::replace",
+                                "разделить" | "split" => "@core::split",
+                                "содержит" | "contains" => "@core::contains",
+                                "пусто" | "is_empty" | "empty" => "@core::empty",
+                                "первый" | "first" => "@core::first",
+                                "последний" | "last" => "@core::last",
+                                "сумма" | "sum" => "@core::sum",
+                                _ => return Err(format!("Неизвестный метод: {method}")),
+                            }
+                            .into(),
+                        ),
                         args: arg_vars,
                     },
                 );

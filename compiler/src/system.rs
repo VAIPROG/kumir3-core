@@ -29,6 +29,43 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
         }
     }
     for (symbol, aliases) in [
+        ("@core::chr", &["символ", "chr"][..]),
+        ("@core::ord", &["код", "ord", "code"][..]),
+        (
+            "@core::substring",
+            &[
+                "подстрока",
+                "substring",
+                "substr",
+                "копировать_строку",
+                "вырезка",
+            ][..],
+        ),
+        (
+            "@core::position",
+            &["позиция", "position", "pos", "найти", "find"][..],
+        ),
+        (
+            "@core::upper",
+            &[
+                "верхний_регистр",
+                "to_upper",
+                "upper",
+                "верхний",
+                "uppercase",
+            ][..],
+        ),
+        (
+            "@core::lower",
+            &["нижний_регистр", "to_lower", "lower", "нижний", "lowercase"][..],
+        ),
+        ("@core::left", &["слева", "left"][..]),
+        ("@core::right", &["справа", "right"][..]),
+        ("@core::repeat", &["повторить", "repeat"][..]),
+        ("@core::trim", &["обрезать", "trim"][..]),
+        ("@core::replace", &["заменить", "replace"][..]),
+        ("@core::split", &["разделить", "split", "разбить"][..]),
+        ("@core::join", &["соединить", "join"][..]),
         ("@core::bytes", &["байты", "bytes"][..]),
         (
             "@core::text",
@@ -68,15 +105,27 @@ fn library_type(kind: &TypeKind) -> Result<IrType, String> {
 
 pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
     if let Some(builtin) = symbol.strip_prefix("@core::") {
-        let [arg] = args else {
-            return Err(format!("{builtin}: ожидается один аргумент"));
-        };
-        let convertible = *arg == IrType::String || *arg == buffer() || *arg == integers();
-        return match builtin {
-            "bytes" if convertible => Ok(buffer()),
-            "text" if *arg == buffer() => Ok(IrType::String),
-            "len" if convertible || matches!(arg, IrType::Array(_)) => Ok(IrType::Int),
-            _ => Err(format!("{builtin}: неподдерживаемый аргумент {arg:?}")),
+        use IrType::{Array, Char, Int, String as Text};
+        return match (builtin, args) {
+            ("contains", [Text, Text]) | ("empty", [Array(_)]) => Ok(IrType::Bool),
+            ("contains", [Array(elem), item]) if **elem == *item => Ok(IrType::Bool),
+            ("array_len", [Array(_)]) => Ok(Int),
+            ("first" | "last", [Array(elem)]) if **elem != IrType::Unknown => Ok((**elem).clone()),
+            ("sum", [Array(elem)]) if matches!(**elem, Int | IrType::Float) => Ok(IrType::Float),
+            ("chr", [Int]) => Ok(Char),
+            ("ord", [Char | Text]) | ("position", [Text, Text]) => Ok(Int),
+            ("substring", [Text, Int] | [Text, Int, Int])
+            | ("left" | "right" | "repeat", [Text, Int])
+            | ("upper" | "lower" | "trim", [Text])
+            | ("replace", [Text, Text, Text])
+            | ("join", [Array(_), Text]) => Ok(Text),
+            ("split", [Text, Text]) => Ok(Array(Box::new(Text))),
+            ("bytes", [arg]) if *arg == Text || *arg == buffer() || *arg == integers() => {
+                Ok(buffer())
+            }
+            ("text", [arg]) if *arg == buffer() => Ok(Text),
+            ("len", [arg]) if matches!(arg, Text | Array(_)) || *arg == buffer() => Ok(Int),
+            _ => Err(format!("{builtin}: неподдерживаемые аргументы {args:?}")),
         };
     }
     let (lib, name) = symbol

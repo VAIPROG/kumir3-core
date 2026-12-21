@@ -416,21 +416,14 @@ impl StringOperations {
             return Err(StringErr::InvalidCount(count));
         }
 
-        let chars: Vec<char> = s.chars().collect();
-        let len = chars.len() as i64;
-
-        if start < 1 || start > len + 1 {
+        let mut chars = s.chars();
+        if start < 1 || (start > 1 && chars.nth((start - 2) as usize).is_none()) {
             return Err(StringErr::IndexOutOfBounds {
                 index: start,
-                length: chars.len(),
+                length: s.chars().count(),
             });
         }
-
-        let start_idx = (start - 1) as usize;
-        let count = count as usize;
-        let end_idx = (start_idx + count).min(chars.len());
-
-        Ok(chars[start_idx..end_idx].iter().collect())
+        Ok(chars.take(count as usize).collect())
     }
 
     /// слева(лит s, цел count) — извлекает count символов слева.
@@ -444,9 +437,7 @@ impl StringOperations {
         if count < 0 {
             return Err(StringErr::InvalidCount(count));
         }
-        let chars: Vec<char> = s.chars().collect();
-        let count = (count as usize).min(chars.len());
-        Ok(chars[..count].iter().collect())
+        Ok(s.chars().take(count as usize).collect())
     }
 
     /// справа(лит s, цел count) — извлекает count символов справа.
@@ -460,10 +451,12 @@ impl StringOperations {
         if count < 0 {
             return Err(StringErr::InvalidCount(count));
         }
-        let chars: Vec<char> = s.chars().collect();
-        let count = (count as usize).min(chars.len());
-        let start = chars.len() - count;
-        Ok(chars[start..].iter().collect())
+        let start = s
+            .char_indices()
+            .rev()
+            .nth(count as usize)
+            .map_or(0, |(i, c)| i + c.len_utf8());
+        Ok(s[start..].to_owned())
     }
 
     /// символ по позиции(лит s, цел pos) — возвращает символ на позиции pos (с 1).
@@ -678,7 +671,21 @@ impl StringOperations {
         if count < 0 {
             return Err(StringErr::InvalidCount(count));
         }
-        Ok(s.repeat(count as usize))
+        if s.is_empty() {
+            return Ok(String::new());
+        }
+        let size = s
+            .len()
+            .checked_mul(count as usize)
+            .ok_or(StringErr::InvalidCount(count))?;
+        let mut result = String::new();
+        result
+            .try_reserve_exact(size)
+            .map_err(|_| StringErr::InvalidCount(count))?;
+        for _ in 0..count {
+            result.push_str(s);
+        }
+        Ok(result)
     }
 
     /// заполнить слева(лит s, цел width, сим fill) — дополняет строку слева до ширины.

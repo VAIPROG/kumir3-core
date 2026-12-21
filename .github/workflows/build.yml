@@ -195,6 +195,8 @@ jobs:
           cp "target/${{ matrix.target }}/release/kumir3-compiler${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
           python tools/check_api.py "target/${{ matrix.target }}/release/interpreter-cli${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/api.kum
           python -B tools/package_runtime.py dist
+          ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
+          python tools/check_kite_strings.py "target/${{ matrix.target }}/release/interpreter-cli$ext" "dist/kumir3-compiler$ext"
 
       - name: Package (Unix)
         if: runner.os != 'Windows'

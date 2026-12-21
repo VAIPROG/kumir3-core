@@ -89,14 +89,14 @@
           <tr><td>Встроенные: преобразования и коллекции (§&nbsp;6)</td><td>60</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td>Библиотека <code>время</code> (§&nbsp;7)</td><td>40</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td>Библиотека <code>система</code> (§&nbsp;8)</td><td>35</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td>Библиотека <code>файлы</code> (§&nbsp;9)</td><td>29</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td>Библиотека <code>сеть</code> (§&nbsp;10)</td><td>38</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
+          <tr><td>Библиотека <code>файлы</code> (§&nbsp;9)</td><td>31</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td>Библиотека <code>сеть</code> (§&nbsp;10)</td><td>42</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
         </tbody>
       </table>
     </div>
     <p>
       Встроенные функции ядра дают <strong>188</strong> имён, четыре библиотеки —
-      <strong>142</strong> публичных функций.
+      <strong>148</strong> публичных функций.
     </p>
   </section>
 
@@ -498,7 +498,7 @@
 
   <!-- ───────────────────────── 9 ───────────────────────── -->
   <section class="kite-section" id="biblioteka-fajly">
-    <h2>9. Библиотека <code>файлы</code> (29 функций)</h2>
+    <h2>9. Библиотека <code>файлы</code> (31 функция)</h2>
     <p>
       <code>использовать файлы</code> · псевдонимы <code>files</code>, <code>fs</code>,
       <code>файловая_система</code>. Директории, чтение и запись, метаданные, ссылки.
@@ -518,6 +518,8 @@
           <tr><td><code>чтение_текста</code> <span>(read_text)</span></td><td><code>(путь: лит) → лит</code></td><td>Прочитать текстовый файл.</td></tr>
           <tr><td><code>чтение_строк</code> <span>(read_lines)</span></td><td><code>(путь: лит) → таб</code></td><td>Файл как массив строк.</td></tr>
           <tr><td><code>запись_текста</code> <span>(write_text)</span></td><td><code>(путь: лит, содержимое: лит)</code></td><td>Записать строку (перезапись).</td></tr>
+          <tr><td><code>чтение_текста_или</code> <span>(read_text_or)</span></td><td><code>(путь: лит, замена: лит) → лит</code></td><td>Читает UTF-8 или возвращает заданную строку при ошибке чтения.</td></tr>
+          <tr><td><code>запись_атомарно</code> <span>(atomic_write_text)</span></td><td><code>(путь: лит, текст: лит) → лог</code></td><td>Заменяет файл после успешной записи временного файла в том же каталоге. При ошибке возвращает нет.</td></tr>
           <tr><td><code>дозапись_текста</code> <span>(append_text)</span></td><td><code>(путь: лит, содержимое: лит)</code></td><td>Дописать в конец файла.</td></tr>
           <tr><td><code>чтение_байтов</code> <span>(read_bytes)</span></td><td><code>(путь: лит) → таб</code></td><td>Файл как массив байтов.</td></tr>
           <tr><td><code>запись_байтов</code> <span>(write_bytes)</span></td><td><code>(путь: лит, данные: байты/таб)</code></td><td>Записать буфер или массив целых от 0 до 255. Проверка выполняется до открытия файла.</td></tr>
@@ -544,7 +546,7 @@
 
   <!-- ───────────────────────── 10 ───────────────────────── -->
   <section class="kite-section" id="biblioteka-set">
-    <h2>10. Библиотека <code>сеть</code> (38 функций)</h2>
+    <h2>10. Библиотека <code>сеть</code> (42 функции)</h2>
     <p>
       <code>использовать сеть</code> · псевдонимы <code>net</code>, <code>network</code>.
       TCP, UDP, HTTP, DNS, URL-кодирование, Base64 и JSON. Метка раздела —
@@ -590,6 +592,10 @@
           <tr><td><code>url_разбор</code> <span>(url_parse)</span></td><td><code>(url: лит) → словарь</code></td><td>URL → scheme/host/port/path/query/fragment.</td></tr>
           <tr><td><code>base64_кодирование</code> <span>(base64_encode)</span></td><td><code>(строка: лит) → лит</code></td><td>Кодировать в Base64.</td></tr>
           <tr><td><code>base64_декодирование</code> <span>(base64_decode)</span></td><td><code>(строка: лит) → лит</code></td><td>Декодировать из Base64.</td></tr>
+          <tr><td><code>http_принять</code> <span>(http_accept)</span></td><td><code>(сервер: цел) → цел</code></td><td>Ожидает клиента на слушающем TCP-сокете.</td></tr>
+          <tr><td><code>http_прочитать</code> <span>(http_read)</span></td><td><code>(канал: цел) → таб лит</code></td><td>Метод, путь с параметрами, тело UTF-8. При ошибке протокола возвращает пустую таблицу.</td></tr>
+          <tr><td><code>http_ответить</code> <span>(http_respond)</span></td><td><code>(канал: цел, код: цел, тип: лит, тело: лит) → лог</code></td><td>Отправляет ответ. После обмена закройте канал через сокет_закрыть.</td></tr>
+          <tr><td><code>json_указатель</code> <span>(json_pointer)</span></td><td><code>(текст: лит, путь: лит) → лит</code></td><td>Фрагмент JSON по указателю, например /items/0. Пустая строка при ошибке.</td></tr>
           <tr><td><code>json_разбор</code> <span>(json_parse)</span></td><td><code>(строка: лит) → любой</code></td><td>JSON-строка → значение Кумира.</td></tr>
           <tr><td><code>json_строка</code> <span>(json_stringify)</span></td><td><code>(значение: любой) → лит</code></td><td>Значение Кумира → JSON.</td></tr>
           <tr><td><code>локальный_ip</code> <span>(local_ip)</span></td><td><code>() → лит</code></td><td>Локальный IP машины.</td></tr>
