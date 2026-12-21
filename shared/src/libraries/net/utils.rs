@@ -331,188 +331,93 @@ pub fn base64_decode_fn() -> LibFunctionDef {
 
 // ========================= JSON =========================
 
-/// Простой JSON-парсер (обрабатывает строки, числа, true/false/null, массивы, объекты)
-fn parse_json_value(input: &str) -> Result<(Value, &str), String> {
-    let input = input.trim_start();
-    if input.is_empty() {
-        return Err("Пустой JSON".to_string());
-    }
-
-    match input.as_bytes()[0] {
-        b'"' => parse_json_string(input),
-        b'[' => parse_json_array(input),
-        b'{' => parse_json_object(input),
-        b't' if input.starts_with("true") => Ok((Value::Boolean(true), &input[4..])),
-        b'f' if input.starts_with("false") => Ok((Value::Boolean(false), &input[5..])),
-        b'n' if input.starts_with("null") => Ok((Value::Null, &input[4..])),
-        b'0'..=b'9' | b'-' => parse_json_number(input),
-        _ => Err(format!("Неожиданный символ в JSON: '{}'", &input[..1])),
-    }
-}
-
-fn parse_json_string(input: &str) -> Result<(Value, &str), String> {
-    if !input.starts_with('"') {
-        return Err("Ожидается '\"'".to_string());
-    }
-    let rest = &input[1..];
-    let mut result = String::new();
-    let mut chars = rest.char_indices();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '"' => return Ok((Value::String(result), &rest[i + 1..])),
-            '\\' => {
-                if let Some((_, escaped)) = chars.next() {
-                    match escaped {
-                        '"' => result.push('"'),
-                        '\\' => result.push('\\'),
-                        '/' => result.push('/'),
-                        'n' => result.push('\n'),
-                        'r' => result.push('\r'),
-                        't' => result.push('\t'),
-                        _ => {
-                            result.push('\\');
-                            result.push(escaped);
-                        }
-                    }
-                }
+fn decode_json(input: serde_json::Value) -> Result<Value, String> {
+    use serde_json::Value as Json;
+    Ok(match input {
+        Json::Null => Value::Null,
+        Json::Bool(b) => b.into(),
+        Json::String(s) => s.into(),
+        Json::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                i.into()
+            } else if let Some(i) = n.as_u64() {
+                i.into()
+            } else {
+                n.as_f64().ok_or("Неверное число JSON")?.into()
             }
-            _ => result.push(c),
         }
-    }
-    Err("Незакрытая строка JSON".to_string())
-}
-
-fn parse_json_number(input: &str) -> Result<(Value, &str), String> {
-    let mut end = 0;
-    let bytes = input.as_bytes();
-    let mut is_float = false;
-
-    if end < bytes.len() && bytes[end] == b'-' {
-        end += 1;
-    }
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    if end < bytes.len() && bytes[end] == b'.' {
-        is_float = true;
-        end += 1;
-        while end < bytes.len() && bytes[end].is_ascii_digit() {
-            end += 1;
-        }
-    }
-    if end < bytes.len() && (bytes[end] == b'e' || bytes[end] == b'E') {
-        is_float = true;
-        end += 1;
-        if end < bytes.len() && (bytes[end] == b'+' || bytes[end] == b'-') {
-            end += 1;
-        }
-        while end < bytes.len() && bytes[end].is_ascii_digit() {
-            end += 1;
-        }
-    }
-
-    let num_str = &input[..end];
-    if is_float {
-        let f: f64 = num_str
-            .parse()
-            .map_err(|_| format!("Неверное число: {}", num_str))?;
-        Ok((Value::Number(crate::types::Number::F64(f)), &input[end..]))
-    } else {
-        let i: i64 = num_str
-            .parse()
-            .map_err(|_| format!("Неверное число: {}", num_str))?;
-        Ok((Value::Number(crate::types::Number::I64(i)), &input[end..]))
-    }
-}
-
-fn parse_json_array(input: &str) -> Result<(Value, &str), String> {
-    let mut rest = input[1..].trim_start();
-    let mut items = Vec::new();
-
-    if let Some(rest_tail) = rest.strip_prefix(']') {
-        return Ok((Value::Array(items), rest_tail));
-    }
-
-    loop {
-        let (val, r) = parse_json_value(rest)?;
-        items.push(val);
-        rest = r.trim_start();
-
-        if let Some(rest_tail) = rest.strip_prefix(']') {
-            return Ok((Value::Array(items), rest_tail));
-        }
-        if rest.starts_with(',') {
-            rest = rest[1..].trim_start();
-        } else {
-            return Err("Ожидается ',' или ']' в массиве JSON".to_string());
-        }
-    }
-}
-
-fn parse_json_object(input: &str) -> Result<(Value, &str), String> {
-    let mut rest = input[1..].trim_start();
-    let mut entries = std::collections::BTreeMap::new();
-
-    if let Some(rest_tail) = rest.strip_prefix('}') {
-        return Ok((Value::Map(entries), rest_tail));
-    }
-
-    loop {
-        let (key_val, r) = parse_json_string(rest.trim_start())?;
-        let key = key_val;
-        rest = r.trim_start();
-
-        if !rest.starts_with(':') {
-            return Err("Ожидается ':' в объекте JSON".to_string());
-        }
-        rest = rest[1..].trim_start();
-
-        let (val, r) = parse_json_value(rest)?;
-        entries.insert(key, val);
-        rest = r.trim_start();
-
-        if let Some(rest_tail) = rest.strip_prefix('}') {
-            return Ok((Value::Map(entries), rest_tail));
-        }
-        if rest.starts_with(',') {
-            rest = rest[1..].trim_start();
-        } else {
-            return Err("Ожидается ',' или '}' в объекте JSON".to_string());
-        }
-    }
-}
-
-fn value_to_json(val: &Value) -> String {
-    match val {
-        Value::Null => "null".to_string(),
-        Value::Boolean(b) => b.to_string(),
-        Value::Number(n) => match n {
-            crate::types::Number::F32(f) => format!("{}", f),
-            crate::types::Number::F64(f) => format!("{}", f),
-            _ => n.to_i64().map(|i| i.to_string()).unwrap_or("0".to_string()),
-        },
-        Value::String(s) => format!(
-            "\"{}\"",
-            s.replace('\\', "\\\\")
-                .replace('"', "\\\"")
-                .replace('\n', "\\n")
-                .replace('\r', "\\r")
-                .replace('\t', "\\t")
+        Json::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(decode_json)
+                .collect::<Result<_, _>>()?,
         ),
-        Value::Char(c) => format!("\"{}\"", c),
-        Value::Array(arr) => {
-            let items: Vec<String> = arr.iter().map(value_to_json).collect();
-            format!("[{}]", items.join(","))
+        Json::Object(entries) => Value::Map(
+            entries
+                .into_iter()
+                .map(|(k, v)| Ok((Value::String(k), decode_json(v)?)))
+                .collect::<Result<_, String>>()?,
+        ),
+    })
+}
+
+fn value_to_json(val: &Value) -> Result<String, String> {
+    match val {
+        Value::Null => Ok("null".into()),
+        Value::Boolean(b) => Ok(b.to_string()),
+        Value::Number(n) => {
+            let text = n.to_string();
+            if serde_json::from_str::<serde_json::Number>(&text).is_err() {
+                return Err("Число не представимо в JSON".into());
+            }
+            Ok(text)
         }
+        Value::String(s) => serde_json::to_string(s).map_err(|e| e.to_string()),
+        Value::Char(c) => serde_json::to_string(c).map_err(|e| e.to_string()),
+        Value::Array(arr) => Ok(format!(
+            "[{}]",
+            arr.iter()
+                .map(value_to_json)
+                .collect::<Result<Vec<_>, _>>()?
+                .join(",")
+        )),
         Value::Map(entries) => {
-            let items: Vec<String> = entries
+            let fields = entries
                 .iter()
-                .map(|(k, v)| format!("{}:{}", value_to_json(k), value_to_json(v)))
-                .collect();
-            format!("{{{}}}", items.join(","))
+                .map(|(k, v)| {
+                    if !matches!(k, Value::String(_) | Value::Char(_)) {
+                        return Err("Ключ JSON должен быть строкой".into());
+                    }
+                    Ok(format!("{}:{}", value_to_json(k)?, value_to_json(v)?))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(format!("{{{}}}", fields.join(",")))
         }
-        _ => "null".to_string(),
+        _ => Err("Тип не представим в JSON".into()),
     }
+}
+
+/// Return a JSON fragment, preserving the distinction between null and missing.
+pub fn json_pointer_fn() -> LibFunctionDef {
+    LibFunctionDef::new("json_указатель")
+        .with_aliases(vec![Arc::from("json_pointer")])
+        .with_description("JSON Pointer: фрагмент JSON или пустая строка при ошибке")
+        .with_param(LibParamDef::value("текст", TypeKind::String))
+        .with_param(LibParamDef::value("путь", TypeKind::String))
+        .returns(TypeKind::String)
+        .as_pure()
+        .with_handler(|args| {
+            let [Value::String(input), Value::String(path)] = args else {
+                return Err("Ожидаются две строки".into());
+            };
+            let json = serde_json::from_str::<serde_json::Value>(input).ok();
+            Ok(Value::String(
+                json.as_ref()
+                    .and_then(|v| v.pointer(path))
+                    .map(|v| v.to_string())
+                    .unwrap_or_default(),
+            ))
+        })
 }
 
 /// json_разбор(строка) → значение
@@ -528,8 +433,7 @@ pub fn json_parse_fn() -> LibFunctionDef {
                 .first()
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| "Ожидается строковый аргумент".to_string())?;
-            let (val, _) = parse_json_value(s.as_str())?;
-            Ok(val)
+            decode_json(serde_json::from_str(&s).map_err(|e| e.to_string())?)
         })
 }
 
@@ -548,7 +452,7 @@ pub fn json_stringify_fn() -> LibFunctionDef {
             let val = args
                 .first()
                 .ok_or_else(|| "Ожидается аргумент 'значение'".to_string())?;
-            let json = value_to_json(val);
+            let json = value_to_json(val)?;
             Ok(Value::String(json))
         })
 }
@@ -574,4 +478,39 @@ pub fn local_ip_fn() -> LibFunctionDef {
                 Err(_) => Ok(Value::String("127.0.0.1".to_string())),
             }
         })
+}
+
+#[cfg(test)]
+mod json_tests {
+    use super::*;
+
+    #[test]
+    fn unicode_and_controls_round_trip() {
+        let parse = json_parse_fn();
+        let original = parse
+            .call(&[r#"{"s":"\uD83E\uDD80\u0000","n":[null,true,1]}"#.into()])
+            .unwrap();
+        assert_eq!(original.get_by_key(&"s".into()), Some(&Value::from("🦀\0")));
+        let encoded = json_stringify_fn()
+            .call(std::slice::from_ref(&original))
+            .unwrap();
+        assert_eq!(parse.call(&[encoded]).unwrap(), original);
+        for bad in ["true false", "[1,]", "01", r#""\uDEAD""#] {
+            assert!(parse.call(&[bad.into()]).is_err());
+        }
+        assert!(json_stringify_fn().call(&[Value::from(f64::NAN)]).is_err());
+    }
+
+    #[test]
+    fn pointer_distinguishes_missing_from_null() {
+        let input = Value::from(r#"{"a/b":[null,"я"]}"#);
+        for (path, want) in [("/a~1b/0", "null"), ("/a~1b/1", r#""я""#), ("/missing", "")] {
+            assert_eq!(
+                json_pointer_fn()
+                    .call(&[input.clone(), path.into()])
+                    .unwrap(),
+                Value::from(want)
+            );
+        }
+    }
 }

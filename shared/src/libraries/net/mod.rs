@@ -11,6 +11,7 @@
 //! HTTP framing and redirects use ureq.
 
 mod http;
+mod server;
 mod sockets;
 mod tcp;
 mod transport;
@@ -73,6 +74,7 @@ pub fn create_net_library() -> LibraryDef {
         base64_decode_fn(),
         // === JSON ===
         json_parse_fn(),
+        json_pointer_fn(),
         json_stringify_fn(),
         // === Утилиты ===
         local_ip_fn(),
