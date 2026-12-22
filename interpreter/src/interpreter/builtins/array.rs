@@ -5,6 +5,7 @@ use shared::types::{Expr, Number, Value};
 use super::super::environment::Environment;
 use super::super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 use super::Builtins;
+use super::ExprEvaluator;
 
 impl Builtins {
     pub(crate) fn try_call_array(
@@ -20,22 +21,21 @@ impl Builtins {
             }
 
             "добавить" | "push" | "append" => {
-                let vals = Self::eval_fixed(name, args, env, 2)?;
-                let mut arr = match &vals[0] {
-                    Value::Array(a) => a.clone(),
-                    _ => return Err(RuntimeError::type_mismatch("массив", "не массив")),
+                let mut vals = Self::eval_fixed(name, args, env, 2)?;
+                let item = vals.pop().expect("two arguments");
+                let Some(Value::Array(mut arr)) = vals.pop() else {
+                    return Err(RuntimeError::type_mismatch("массив", "не массив"));
                 };
-                arr.push(vals[1].clone());
+                arr.push(item);
                 Ok(Some(Value::Array(arr)))
             }
 
             "удалить_последний" | "pop" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                let mut arr = match &vals[0] {
-                    Value::Array(a) => a.clone(),
-                    _ => return Err(RuntimeError::type_mismatch("массив", "не массив")),
+                let receiver = Self::read_one(name, args, env)?;
+                let Value::Array(arr) = receiver.as_ref() else {
+                    return Err(RuntimeError::type_mismatch("массив", "не массив"));
                 };
-                Ok(Some(arr.pop().ok_or_else(|| {
+                Ok(Some(arr.last().cloned().ok_or_else(|| {
                     RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
                 })?))
             }
@@ -116,10 +116,12 @@ impl Builtins {
                 // Complex arguments can change the collection while they run.
                 // Evaluate those left-to-right with the usual snapshot semantics.
                 let evaluated;
+                let needle_value;
                 let (collection, needle) = match args {
-                    [Expr::Variable(id), Expr::Literal(item)] => (env.get_variable(id)?, item),
-                    [Expr::Variable(id), Expr::Variable(item)] => {
-                        (env.get_variable(id)?, env.get_variable(item)?)
+                    [Expr::Variable(id), item] if ExprEvaluator::is_read_only(item) => {
+                        let receiver = env.get_variable(id)?;
+                        needle_value = ExprEvaluator::read_only(item, env)?;
+                        (receiver, needle_value.as_ref())
                     }
                     _ => {
                         evaluated = Self::eval_fixed(name, args, env, 2)?;

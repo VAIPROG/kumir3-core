@@ -64,6 +64,7 @@ if __name__ == "__main__":
         for case, action, result, expected in [
             ("read", "сумма := сумма + м[i][j]", "сумма", b"4096"),
             ("write", "м[i][j] := i + j", "м[63][63]", b"126"),
+            ("computed", "м[63 - i][j] := м[63 - i][j] + i + j", "м[0][63]", b"127"),
         ]:
             source = Path(folder) / (case + ".kum")
             source.write_text(program(action, result), encoding="utf8")

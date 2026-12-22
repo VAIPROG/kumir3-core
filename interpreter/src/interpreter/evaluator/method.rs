@@ -81,17 +81,9 @@ impl ExprEvaluator {
                     });
             }
 
-            // Only literals and plain reads can keep the receiver borrowed.
             // A call such as a.contains(change(a)) needs the original snapshot.
-            if args
-                .iter()
-                .all(|arg| matches!(arg, Expr::Literal(_) | Expr::Variable(_)))
-            {
-                let read = |arg: &Expr| match arg {
-                    Expr::Literal(v) => Ok(v.clone()),
-                    Expr::Variable(id) => env.get_variable(id).cloned(),
-                    _ => unreachable!("checked read-only arguments"),
-                };
+            if args.iter().all(Self::is_read_only) {
+                let read = |arg: &Expr| Self::read_only(arg, env).map(|v| v.into_owned());
                 match env.get_variable(lib_name)? {
                     Value::Array(items) => {
                         return Self::call_array_method(items, method, args, read);

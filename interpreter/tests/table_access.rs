@@ -94,3 +94,54 @@ fn collection_methods_preserve_receiver_before_mutating_arguments() {
         "да\n2\n1\nда\n223\n2да\n03\nдаi\n"
     );
 }
+
+#[test]
+fn computed_indices_and_searches_preserve_evaluation_order() {
+    let output = run(r#"
+алг цел изменить(аргрез таб цел м)
+нач
+    м[0] := м[0] + 1
+    знач := 0
+кон
+алг главный
+нач
+    таб цел м := [1, 3, 5]
+    цел i := 2
+    м[i - 1] := м[-i + 2] + 6
+    вывод м[i - 1], индекс(м, 3 * i + 1), м.содержит(i + 3)
+    вывод м[0 + изменить(м)], м[0]
+    вывод м.индекс(2 + изменить(м)), м[0]
+    вывод содержит(м, 3 + изменить(м)), м[0]
+кон
+"#);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "72да\n12\n13\nда4\n"
+    );
+}
+
+#[test]
+fn returned_tables_and_local_assignments_preserve_value_semantics() {
+    let output = run(r#"
+алг таб цел расширить(таб цел м, цел элемент)
+нач
+    знач := добавить(м, элемент)
+кон
+алг главный
+нач
+    таб цел м := [1, 2]
+    таб цел другая := расширить(м, 3)
+    другая[0] := 7
+    вывод м[0], длина(м), другая[0], удалить_последний(другая), длина(другая)
+    цел х := 1
+    цел у := перемещение х
+    х := у + 1
+    авто вид := заимствовать измен х
+    вид := 9
+    вывод х, у
+кон
+"#);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "12733\n91\n");
+}
