@@ -8,22 +8,34 @@
 
   <!-- ───────────────────────── ШАПКА ───────────────────────── -->
   <header class="kite-header">
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+
+        <a href="#contents" aria-label="Содержание KITE 0">KITE 0</a>
+        <a rel="next" href="./KITE-0001-language-overview.html" aria-label="Следующий документ, KITE 1">1 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 0 · Процесс / Мета</span>
     <h1>Стандарт KITE</h1>
+    <p class="kite-lead">Как читать стандарт и предложить изменение?</p>
+    <details class="kite-record">
+      <summary><span class="kite-status is-stable">Active</span> Сведения о документе</summary>
     <dl class="kite-meta">
       <dt>Номер</dt>            <dd>KITE 0</dd>
       <dt>Название</dt>         <dd>Стандарт KITE</dd>
       <dt>Тип</dt>              <dd>Процесс / Мета</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-stable">Active</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>2.0.0</dd>
+      <dt>Версия документа</dt> <dd>2.1.0</dd>
       <dt>Создан</dt>           <dd>2026-05-30</dd>
-      <dt>Обновлён</dt>         <dd>2026-07-22</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
     </dl>
+    </details>
   </header>
 
   <!-- ───────────────────────── СОДЕРЖАНИЕ ───────────────────────── -->
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#naznachenie">1. Назначение и область применения</a></li>
@@ -44,14 +56,7 @@
     <h2>1. Назначение и область применения</h2>
 
     <h3>1.1. Что такое KITE</h3>
-    <p>
-      <strong>KITE</strong> (<em>Кумир: Инновации, Технологии, Эволюция</em>) — серия
-      пронумерованных документов, которая определяет язык программирования
-      <strong>Kumir&nbsp;3</strong>: его лексику и грамматику, систему типов, семантику
-      вычислений, модель ошибок, модули, стандартную библиотеку и окружения исполнения.
-      Серия устроена так же, как <code>PEP</code> у Python или связка «Reference&nbsp;+&nbsp;RFC»
-      у Rust: нормативное описание языка отделено от предложений по его развитию.
-    </p>
+    <p>KITE расшифровывается как «Кумир: Инновации, Технологии, Эволюция». Каждый документ получает постоянный номер. По нему можно найти правило, узнать его статус и проследить историю изменений.</p>
     <p>
       Серия — единственный источник правды о языке. Утверждение о поведении Kumir&nbsp;3
       считается обоснованным тогда и только тогда, когда оно записано в документе KITE и
@@ -85,6 +90,11 @@
       документ типа <strong>Предложение</strong>; объяснения и приёмы работы — в
       <strong>Руководство</strong>.
     </div>
+    <aside class="kite-example">
+      <strong>На практике</strong>
+      <p>Допустим, в обсуждении предлагают открыть SQLite через <code>использовать базы</code>. Сначала найдите KITE 20 в реестре. Метка Draft говорит, что авторы ещё обсуждают интерфейс. Проверять наличие команды в установленной версии нужно отдельно.</p>
+      <a href="./KITE-0020-databases.html">Подробнее в KITE 20</a>
+    </aside>
   </section>
 
   <!-- ───────────────────────── 2 ───────────────────────── -->
@@ -711,6 +721,8 @@
           <tr><td>KITE 16</td><td><a href="./KITE-0016-stdlib.html">Каталог стандартной библиотеки</a></td><td>Справочник</td><td><span class="kite-status is-draft">Draft</span></td></tr>
           <tr><td>KITE 17</td><td><a href="./KITE-0017-executors.html">Исполнители</a></td><td>Предложение</td><td><span class="kite-status is-draft">Draft</span></td></tr>
           <tr><td>KITE 18</td><td><a href="./KITE-0018-testing.html">Тестирование и учебный корпус программ</a></td><td>Спецификация</td><td><span class="kite-status is-draft">Draft</span></td></tr>
+          <tr><td>KITE 19</td><td><a href="./KITE-0019-http-api.html">HTTP API и JSON</a></td><td>Руководство</td><td><span class="kite-status is-draft">Draft</span></td></tr>
+          <tr><td>KITE 20</td><td><a href="./KITE-0020-databases.html">SQLite и PostgreSQL</a></td><td>Предложение</td><td><span class="kite-status is-draft">Draft</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -725,8 +737,10 @@
 
   <!-- ───────────────────────── ПОДВАЛ ───────────────────────── -->
   <footer class="kite-footer">
+    <a href="./index.html">Все документы</a>
+
     <span>KITE 0 · Стандарт KITE</span>
-    <span>Kumir3 House 🐾🦀 · 2026-07-22</span>
+    <span>Kumir3 House · 2026-12-21</span>
   </footer>
 
 </article>

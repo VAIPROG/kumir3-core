@@ -6,21 +6,33 @@
 <article class="kite" data-kite="0012" data-status="draft" lang="ru">
 
   <header class="kite-header">
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0011-oop.html" aria-label="Предыдущий документ, KITE 11">← 11</a>
+        <a href="#contents" aria-label="Содержание KITE 12">KITE 12</a>
+        <a rel="next" href="./KITE-0013-expression-semantics.html" aria-label="Следующий документ, KITE 13">13 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 12 · Спецификация</span>
     <h1>Формальная грамматика (EBNF)</h1>
+    <p class="kite-lead">Как разобрать исходный текст на лексемы и конструкции?</p>
+    <details class="kite-record">
+      <summary><span class="kite-status is-draft">Draft</span> Сведения о документе</summary>
     <dl class="kite-meta">
       <dt>Номер</dt>            <dd>KITE 12</dd>
       <dt>Название</dt>         <dd>Формальная грамматика (EBNF)</dd>
       <dt>Тип</dt>              <dd>Спецификация</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-draft">Draft</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>0.3.0</dd>
+      <dt>Версия документа</dt> <dd>0.4.0</dd>
       <dt>Создан</dt>           <dd>2026-07-22</dd>
-      <dt>Обновлён</dt>         <dd>2026-07-22</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
     </dl>
+    </details>
   </header>
 
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#oblast">1. Область применения</a></li>
@@ -34,13 +46,8 @@
   <!-- ───────────────────────── 1 ───────────────────────── -->
   <section class="kite-section" id="oblast">
     <h2>1. Область применения</h2>
-    <p>
-      Документ определяет <strong>форму</strong> программ на Kumir&nbsp;3: лексическую структуру
-      (символы, лексемы, токены) и синтаксис (правила составления объявлений, инструкций и
-      выражений из токенов). Текст, не порождаемый правилами настоящего документа, программой на
-      Kumir&nbsp;3 не является.
-    </p>
-    <p>Документ не решает следующих вопросов:</p>
+    <p>Сначала лексер выделяет имена, литералы и знаки операций. Затем парсер проверяет, можно ли составить из них выражение, команду или объявление. Грамматика ниже описывает эти два шага.</p>
+    <p>Смежные правила собраны в других документах серии.</p>
     <ul>
       <li>смысл операций, порядок вычисления и тип результата — в
         <a href="./KITE-0013-expression-semantics.html">KITE 13</a>;</li>
@@ -54,6 +61,11 @@
       <li>соглашения об оформлении программ — в
         <a href="./KITE-0008-style-guide.html">KITE 8</a>.</li>
     </ul>
+    <aside class="kite-example">
+      <strong>На практике</strong>
+      <p>Разберите <code>части.содержит("api")</code>. Слева от точки стоит получатель, справа имя метода, внутри скобок строковый аргумент. Вопрос о результате вызова относится к семантике выражений.</p>
+      <a href="./KITE-0013-expression-semantics.html">Подробнее в KITE 13</a>
+    </aside>
   </section>
 
   <!-- ───────────────────────── 2 ───────────────────────── -->
@@ -878,8 +890,10 @@ or_паттерн    = атом_паттерн { "|" атом_паттерн } ;
   </section>
 
   <footer class="kite-footer">
+    <a href="./index.html">Все документы</a>
+
     <span>KITE 12 · Формальная грамматика (EBNF)</span>
-    <span>Kumir3 House 🐾🦀 · 2026-07-22</span>
+    <span>Kumir3 House · 2026-12-21</span>
   </footer>
 
 </article>

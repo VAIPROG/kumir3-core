@@ -6,21 +6,33 @@
 <article class="kite" data-kite="0015" data-status="draft" lang="ru">
 
   <header class="kite-header">
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0014-error-handling.html" aria-label="Предыдущий документ, KITE 14">← 14</a>
+        <a href="#contents" aria-label="Содержание KITE 15">KITE 15</a>
+        <a rel="next" href="./KITE-0016-stdlib.html" aria-label="Следующий документ, KITE 16">16 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 15 · Спецификация</span>
     <h1>Модули, импорты и пространства имён</h1>
+    <p class="kite-lead">Как разрешаются пути импорта и конфликты имён?</p>
+    <details class="kite-record">
+      <summary><span class="kite-status is-draft">Draft</span> Сведения о документе</summary>
     <dl class="kite-meta">
       <dt>Номер</dt>            <dd>KITE 15</dd>
       <dt>Название</dt>         <dd>Модули, импорты и пространства имён</dd>
       <dt>Тип</dt>              <dd>Спецификация</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-draft">Draft</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>0.3.0</dd>
+      <dt>Версия документа</dt> <dd>0.4.0</dd>
       <dt>Создан</dt>           <dd>2026-07-22</dd>
-      <dt>Обновлён</dt>         <dd>2026-07-22</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
     </dl>
+    </details>
   </header>
 
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#oblast">1. Область применения</a></li>
@@ -34,14 +46,8 @@
   <!-- ───────────────────────── 1 ───────────────────────── -->
   <section class="kite-section" id="oblast">
     <h2>1. Область применения</h2>
-    <p>
-      Документ определяет <strong>модульную систему</strong> Kumir&nbsp;3: формы импорта,
-      порядок резолюции пути, регистрацию импортированных имён, пространства имён и доступ к
-      членам модуля, объявление <code>модуль … кон</code>, инструкцию <code>экспорт</code>,
-      состав манифеста проекта <code>kumir.toml</code>, а также кэширование модулей и
-      обнаружение циклов.
-    </p>
-    <p>Документ не решает следующих вопросов:</p>
+    <p>По записи импорта нужно определить источник модуля, набор доступных имён и область их видимости. Здесь собраны формы подключения, правила разрешения путей, экспорт и пространства имён.</p>
+    <p>Смежные правила собраны в других документах серии.</p>
     <ul>
       <li>каталог встроенных библиотек, их API и версии — в
         <a href="./KITE-0005-libraries.html">KITE 5</a>;</li>
@@ -54,6 +60,11 @@
       <li>вычисление выражений доступа к члену — в
         <a href="./KITE-0013-expression-semantics.html">KITE 13</a>.</li>
     </ul>
+    <aside class="kite-example">
+      <strong>На практике</strong>
+      <p>Сравните <code>использовать сеть</code> и импорт файла по пути в кавычках. Для первого проверьте реестр встроенных библиотек. Для второго запишите путь и рабочий каталог. У компилятора поддержка форм импорта уже, чем у интерпретатора.</p>
+      <a href="./KITE-0005-libraries.html">Подробнее в KITE 5</a>
+    </aside>
   </section>
 
   <!-- ───────────────────────── 2 ───────────────────────── -->
@@ -497,8 +508,10 @@ main = "src/lib.kum"</code></pre>
   </section>
 
   <footer class="kite-footer">
+    <a href="./index.html">Все документы</a>
+
     <span>KITE 15 · Модули, импорты и пространства имён</span>
-    <span>Kumir3 House 🐾🦀 · 2026-07-22</span>
+    <span>Kumir3 House · 2026-12-21</span>
   </footer>
 
 </article>

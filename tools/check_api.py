@@ -27,7 +27,7 @@ def check(port):
 
     health()
     request("GET", "/other", None, 404, {"error": "not found"})
-    for message in ["привет 🦀", None, [1, True, {"x": 2}], '"\n\\']:
+    for message in ["", "привет 🦀", None, [1, True, {"x": 2}], '"\n\\']:
         obj = {"message": message}
         request("POST", "/echo", json.dumps(obj).encode(), 200, obj)
     for bad in [b'{"message":1}garbage', b'{}', b'[']:

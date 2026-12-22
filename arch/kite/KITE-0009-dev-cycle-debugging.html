@@ -5,21 +5,33 @@
 <article class="kite" data-kite="0009" data-status="active" lang="ru">
 
   <header class="kite-header">
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0008-style-guide.html" aria-label="Предыдущий документ, KITE 8">← 8</a>
+        <a href="#contents" aria-label="Содержание KITE 9">KITE 9</a>
+        <a rel="next" href="./KITE-0010-type-engine.html" aria-label="Следующий документ, KITE 10">10 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 9 · Руководство</span>
     <h1>Циклы разработки и отладка</h1>
+    <p class="kite-lead">Как сократить программу до примера, который воспроизводит сбой?</p>
+    <details class="kite-record">
+      <summary><span class="kite-status is-stable">Active</span> Сведения о документе</summary>
     <dl class="kite-meta">
       <dt>Номер</dt>            <dd>KITE 9</dd>
       <dt>Название</dt>         <dd>Циклы разработки и отладка</dd>
       <dt>Тип</dt>              <dd>Руководство</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-stable">Active</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>2.0.0</dd>
+      <dt>Версия документа</dt> <dd>2.1.0</dd>
       <dt>Создан</dt>           <dd>2026-05-30</dd>
-      <dt>Обновлён</dt>         <dd>2026-07-22</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
     </dl>
+    </details>
   </header>
 
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#dlya-kogo">1. Для кого и о чём</a></li>
@@ -38,18 +50,18 @@
   <!-- ───────────────────────── 1 ───────────────────────── -->
   <section class="kite-section" id="dlya-kogo">
     <h2>1. Для кого и о чём</h2>
-    <p>
-      Руководство адресовано тем, кто уже пишет программы на Kumir&nbsp;3 и хочет быстрее
-      находить причину, по которой программа ведёт себя не так, как задумано: ученикам,
-      преподавателям и авторам учебных задач. Предполагается знакомство с ветвлениями,
-      циклами и алгоритмами.
-    </p>
+    <p>Запишите команду запуска, входные данные, ожидаемый результат и фактический вывод. Повторите запуск с тем же файлом. Теперь можно убирать лишние команды по одной и следить, сохраняется ли ошибка.</p>
     <p>
       Документ описывает приёмы: как запустить программу, как читать сообщение об ошибке,
       какими средствами языка сузить область поиска. Нормы — классификация ошибок, формат
       сообщений, формат тест-кейса — принадлежат Спецификациям, ссылки на них собраны в
       §&nbsp;10.
     </p>
+    <aside class="kite-example">
+      <strong>На практике</strong>
+      <p>Если расходятся два режима, приложите версию ядра и уровень оптимизации. Сравните stdout, stderr и код завершения. Утка для отладки уже выслушала объяснение, теперь ей нужен файл.</p>
+      <a href="./KITE-0018-testing.html">Подробнее в KITE 18</a>
+    </aside>
   </section>
 
   <!-- ───────────────────────── 2 ───────────────────────── -->
@@ -76,14 +88,12 @@
         <tbody>
           <tr><td><code>interpreter-cli программа.kum</code></td><td>Обычный запуск и быстрая проверка результата.</td></tr>
           <tr><td><code>interpreter-tui</code></td><td>Интерактивная работа в текстовом интерфейсе.</td></tr>
-          <tr><td><code>kumir3-compiler … --emit-rust</code></td><td>Компиляция в Rust, промежуточное представление или WASM. <span class="kite-badge is-experimental">экспериментально</span></td></tr>
+          <tr><td><code>kumir3-compiler программа.kum -o программа</code></td><td>Нативная сборка через Rust, вывод исходного кода Rust или IR. Цель WASM пока недоступна. <span class="kite-badge is-experimental">экспериментально</span></td></tr>
         </tbody>
       </table>
     </div>
     <p>
-      Основная тропа исполнения — интерпретатор; поведение программы при компиляции
-      совпадает с интерпретируемым не во всех подробностях, поэтому отладку веди на
-      интерпретаторе.
+      Сначала запустите файл через <code>interpreter-cli</code>. Затем соберите его с <code>-O 0</code> и <code>-O 3</code>. Сравните результаты на одном вводе. Если ошибка проявляется только после оптимизации, приложите обе команды к отчёту.
     </p>
   </section>
 
@@ -283,8 +293,10 @@
   </section>
 
   <footer class="kite-footer">
+    <a href="./index.html">Все документы</a>
+
     <span>KITE 9 · Циклы разработки и отладка</span>
-    <span>Kumir3 House 🐾🦀 · 2026-07-22</span>
+    <span>Kumir3 House · 2026-12-21</span>
   </footer>
 
 </article>

@@ -41,13 +41,13 @@ const FAVICON =
   "data:image/svg+xml," +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
-      '<path d="M16 2 4 14l12 12 12-12z" fill="#7aa2f7"/>' +
-      '<path d="M16 2v24M4 14h24" stroke="#1a1b26" stroke-width="1.5"/>' +
-      '<path d="M16 26l-3 4 3-1 3 1z" fill="#f7768e"/>' +
+      '<path d="M16 2 4 14l12 12 12-12z" fill="#ffacd6"/>' +
+      '<path d="M16 2v24M4 14h24" stroke="#141625" stroke-width="1.5"/>' +
+      '<path d="M16 26l-3 4 3-1 3 1z" fill="#9edcff"/>' +
       "</svg>",
   );
 
-const THEME_COLOR = "#1a1b26";
+const THEME_COLOR = "#141625";
 const decodeEntities = (s: string) =>
   s
     .replace(/&nbsp;/g, " ")

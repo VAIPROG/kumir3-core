@@ -7,22 +7,34 @@
 
   <!-- ───────────────────────── HEADER ───────────────────────── -->
   <header class="kite-header">
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0013-expression-semantics.html" aria-label="Предыдущий документ, KITE 13">← 13</a>
+        <a href="#contents" aria-label="Содержание KITE 14">KITE 14</a>
+        <a rel="next" href="./KITE-0015-modules.html" aria-label="Следующий документ, KITE 15">15 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 14 · Спецификация</span>
     <h1>Обработка ошибок</h1>
+    <p class="kite-lead">Как отличить ошибку выполнения от обычного результата?</p>
+    <details class="kite-record">
+      <summary><span class="kite-status is-draft">Draft</span> Сведения о документе</summary>
     <dl class="kite-meta">
       <dt>Номер</dt>            <dd>KITE 14</dd>
       <dt>Название</dt>         <dd>Обработка ошибок</dd>
       <dt>Тип</dt>              <dd>Спецификация</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-draft">Draft</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>0.4.0</dd>
+      <dt>Версия документа</dt> <dd>0.5.0</dd>
       <dt>Создан</dt>           <dd>2026-07-22</dd>
-      <dt>Обновлён</dt>         <dd>2026-07-22</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
     </dl>
+    </details>
   </header>
 
   <!-- ───────────────────────── TOC ───────────────────────── -->
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#oblast">1. Область применения</a></li>
@@ -36,18 +48,13 @@
   <!-- ───────────────────────── 1 ───────────────────────── -->
   <section class="kite-section" id="oblast">
     <h2>1. Область применения</h2>
-    <p>
-      Документ определяет <strong>модель ошибок</strong> Kumir&nbsp;3: виды ошибок выполнения,
-      поведение исключений (<code>попытка</code>, <code>перехват</code>, <code>наконец</code>,
-      <code>бросить</code>), оператор распространения <code>?</code>, утверждения
-      <code>утв</code>, значения-результаты и формат диагностических сообщений.
-    </p>
+    <p>Программа может получить специальное значение или прервать выполнение с ошибкой. В этом документе описаны виды ошибок, конструкции <code>попытка</code> и <code>перехват</code>, а также передача ошибки между вызовами.</p>
     <p>
       Ошибка в Kumir&nbsp;3 — не аварийный останов, а <strong>ветвь исполнения</strong>: файл не
       открылся, ввод оказался не числом, индекс вышел за границы. Язык ДОЛЖЕН делать эту ветвь
       наблюдаемой в программе и описанной в сообщении.
     </p>
-    <p>Документ не решает следующих вопросов:</p>
+    <p>Смежные правила собраны в других документах серии.</p>
     <ul>
       <li>форма записи конструкций обработки ошибок — в
         <a href="./KITE-0012-grammar.html">KITE 12</a>&nbsp;§&nbsp;3.15;</li>
@@ -61,6 +68,11 @@
         <a href="./KITE-0003-async-runtime.html">KITE 3</a>;</li>
       <li>приёмы отладки — в <a href="./KITE-0009-dev-cycle-debugging.html">KITE 9</a>.</li>
     </ul>
+    <aside class="kite-example">
+      <strong>На практике</strong>
+      <p>Пустой список участников даёт ноль при поиске имени. Запрос первого элемента в том же списке завершится ошибкой. Выберите проверку в зависимости от того, допустим ли пустой список в вашей задаче.</p>
+      <a href="./KITE-0016-stdlib.html">Подробнее в KITE 16</a>
+    </aside>
   </section>
 
   <!-- ───────────────────────── 2 ───────────────────────── -->
@@ -500,8 +512,10 @@ y := найти(список, ключ) ?? 0</code></pre>
 
   <!-- ───────────────────────── FOOTER ───────────────────────── -->
   <footer class="kite-footer">
+    <a href="./index.html">Все документы</a>
+
     <span>KITE 14 · Обработка ошибок</span>
-    <span>Kumir3 House 🐾🦀 · 2026-07-22</span>
+    <span>Kumir3 House · 2026-12-21</span>
   </footer>
 
 </article>
