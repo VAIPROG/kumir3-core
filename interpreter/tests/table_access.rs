@@ -64,3 +64,33 @@ fn russian_collection_methods_reject_invalid_calls() {
         assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"));
     }
 }
+
+#[test]
+fn collection_methods_preserve_receiver_before_mutating_arguments() {
+    let output = run(r#"
+алг цел изменить(аргрез таб цел м)
+нач
+    м[0] := м[0] + 1
+    знач := 1
+кон
+алг главный
+нач
+    таб цел м := [1, 3]
+    вывод м.содержит(изменить(м))
+    вывод м.первая()
+    вывод м.индекс(м[0])
+    цел искомое := 3
+    вывод м.содержит(искомое)
+    вывод первый(м), длина(м), последний(м)
+    вывод индекс(м, искомое), содержит(м, 2)
+    вывод индекс(м, изменить(м)), первый(м)
+    лит путь := "Ё/api"
+    вывод путь.содержит("api"), путь.последняя()
+кон
+"#);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "да\n2\n1\nда\n223\n2да\n03\nдаi\n"
+    );
+}

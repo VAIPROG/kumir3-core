@@ -87,6 +87,21 @@ impl Builtins {
         }
     }
 
+    // A single read-only argument cannot be invalidated by a later argument.
+    fn read_one<'a>(
+        name: &str,
+        args: &'a [Expr],
+        env: &'a mut Environment,
+    ) -> RuntimeResult<std::borrow::Cow<'a, Value>> {
+        use std::borrow::Cow;
+        match args {
+            [Expr::Variable(id)] => env.get_variable(id).map(Cow::Borrowed),
+            [Expr::Literal(value)] => Ok(Cow::Borrowed(value)),
+            [expr] => ExprEvaluator::evaluate(expr, env).map(Cow::Owned),
+            _ => Err(RuntimeError::argument_count(name, 1, args.len())),
+        }
+    }
+
     fn to_f64(value: &Value) -> RuntimeResult<f64> {
         match value {
             Value::Number(n) => n

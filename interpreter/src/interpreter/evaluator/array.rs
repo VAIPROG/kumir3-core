@@ -153,7 +153,7 @@ impl ExprEvaluator {
         arr: &[Value],
         method: &str,
         args: &[Expr],
-        env: &mut Environment,
+        mut evaluate: impl FnMut(&Expr) -> RuntimeResult<Value>,
     ) -> RuntimeResult<Value> {
         let op = shared::collections::canonical(method);
         match op {
@@ -171,7 +171,7 @@ impl ExprEvaluator {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
-                let Value::String(sep) = Self::evaluate(&args[0], env)? else {
+                let Value::String(sep) = evaluate(&args[0])? else {
                     return Err(RuntimeError::type_mismatch("строка", "не строка"));
                 };
                 Ok(Value::String(
@@ -189,7 +189,7 @@ impl ExprEvaluator {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
-                let value = Self::evaluate(&args[0], env)?;
+                let value = evaluate(&args[0])?;
                 if op == "index_of" {
                     Ok(Value::from(shared::collections::index_of(arr, &value)))
                 } else {
