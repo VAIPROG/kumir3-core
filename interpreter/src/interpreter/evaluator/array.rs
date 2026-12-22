@@ -198,8 +198,8 @@ impl ExprEvaluator {
     ) -> RuntimeResult<Value> {
         let op = shared::collections::canonical(method);
         match op {
-            "first" | "last" | "empty" | "reverse" | "длина" | "length" | "len" | "сумма"
-            | "sum" | "размер" | "size"
+            "first" | "last" | "empty" | "reverse" | "длина" | "length" | "len" | "avg" | "sum"
+            | "размер" | "size"
                 if !args.is_empty() =>
             {
                 Err(RuntimeError::argument_count(method, 0, args.len()))
@@ -237,7 +237,10 @@ impl ExprEvaluator {
                     Ok(Value::Boolean(arr.contains(&value)))
                 }
             }
-            "sum" => {
+            "avg" | "sum" => {
+                if op == "avg" && arr.is_empty() {
+                    return Err(RuntimeError::new("Массив пуст", RuntimeErrorKind::Other));
+                }
                 let mut sum: f64 = 0.0;
                 for val in arr {
                     if let Some(n) = val.as_number().and_then(|n| n.to_f64()) {
@@ -246,7 +249,11 @@ impl ExprEvaluator {
                         return Err(RuntimeError::type_mismatch("числа", "не число"));
                     }
                 }
-                Ok(Value::Number(Number::F64(sum)))
+                Ok(Value::Number(Number::F64(if op == "avg" {
+                    sum / arr.len() as f64
+                } else {
+                    sum
+                })))
             }
             _ => Err(RuntimeError::new(
                 format!("Метод '{}' не найден для массива", method),

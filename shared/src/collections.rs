@@ -19,6 +19,7 @@ pub const OPERATIONS: &[(&str, &[&str])] = &[
     ("reverse", &["обратить", "перевернуть", "reverse"]),
     ("index_of", &["индекс", "index_of"]),
     ("contains", &["содержит", "contains"]),
+    ("avg", &["среднее", "avg", "average"]),
     ("sum", &["сумма", "sum"]),
 ];
 

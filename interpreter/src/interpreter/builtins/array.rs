@@ -71,21 +71,19 @@ impl Builtins {
                 _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
             },
 
-            "среднее" | "avg" | "average" => {
-                match Self::read_one(name, args, env)?.as_ref() {
-                    Value::Array(a) => {
-                        if a.is_empty() {
-                            return Err(RuntimeError::new("Массив пуст", RuntimeErrorKind::Other));
-                        }
-                        let mut sum = 0.0_f64;
-                        for v in a {
-                            sum += Self::to_f64(v)?;
-                        }
-                        Ok(Some(Value::Number(Number::F64(sum / a.len() as f64))))
+            "avg" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::Array(a) => {
+                    if a.is_empty() {
+                        return Err(RuntimeError::new("Массив пуст", RuntimeErrorKind::Other));
                     }
-                    _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+                    let mut sum = 0.0_f64;
+                    for v in a {
+                        sum += Self::to_f64(v)?;
+                    }
+                    Ok(Some(Value::Number(Number::F64(sum / a.len() as f64))))
                 }
-            }
+                _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+            },
 
             "reverse" => match Self::read_one(name, args, env)?.as_ref() {
                 Value::Array(a) => {

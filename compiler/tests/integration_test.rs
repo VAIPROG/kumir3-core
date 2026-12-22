@@ -522,3 +522,12 @@ fn native_russian_collection_methods() {
         "путь\napi\nда\napi/путь\n2 0 нет\nПИ ИП 2\nпуть api да\n6 3 да\n",
     );
 }
+
+#[test]
+fn native_average_of_integer_and_real_tables() {
+    assert_native_output(
+        "average",
+        include_str!("../../examples/corpus/2-tipy/tablicy/srednee.kum"),
+        "3.5 3.5 3.5\n2 4\n",
+    );
+}
