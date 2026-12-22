@@ -80,6 +80,20 @@ impl ExprEvaluator {
                         )
                     });
             }
+
+            // A call such as a.contains(change(a)) needs the original snapshot.
+            if args.iter().all(Self::is_read_only) {
+                let read = |arg: &Expr| Self::read_only(arg, env).map(|v| v.into_owned());
+                match env.get_variable(lib_name)? {
+                    Value::Array(items) => {
+                        return Self::call_array_method(items, method, args, read);
+                    }
+                    Value::String(text) => {
+                        return Self::call_string_method(text, method, args, read);
+                    }
+                    _ => {}
+                }
+            }
         }
 
         let obj = Self::evaluate(object, env)?;
@@ -87,10 +101,10 @@ impl ExprEvaluator {
         // Built-in methods for standard types.
         match &obj {
             Value::String(s) => {
-                return Self::call_string_method(s, method, args, env);
+                return Self::call_string_method(s, method, args, |arg| Self::evaluate(arg, env));
             }
             Value::Array(arr) => {
-                return Self::call_array_method(arr, method, args, env);
+                return Self::call_array_method(arr, method, args, |arg| Self::evaluate(arg, env));
             }
             Value::Object { type_id, fields } => {
                 // [KITE 11] Determine object's class: first by type_id, then by

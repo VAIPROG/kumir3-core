@@ -95,6 +95,20 @@ impl CallFrame {
         self.scopes.iter_mut().rev().find_map(|s| s.get_mut(name))
     }
 
+    /// A plain local can be updated directly. For ambiguous shadowing or
+    /// ownership state, let the full resolver decide which binding to update.
+    pub(crate) fn plain_local_mut(&mut self, name: &str) -> Option<&mut Value> {
+        if self
+            .scopes
+            .iter()
+            .any(|s| s.is_const(name) || s.is_moved(name))
+        {
+            return None;
+        }
+        self.get_mut(name)
+            .filter(|v| !matches!(v, Value::Reference { .. }))
+    }
+
     /// Checks if a name exists in any scope of this frame.
     pub(crate) fn contains(&self, name: &str) -> bool {
         self.scopes.iter().any(|s| s.contains(name))

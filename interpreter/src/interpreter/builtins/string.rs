@@ -16,8 +16,7 @@ impl Builtins {
         match name {
             // String operations
             "длина" | "длин" | "len" | "length" | "размер" | "size" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
+                match Self::read_one(name, args, env)?.as_ref() {
                     Value::String(s) => {
                         Ok(Some(Value::Number(Number::I64(s.chars().count() as i64))))
                     }

@@ -1,6 +1,7 @@
 use super::ExprEvaluator;
 
-use shared::types::{Expr, Number, Value};
+use shared::types::{Expr, Number, Token, Value};
+use std::borrow::Cow;
 
 use super::super::environment::Environment;
 use super::super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
@@ -29,11 +30,51 @@ impl ExprEvaluator {
         Self::index_value(array.clone(), indices, env)
     }
 
-    // Calls in indices may mutate the container. Keep snapshot semantics for them.
+    /// Expressions we can evaluate with a borrowed receiver. Leave calls
+    /// (possible mutations) and short-circuiting operators to the full evaluator.
+    pub(crate) fn is_read_only(expr: &Expr) -> bool {
+        match expr {
+            Expr::Variable(_) | Expr::Literal(_) => true,
+            Expr::UnaryOp(_, operand) => Self::is_read_only(operand),
+            Expr::BinaryOp(left, op, right) => {
+                !matches!(op, Token::And | Token::Or)
+                    && Self::is_read_only(left)
+                    && Self::is_read_only(right)
+            }
+            _ => false,
+        }
+    }
+
+    /// Use the normal operator kernels in left-to-right evaluation order.
+    pub(crate) fn read_only<'a>(
+        expr: &'a Expr,
+        env: &'a Environment,
+    ) -> RuntimeResult<Cow<'a, Value>> {
+        match expr {
+            Expr::Literal(v) => Ok(Cow::Borrowed(v)),
+            Expr::Variable(name) => env.get_variable(name).map(Cow::Borrowed),
+            Expr::UnaryOp(op, operand) => {
+                let value = Self::read_only(operand, env)?.into_owned();
+                TypeOps::unary(op, value).map(Cow::Owned)
+            }
+            Expr::BinaryOp(left, op, right) => {
+                let left = Self::read_only(left, env)?.into_owned();
+                let right = Self::read_only(right, env)?.into_owned();
+                TypeOps::binary(op, left, right).map(Cow::Owned)
+            }
+            _ => unreachable!("checked read-only expression"),
+        }
+    }
+
     pub(crate) fn simple_index(expr: &Expr, env: &Environment) -> RuntimeResult<Option<i64>> {
+        let computed;
         let value = match expr {
             Expr::Literal(v) => v,
             Expr::Variable(name) => env.get_variable(name)?,
+            _ if Self::is_read_only(expr) => {
+                computed = Self::read_only(expr, env)?;
+                computed.as_ref()
+            }
             _ => return Ok(None),
         };
         TypeOps::to_index(value).map(Some)
@@ -153,7 +194,7 @@ impl ExprEvaluator {
         arr: &[Value],
         method: &str,
         args: &[Expr],
-        env: &mut Environment,
+        mut evaluate: impl FnMut(&Expr) -> RuntimeResult<Value>,
     ) -> RuntimeResult<Value> {
         let op = shared::collections::canonical(method);
         match op {
@@ -171,7 +212,7 @@ impl ExprEvaluator {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
-                let Value::String(sep) = Self::evaluate(&args[0], env)? else {
+                let Value::String(sep) = evaluate(&args[0])? else {
                     return Err(RuntimeError::type_mismatch("строка", "не строка"));
                 };
                 Ok(Value::String(
@@ -189,7 +230,7 @@ impl ExprEvaluator {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
-                let value = Self::evaluate(&args[0], env)?;
+                let value = evaluate(&args[0])?;
                 if op == "index_of" {
                     Ok(Value::from(shared::collections::index_of(arr, &value)))
                 } else {

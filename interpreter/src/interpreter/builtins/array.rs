@@ -5,6 +5,7 @@ use shared::types::{Expr, Number, Value};
 use super::super::environment::Environment;
 use super::super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 use super::Builtins;
+use super::ExprEvaluator;
 
 impl Builtins {
     pub(crate) fn try_call_array(
@@ -12,78 +13,66 @@ impl Builtins {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
-        match shared::collections::canonical(name) {
+        let op = shared::collections::canonical(name);
+        match op {
             // Array constructors and basic operations
             "таб" | "array" | "массив" => {
                 Ok(Some(Value::Array(Self::eval_args(args, env)?)))
             }
 
             "добавить" | "push" | "append" => {
-                let vals = Self::eval_fixed(name, args, env, 2)?;
-                let mut arr = match &vals[0] {
-                    Value::Array(a) => a.clone(),
-                    _ => return Err(RuntimeError::type_mismatch("массив", "не массив")),
+                let mut vals = Self::eval_fixed(name, args, env, 2)?;
+                let item = vals.pop().expect("two arguments");
+                let Some(Value::Array(mut arr)) = vals.pop() else {
+                    return Err(RuntimeError::type_mismatch("массив", "не массив"));
                 };
-                arr.push(vals[1].clone());
+                arr.push(item);
                 Ok(Some(Value::Array(arr)))
             }
 
             "удалить_последний" | "pop" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                let mut arr = match &vals[0] {
-                    Value::Array(a) => a.clone(),
-                    _ => return Err(RuntimeError::type_mismatch("массив", "не массив")),
+                let receiver = Self::read_one(name, args, env)?;
+                let Value::Array(arr) = receiver.as_ref() else {
+                    return Err(RuntimeError::type_mismatch("массив", "не массив"));
                 };
-                Ok(Some(arr.pop().ok_or_else(|| {
+                Ok(Some(arr.last().cloned().ok_or_else(|| {
                     RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
                 })?))
             }
 
-            "first" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
-                    Value::String(s) => {
-                        Ok(Some(Value::Char(s.chars().next().ok_or_else(|| {
-                            RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds)
-                        })?)))
-                    }
-                    Value::Array(a) => Ok(Some(a.first().cloned().ok_or_else(|| {
-                        RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
-                    })?)),
-                    _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
-                }
-            }
+            "first" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::String(s) => Ok(Some(Value::Char(s.chars().next().ok_or_else(|| {
+                    RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds)
+                })?))),
+                Value::Array(a) => Ok(Some(a.first().cloned().ok_or_else(|| {
+                    RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
+                })?)),
+                _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+            },
 
-            "last" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
-                    Value::String(s) => Ok(Some(Value::Char(s.chars().next_back().ok_or_else(
-                        || RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds),
-                    )?))),
-                    Value::Array(a) => Ok(Some(a.last().cloned().ok_or_else(|| {
-                        RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
-                    })?)),
-                    _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
-                }
-            }
+            "last" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::String(s) => Ok(Some(Value::Char(s.chars().next_back().ok_or_else(
+                    || RuntimeError::new("Строка пуста", RuntimeErrorKind::IndexOutOfBounds),
+                )?))),
+                Value::Array(a) => Ok(Some(a.last().cloned().ok_or_else(|| {
+                    RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
+                })?)),
+                _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+            },
 
-            "sum" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
-                    Value::Array(a) => {
-                        let mut sum = 0.0_f64;
-                        for v in a {
-                            sum += Self::to_f64(v)?;
-                        }
-                        Ok(Some(Value::Number(Number::F64(sum))))
+            "sum" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::Array(a) => {
+                    let mut sum = 0.0_f64;
+                    for v in a {
+                        sum += Self::to_f64(v)?;
                     }
-                    _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+                    Ok(Some(Value::Number(Number::F64(sum))))
                 }
-            }
+                _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+            },
 
             "среднее" | "avg" | "average" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
+                match Self::read_one(name, args, env)?.as_ref() {
                     Value::Array(a) => {
                         if a.is_empty() {
                             return Err(RuntimeError::new("Массив пуст", RuntimeErrorKind::Other));
@@ -98,82 +87,81 @@ impl Builtins {
                 }
             }
 
-            "reverse" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
-                    Value::Array(a) => {
-                        let mut reversed = a.clone();
-                        reversed.reverse();
-                        Ok(Some(Value::Array(reversed)))
-                    }
-                    Value::String(s) => {
-                        let reversed: String = s.chars().rev().collect();
-                        Ok(Some(Value::String(reversed)))
-                    }
-                    _ => Err(RuntimeError::type_mismatch(
-                        "массив или строка",
-                        "другой тип",
-                    )),
+            "reverse" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::Array(a) => {
+                    let mut reversed = a.clone();
+                    reversed.reverse();
+                    Ok(Some(Value::Array(reversed)))
                 }
-            }
-
-            "сортировать" | "sort" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                match &vals[0] {
-                    Value::Array(a) => {
-                        let mut sorted = a.clone();
-                        sorted
-                            .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                        Ok(Some(Value::Array(sorted)))
-                    }
-                    _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+                Value::String(s) => {
+                    let reversed: String = s.chars().rev().collect();
+                    Ok(Some(Value::String(reversed)))
                 }
-            }
+                _ => Err(RuntimeError::type_mismatch(
+                    "массив или строка",
+                    "другой тип",
+                )),
+            },
 
-            "contains" => {
-                let vals = Self::eval_fixed(name, args, env, 2)?;
-                match &vals[0] {
-                    Value::Array(a) => Ok(Some(Value::Boolean(a.contains(&vals[1])))),
-                    Value::String(s) => {
-                        let needle = match &vals[1] {
-                            Value::String(n) => n.clone(),
-                            _ => vals[1].to_string(),
+            "сортировать" | "sort" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::Array(a) => {
+                    let mut sorted = a.clone();
+                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    Ok(Some(Value::Array(sorted)))
+                }
+                _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
+            },
+
+            "contains" | "index_of" => {
+                // Complex arguments can change the collection while they run.
+                // Evaluate those left-to-right with the usual snapshot semantics.
+                let evaluated;
+                let needle_value;
+                let (collection, needle) = match args {
+                    [Expr::Variable(id), item] if ExprEvaluator::is_read_only(item) => {
+                        let receiver = env.get_variable(id)?;
+                        needle_value = ExprEvaluator::read_only(item, env)?;
+                        (receiver, needle_value.as_ref())
+                    }
+                    _ => {
+                        evaluated = Self::eval_fixed(name, args, env, 2)?;
+                        (&evaluated[0], &evaluated[1])
+                    }
+                };
+                let result = match collection {
+                    Value::Array(items) if op == "contains" => {
+                        Value::Boolean(items.contains(needle))
+                    }
+                    Value::Array(items) => {
+                        Value::from(shared::collections::index_of(items, needle))
+                    }
+                    Value::String(text) => {
+                        let formatted;
+                        let part = match needle {
+                            Value::String(s) => s,
+                            other => {
+                                formatted = other.to_string();
+                                &formatted
+                            }
                         };
-                        Ok(Some(Value::Boolean(s.contains(&needle))))
+                        if op == "contains" {
+                            Value::Boolean(text.contains(part))
+                        } else {
+                            Value::from(shared::collections::position(text, part))
+                        }
                     }
-                    _ => Err(RuntimeError::type_mismatch(
-                        "массив или строка",
-                        "другой тип",
-                    )),
-                }
-            }
-
-            // Index of element (array) or substring (string), 1-indexed; 0 means not found.
-            "index_of" => {
-                let vals = Self::eval_fixed(name, args, env, 2)?;
-                match &vals[0] {
-                    Value::Array(a) => {
-                        let idx = shared::collections::index_of(a, &vals[1]);
-                        Ok(Some(Value::Number(Number::I64(idx))))
+                    _ => {
+                        return Err(RuntimeError::type_mismatch(
+                            "массив или строка",
+                            "другой тип",
+                        ));
                     }
-                    Value::String(s) => {
-                        let needle = match &vals[1] {
-                            Value::String(n) => n.clone(),
-                            other => other.to_string(),
-                        };
-                        let idx = shared::collections::position(s, &needle);
-                        Ok(Some(Value::Number(Number::I64(idx))))
-                    }
-                    _ => Err(RuntimeError::type_mismatch(
-                        "массив или строка",
-                        "другой тип",
-                    )),
-                }
+                };
+                Ok(Some(result))
             }
 
             "empty" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                let empty = match &vals[0] {
+                let empty = match Self::read_one(name, args, env)?.as_ref() {
                     Value::Array(a) => a.is_empty(),
                     Value::String(s) => s.is_empty(),
                     Value::Null | Value::Undefined => true,

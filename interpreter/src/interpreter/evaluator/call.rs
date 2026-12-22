@@ -37,7 +37,12 @@ impl ExprEvaluator {
         }
 
         // Try lambda value stored in a variable.
-        if let Ok(Value::Lambda(lambda)) = env.get_variable(name).cloned() {
+        // Most calls have no variable binding. Avoid constructing an undefined-variable
+        // error on that path, and clone only a callable (never an unrelated table).
+        if env.has_variable(name)
+            && let Ok(Value::Lambda(lambda)) = env.get_variable(name)
+        {
+            let lambda = lambda.clone();
             return Self::call_lambda(lambda.as_ref(), args, env);
         }
 
@@ -131,11 +136,10 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
-        // [KITE 4] Arguments are evaluated in the CALLER frame, before creating the callee
-        // frame (with lexical scoping, callee does not see caller's locals).
-        let mut bound: Vec<(String, Value)> = Vec::with_capacity(algorithm.params.len());
+        // Evaluate all arguments in the caller before binding any callee names.
+        let mut bound = Vec::with_capacity(algorithm.params.len());
         // Parameters whose final value belongs to the caller: `рез` and `аргрез`.
-        let mut outgoing: Vec<(String, &str)> = Vec::new();
+        let mut outgoing: Vec<(&str, &str)> = Vec::new();
         for (i, param) in algorithm.params.iter().enumerate() {
             if writes_back(&param.mode) && i < args.len() {
                 let Expr::Variable(target) = &args[i] else {
@@ -150,7 +154,7 @@ impl ExprEvaluator {
                         RuntimeErrorKind::TypeMismatch,
                     ));
                 };
-                outgoing.push((param.name.to_string(), target.as_ref()));
+                outgoing.push((param.name.as_ref(), target.as_ref()));
             }
 
             let value = if i < args.len() {
@@ -171,13 +175,12 @@ impl ExprEvaluator {
                     args.len(),
                 ));
             };
-            bound.push((param.name.to_string(), value));
+            bound.push(value);
         }
 
-        // Create new frame and bind parameters.
         env.push_frame(algorithm.name.as_ref())?;
-        for (name, value) in bound {
-            env.define_local(name, value);
+        for (param, value) in algorithm.params.iter().zip(bound) {
+            env.define_local(param.name.to_string(), value);
         }
 
         // Execute algorithm body.
@@ -185,9 +188,6 @@ impl ExprEvaluator {
             algorithm.body.as_deref().unwrap_or(&[]),
             env,
         );
-
-        // Get return value.
-        let return_value = env.get_result_value().cloned();
 
         // Read the outgoing parameters while the callee frame is still alive;
         // they can only be assigned once it is gone and the caller's variables
@@ -199,8 +199,8 @@ impl ExprEvaluator {
             })
             .collect();
 
-        // Pop frame.
-        env.pop_frame();
+        // Take ownership of `знач`, including any large table returned by value.
+        let return_value = env.pop_frame().and_then(|frame| frame.result_value);
 
         // Handle result.
         match result {
@@ -287,11 +287,8 @@ impl ExprEvaluator {
             env,
         );
 
-        // Get return value.
-        let return_value = env.get_result_value().cloned();
-
-        // Pop frame.
-        env.pop_frame();
+        // Take ownership of `знач`, including any large table returned by value.
+        let return_value = env.pop_frame().and_then(|frame| frame.result_value);
 
         // Handle result.
         match result {
@@ -332,8 +329,8 @@ impl ExprEvaluator {
         }
 
         // Parameters.
-        for (i, param) in lambda.params.iter().enumerate() {
-            env.define_local(param.clone(), arg_values[i].clone());
+        for (param, value) in lambda.params.iter().zip(arg_values) {
+            env.define_local(param.clone(), value);
         }
 
         // Execute lambda body.

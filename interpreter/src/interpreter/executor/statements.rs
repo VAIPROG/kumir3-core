@@ -30,22 +30,26 @@ impl Executor {
     ) -> RuntimeResult<ControlFlow> {
         let value = ExprEvaluator::evaluate(value_expr, env)?;
 
-        // Ширина снимается до изменения окружения: `type_kind` отдаёт свой
-        // `TypeKind`, поэтому заимствование переменной здесь и кончается.
-        let declared = match env.get_variable(name) {
-            Ok(current @ Value::Number(_)) => Some(current.type_kind()),
-            // Переменной нет либо она не число — ширину охранять нечего;
-            // об отсутствии объявления скажет само `set_variable`.
-            _ => None,
-        };
-
-        let value = match declared {
-            Some(ty) if TypeOps::has_declared_width(&ty) => TypeOps::fit_to_declared(value, &ty)?,
-            _ => value,
-        };
-
-        env.set_variable(name, value)?;
+        if let Some(slot) = env
+            .current_frame_mut()
+            .and_then(|f| f.plain_local_mut(name))
+        {
+            *slot = Self::fit_assignment(value, Some(slot))?;
+        } else {
+            let value = Self::fit_assignment(value, env.get_variable(name).ok())?;
+            env.set_variable(name, value)?;
+        }
         Ok(ControlFlow::None)
+    }
+
+    fn fit_assignment(value: Value, current: Option<&Value>) -> RuntimeResult<Value> {
+        if let Some(current @ Value::Number(_)) = current {
+            let ty = current.type_kind();
+            if TypeOps::has_declared_width(&ty) {
+                return TypeOps::fit_to_declared(value, &ty);
+            }
+        }
+        Ok(value)
     }
 
     // =============================================================================
@@ -63,18 +67,15 @@ impl Executor {
         // Validate before taking a mutable borrow. Complex indices still use
         // a snapshot because evaluating them may change the container.
         if !indices.is_empty()
-            && indices
-                .iter()
-                .all(|e| matches!(e, Expr::Variable(_) | Expr::Literal(_)))
-            && let Value::Array(_) = env.get_variable(name)?
+            && indices.iter().all(ExprEvaluator::is_read_only)
+            && let mut item @ Value::Array(_) = env.get_variable(name)?
         {
             let mut path = Vec::with_capacity(indices.len());
-            let mut item = env.get_variable(name)?;
             for index in indices {
                 let Value::Array(row) = item else {
                     return Err(RuntimeError::type_mismatch("таблица", "другой тип"));
                 };
-                let i = ExprEvaluator::simple_index(index, env)?.expect("literal or variable");
+                let i = ExprEvaluator::simple_index(index, env)?.expect("checked read-only index");
                 let n = usize::try_from(i)
                     .ok()
                     .filter(|&n| n < row.len())
@@ -82,7 +83,13 @@ impl Executor {
                 path.push(n);
                 item = &row[n];
             }
-            let mut slot = env.variable_mut(name)?;
+            let mut slot = match env
+                .current_frame_mut()
+                .and_then(|f| f.plain_local_mut(name))
+            {
+                Some(local) => local,
+                None => env.variable_mut(name)?,
+            };
             for n in path {
                 let Value::Array(row) = slot else {
                     unreachable!("validated table path")
@@ -146,19 +153,7 @@ impl Executor {
         // ширину так же, как переменная: `таб цел_8 t` не даёт положить
         // в `t[0]` число 300. Ширина берётся у элемента, который там
         // сейчас лежит, — по той же причине, что и в присваивании.
-        let value = match &*slot {
-            current @ Value::Number(_) => {
-                let declared = current.type_kind();
-                if TypeOps::has_declared_width(&declared) {
-                    TypeOps::fit_to_declared(value, &declared)?
-                } else {
-                    value
-                }
-            }
-            _ => value,
-        };
-
-        *slot = value;
+        *slot = Self::fit_assignment(value, Some(slot))?;
         Ok(())
     }
 

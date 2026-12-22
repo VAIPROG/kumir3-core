@@ -2,7 +2,6 @@ use super::ExprEvaluator;
 
 use shared::types::{Expr, Number, Value};
 
-use super::super::environment::Environment;
 use super::super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 
 impl ExprEvaluator {
@@ -10,7 +9,7 @@ impl ExprEvaluator {
         s: &str,
         method: &str,
         args: &[Expr],
-        env: &mut Environment,
+        mut evaluate: impl FnMut(&Expr) -> RuntimeResult<Value>,
     ) -> RuntimeResult<Value> {
         let op = shared::collections::canonical(method);
         match op {
@@ -58,7 +57,7 @@ impl ExprEvaluator {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
-                let substr = Self::evaluate(&args[0], env)?;
+                let substr = evaluate(&args[0])?;
                 if let Value::String(sub) = substr {
                     if op == "index_of" {
                         Ok(Value::from(shared::collections::position(s, &sub)))
@@ -73,7 +72,7 @@ impl ExprEvaluator {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
-                let delim = Self::evaluate(&args[0], env)?;
+                let delim = evaluate(&args[0])?;
                 if let Value::String(d) = delim {
                     let parts: Vec<Value> =
                         s.split(&d).map(|p| Value::String(p.to_string())).collect();
@@ -87,8 +86,8 @@ impl ExprEvaluator {
                 if args.len() != 2 {
                     return Err(RuntimeError::argument_count(method, 2, args.len()));
                 }
-                let from = Self::evaluate(&args[0], env)?;
-                let to = Self::evaluate(&args[1], env)?;
+                let from = evaluate(&args[0])?;
+                let to = evaluate(&args[1])?;
                 match (from, to) {
                     (Value::String(f), Value::String(t)) => Ok(Value::String(s.replace(&f, &t))),
                     _ => Err(RuntimeError::type_mismatch("строка, строка", "другое")),

@@ -44,9 +44,27 @@ if __name__ == "__main__":
     compare(Path(__file__).resolve().parents[1] / "examples/bench/calls.kum",
             b"4999050990", sys.argv[1:])
     with tempfile.TemporaryDirectory() as folder:
+        # Constant-time queries should not copy the 4096-element receiver.
+        for case, expr in [
+            ("methods", "м.длина() + м.первая() + м.последняя() + м.индекс(1)"),
+            ("functions", "длина(м) + первый(м) + последний(м) + индекс(м, 1)"),
+        ]:
+            source = Path(folder) / (case + ".kum")
+            source.write_text(f"""алг главный
+нач
+    таб цел м := {[1] * 4096}
+    цел итог := 0
+    нц для i от 1 до 1000
+        итог := итог + {expr}
+    кц
+    вывод итог
+кон
+""", encoding="utf8")
+            compare(source, b"4099000", sys.argv[1:])
         for case, action, result, expected in [
             ("read", "сумма := сумма + м[i][j]", "сумма", b"4096"),
             ("write", "м[i][j] := i + j", "м[63][63]", b"126"),
+            ("computed", "м[63 - i][j] := м[63 - i][j] + i + j", "м[0][63]", b"127"),
         ]:
             source = Path(folder) / (case + ".kum")
             source.write_text(program(action, result), encoding="utf8")
