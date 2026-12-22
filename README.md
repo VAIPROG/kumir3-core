@@ -1,202 +1,267 @@
-<h1 align="center"><img width="100%" src=".github/assets/kumir3-banner.webp" alt="KUMIR 3 — VAIPROG"></h1>
+<p align="center">
+  <img src=".github/assets/kumir3-banner.webp" width="100%" alt="Kumir 3 · VAIPROG">
+</p>
 
-<div align="center">
-  <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml">
-    <img src="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml/badge.svg" alt="Build & Release" />
-  </a>
-  <img src="https://img.shields.io/badge/Rust-built-orange?style=for-the-badge&logo=rust" alt="Rust built" />
-  <img src="https://img.shields.io/badge/Powered%20by-Monster%20Energy-green?style=for-the-badge" alt="Powered by Monster Energy" />
-  <img src="https://img.shields.io/badge/Mascot-Astolfo-pink?style=for-the-badge" alt="Mascot Astolfo" />
-  <br>
-  <a href="https://t.me/kumir3com" target="_blank" rel="noopener">
-    <img src="https://img.shields.io/badge/Telegram-Join%20Chat-blue?style=for-the-badge&logo=telegram" alt="Telegram Join Chat" />
-  </a>
-</div>
+<h1 align="center">Кумир 3</h1>
 
----
+<p align="center"><strong>Алгоритмы по-русски. Интерпретатор и компилятор на Rust.</strong></p>
 
-> [!IMPORTANT]
-> **Kumir** is an educational programming language originally developed by NIISI "Kurchatovskiy University". This repository is a total **Rust-powered recreation** by Vadim Khristenko (**VAI‑Prog**). If you aren't from the CIS, you might be confused, but stay for the memes and stay for the code! 🦀✨
-> [English README.md](EN.README.md)
+<p align="center">
+  <a href="https://github.com/VAIPROG/kumir3-core/releases">Скачать</a> ·
+  <a href="https://vai-rice.space/kumir3-core/">Читать KITE</a> ·
+  <a href="examples/corpus">Открыть задачник</a> ·
+  <a href="https://t.me/kumir3com">Telegram</a> ·
+  <a href="EN.README.md">English</a>
+</p>
 
----
+## <img src=".github/assets/emoji/wink.png" width="42" alt=""> Первая программа
 
-> [!CAUTION]
-> **Дисклеймер для серьезных дядь:** Этот проект — независимая разработка. Мы не связаны с НИИСИ РАН юридически, но уважаем корни. Оригиналы тут: [НИИСИ РАН](https://www.niisi.ru/). По всем вопросам (включая «где мой мердж?») пишите в Issues или на [just@vai-prog.ru](mailto:just@vai-prog.ru).
+Как вытащить имя раздела из адреса `Кумир/api`? Разделим строку по косой черте и возьмём последнюю часть.
 
----
+```kumir
+алг главный
+нач
+    лит путь := "Кумир/api"
+    таб лит части := путь.разделить("/")
 
-## 👋 Привет! Это ядро Kumir3 (и тут уютно)
-
-### 🦀 Кто тут главный?
-
-Меня зовут **Вадим**, но в сети я — `VAI‑Prog`. Можете звать по псевдониму, можете звать кодить. Пишу на `C++`, `Python` и, конечно, `Rust` (потому что *Rewrite it in Rust* — это база). Учусь в 1501-й школе, пью LemonFresh (пока что без белого Monster) и верю, что код должен приносить радость.
-
-### 🐱 Что это за зверь?
-
-`Kumir` — это легендарный алгоритмический язык, на котором выросло не одно поколение школьников. Он учит программировать без боли, на русском языке и без лишнего «синтаксического сахара», который липнет к рукам.
-
-### 🔄 Немного истории (и почему всё переписано)
-
-Раньше КуМир был на `C` и выглядел... ну, как софт из нулевых. Когда я за него взялся, сработал инстинкт: **«Напиши это на Rust!»**.
-Сначала это был тяжеловесный монолит (настоящий *багище*), но сейчас мы строим **Kumir3 House** — модульное, быстрое и элегантное ядро, которое мурчит при компиляции.
-
----
-
-## 📥 Скачать и запустить
-
-Готовые бинарники собираются автоматически через **GitHub Actions** под Windows, macOS и Linux:
-
-* **Релизы (по тегам):** [Releases](https://github.com/VAIPROG/kumir3-core/releases) — стабильные архивы `kumir3-<ос>-<арх>`.
-* **Свежие сборки (каждый коммит):** [Actions → Build & Release](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml) → артефакты внизу страницы запуска.
-
-В архиве три инструмента:
-
-| Бинарник | Что делает |
-| --- | --- |
-| `interpreter-cli` | Запуск `.kum`-программ в консоли. |
-| `interpreter-tui` | Интерактивный текстовый интерфейс. |
-| `kumir3-compiler` | Экспериментальная сборка exe через rustc, генерация Rust и IR. WASM пока недоступен. |
-
-```bash
-# Запустить программу
-interpreter-cli программа.kum
+    вывод части.первая()
+    вывод части.последняя()
+    вывод части.содержит("api")
+кон
 ```
 
----
+```text
+Кумир
+api
+да
+```
 
-[Учебный HTTP API на Кумире](examples/backend/api.kum) · [Подготовка к PROD, проверка API и Docker](docs/PROD.md)
+Сохрани программу в UTF-8 под именем `путь.kum`. Её можно запустить как обычный текстовый файл через интерпретатор или собрать в отдельную программу.
 
-## Готовый комплект компилятора
+А теперь допиши перед `кон` ещё одну строку.
 
-Если в архиве есть каталог `runtime`, распакуйте его рядом с `kumir3-compiler`. Для сборки программ с таблицами и сетью достаточно Rust 1.100.1 и системного линковщика. Исходники проекта, Cargo и NASM понадобятся только при самостоятельной сборке комплекта. Используйте доверенные архивы. [Установка и проверка](docs/COMPILER_GUIDE.md#установка).
+```kumir
+вывод части.перевернуть().соединить(" → ")
+```
 
-## 🛠 Сборка из исходников
+Получится `api → Кумир`. Если снова вывести `части.первая()`, там по-прежнему будет `Кумир`. Метод разворота возвращает новую таблицу.
 
-Нужен [Rust](https://rustup.rs/) с rustup. Версия 1.100.1 закреплена в `rust-toolchain.toml`. На Windows для сетевой библиотеки также понадобится [NASM](https://www.nasm.us/).
+У Астольфо на обложке есть [ещё один пример](examples/corpus/2-tipy/stroki/russkie-metody.kum). В нём мы убираем пробелы, приводим текст к нижнему регистру и проверяем, что выведут обе версии программы.
 
-```bash
+## <img src=".github/assets/emoji/code.png" width="42" alt=""> Как запустить
+
+Проект находится в альфе. [Релизы](https://github.com/VAIPROG/kumir3-core/releases) привязаны к тегам. В этом README описана ветка `dev`, поэтому для последних изменений бери артефакт успешной [сборки dev](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev) или собери ядро из исходников.
+
+Распакуй архив для своей системы и положи рядом `путь.kum`. Открой терминал в этой папке. Для интерпретатора установка Rust не требуется.
+
+**Linux и macOS**
+
+```sh
+./interpreter-cli путь.kum
+```
+
+**Windows PowerShell**
+
+```powershell
+.\interpreter-cli.exe .\путь.kum
+```
+
+| Инструмент | Когда его выбрать |
+| --- | --- |
+| `interpreter-cli` | Запустить файл, проверить вывод или воспроизвести ошибку. |
+| `interpreter-tui` | Поработать в интерактивном текстовом интерфейсе. |
+| `kumir3-compiler` | Собрать исполняемый файл, посмотреть IR или сгенерированный Rust. |
+
+Запускай программы из доверенных источников. Системные библиотеки позволяют читать и менять файлы, открывать сетевые соединения и вызывать системные команды.
+
+### Сборка отдельной программы
+
+Если в архиве есть папка `runtime`, оставь её рядом с компилятором. Установи системный линковщик и версию Rust, указанную в `runtime/toolchain.txt`. Ниже пример для комплекта под Rust 1.100.1.
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal
+rustup run 1.100.1 ./kumir3-compiler путь.kum -O 3 -o route
+./route
+```
+
+В Windows понадобятся MSVC Build Tools. Укажи имя выходного файла `route.exe`.
+
+Компилятор пока поддерживает часть языка. В частности, результат динамического типа у `json_разбор` доступен только в интерпретаторе. Для извлечения поля в обоих режимах подойдёт `json_указатель`. Генерация WebAssembly пока недоступна.
+
+[Установка компилятора, параметры запуска и ограничения](docs/COMPILER_GUIDE.md)
+
+## <img src=".github/assets/emoji/duck.png" width="42" alt=""> Задачник с ответами
+
+В [корпусе программ](examples/corpus) тесты записаны прямо в комментариях. Открой файл, найди `КЕЙС` и попробуй предсказать ответ, прежде чем читать `ОЖИДАЕМЫЙ ВЫВОД`. В одном файле может быть несколько независимых задач. Все случаи по отдельности запускает тестовая программа корпуса.
+
+| Что хочется понять | Что открыть |
+| --- | --- |
+| Когда выбирать цикл со счётчиком | [Шесть форм цикла](examples/corpus/1-osnovy/cikly/shest-form.kum) |
+| Как связать несколько методов | [Обработка пути](examples/corpus/2-tipy/stroki/cepochka-metodov.kum) |
+| Как найти первое совпадение | [Поиск и удаление повторов](examples/corpus/5-algoritmy/tablicy-algoritmy/unikalnye.kum) |
+| Как подключить свой код | [Пример библиотеки](examples/test_user_library) и [вызовы её алгоритмов](examples/use_test_library.kum) |
+
+<details>
+<summary>Почему части.индекс("api") возвращает 2, а части[2] выдаёт ошибку?</summary>
+
+Поиск нумерует совпадения с единицы. Если совпадений нет, он возвращает ноль. В квадратных скобках первый элемент имеет индекс 0. В нашем пути всего два элемента, поэтому доступны `части[0]` и `части[1]`.
+
+```kumir
+цел место := части.индекс("api")
+если место > 0 то
+    вывод части[место - 1]
+все
+```
+
+Подробности в [KITE 16, раздел 6](https://vai-rice.space/kumir3-core/KITE-0016-stdlib.html#builtins-other).
+
+</details>
+
+## <img src=".github/assets/emoji/exia.png" width="42" alt=""> Бэкенд на Кумире
+
+В [examples/backend](examples/backend) живёт небольшой трекер подготовки к [PROD](https://prodcontest.com/). Открываешь страницу, отмечаешь готовые части проекта и сохраняешь. После перезапуска отметки остаются на месте.
+
+[Сервер](examples/backend/api.kum) написан на Кумире. Он принимает HTTP-запросы, проверяет JSON и записывает прогресс в файл. [Страница](examples/backend/index.html) работает в браузере на HTML и JavaScript.
+
+### Запуск из корня репозитория
+
+После сборки в режиме release выполни в Linux или macOS следующую команду. Для проверки выбери новый путь к файлу прогресса.
+
+```sh
+KUMIR_WEB="$PWD/examples/backend/index.html" \
+KUMIR_DATA="$PWD/target/progress.json" \
+target/release/interpreter-cli examples/backend/api.kum
+```
+
+Открой <http://127.0.0.1:8080/>. Во втором терминале можно обратиться к серверу напрямую.
+
+```sh
+curl http://127.0.0.1:8080/health
+curl -H 'Content-Type: application/json' \
+  -d '{"message":"Эксия, сборка готова?"}' \
+  http://127.0.0.1:8080/echo
+```
+
+| Запрос | Что проверить |
+| --- | --- |
+| `GET /health` | Сервер отвечает `{"ok":true}`. |
+| `POST /echo` | Ответ содержит переданное поле `message`. |
+| `GET /api/progress` | До первого сохранения все четыре значения ложные. |
+| `PUT /api/progress` | Сервер принимает полный набор логических значений и отклоняет неверные данные. |
+
+Пример тела запроса для сохранения прогресса.
+
+```json
+{
+  "backend": true,
+  "api": true,
+  "web": false,
+  "mobile": false
+}
+```
+
+Попробуй заменить `true` на `"true"`. Сервер ответит кодом 400. Кавычки превратили логическое значение в строку.
+
+Сервер обрабатывает подключения по очереди. Входящего TLS нет. Оставь его на локальном адресе. Для повторяемой проверки есть [скрипт](tools/check_api.py), [инструкция для Docker](docs/PROD.md) и [разбор HTTP в KITE 19](https://vai-rice.space/kumir3-core/KITE-0019-http-api.html).
+
+Это самостоятельная тренировка. Возможность использовать свой компилятор на олимпиаде нужно сверить с условиями конкретного этапа.
+
+## <img src=".github/assets/emoji/db.png" width="42" alt=""> Что будет с данными
+
+Сейчас трекер сохраняет план целиком. Для одного человека этого достаточно. Представь, что два участника открыли одну версию плана. Первый отметил бэкенд, второй отметил веб и сохранил свою копию позже. Первая отметка пропала.
+
+В [KITE 20](arch/kite/KITE-0020-databases.html) обсуждаем, как обновлять отдельные записи и отменять группу изменений при ошибке. Начать хотим с SQLite, затем подключить PostgreSQL. В черновике есть примеры параметров SQL и сценарий для проверки отката в обоих режимах.
+
+**Драйверы пока не реализованы.** В текущей версии для сохранения доступны [файловые операции](docs/SYSTEM_LIBRARIES.md).
+
+## <img src=".github/assets/emoji/kite.png" width="42" alt=""> Как читать KITE
+
+KITE расшифровывается как «Кумир: Инновации, Технологии, Эволюция». В [реестре](https://vai-rice.space/kumir3-core/) можно искать по номеру, названию или задаче. Попробуй ввести `16`, `импорт` или `HTTP`.
+
+| Вопрос | Где искать |
+| --- | --- |
+| Из чего состоит программа? | [KITE 1](https://vai-rice.space/kumir3-core/KITE-0001-language-overview.html) |
+| Почему значение нельзя присвоить переменной? | [Типы](https://vai-rice.space/kumir3-core/KITE-0002-type-system.html) |
+| Где ищется имя переменной? | [Области видимости](https://vai-rice.space/kumir3-core/KITE-0004-environments-scope.html) |
+| Как записать выражение и в каком порядке оно вычислится? | [Грамматика](https://vai-rice.space/kumir3-core/KITE-0012-grammar.html) и [семантика](https://vai-rice.space/kumir3-core/KITE-0013-expression-semantics.html) |
+| Как сделать тест из примера? | [Структура корпуса](https://vai-rice.space/kumir3-core/KITE-0018-testing.html) |
+
+Статус документа показывает, на какой стадии находится обсуждение правил. Фактическую поддержку в интерпретаторе и компиляторе сверяй с [аудитом ядра](docs/CORE_AUDIT.md).
+
+### Локальная копия стандарта
+
+Для сборки сайта нужен [Bun](https://bun.sh/). Запусти команды из корня проекта.
+
+```sh
+bun tools/kite-site.ts
+python3 -m http.server 7000 --bind 127.0.0.1 --directory target/kite-site
+```
+
+Открой <http://127.0.0.1:7000/>. Исходные документы и инструкция по редактированию лежат в [arch/kite](arch/kite/README.md).
+
+## <img src=".github/assets/emoji/ferris.png" width="42" alt=""> Сборка ядра
+
+Установи [rustup](https://rustup.rs/). Версию Rust задаёт [rust-toolchain.toml](rust-toolchain.toml). Для сетевой библиотеки на Windows также нужен [NASM](https://www.nasm.us/).
+
+```sh
 git clone -b dev https://github.com/VAIPROG/kumir3-core.git
 cd kumir3-core
-cargo build --workspace --release --locked            # бинарники в target/release/
-cargo test --workspace --locked           # прогнать тесты
+cargo build --workspace --release --locked
+cargo test --workspace --locked
 ```
 
----
+Проверить установку можно на готовой программе.
 
-Для проверки сборки запустите `target/release/interpreter-cli examples/test_integration.kum`. В PowerShell используйте `.\target\release\interpreter-cli.exe examples/test_integration.kum`.
-
-[Шесть форм цикла](examples/corpus/1-osnovy/cikly/shest-form.kum) · [Руководство компилятора](docs/COMPILER_GUIDE.md) · [Системные библиотеки и сеть](docs/SYSTEM_LIBRARIES.md) · [Пользовательские библиотеки](docs/USER_LIBRARIES.md) · [Аудит ядра и план](docs/CORE_AUDIT.md)
-
-## ⚡ Быстрый старт
-
-Следующие примеры предназначены для интерпретатора. Для нативной сборки пока начните с первого примера. Запускайте только доверенные программы. Библиотеки допускают доступ к файлам и системным командам.
-
-```kumir
-| hello.kum
-алг Главный
-нач
-    вывод "Привет, Kumir 3!"
-кон
+```sh
+target/release/interpreter-cli examples/test_integration.kum
 ```
 
-**Кастомные библиотеки** — подключай свой `.kum` или папку-проект с `kumir.toml`:
+Для PowerShell используй `.\target\release\interpreter-cli.exe examples\test_integration.kum`.
 
-```kumir
-использовать "examples/test_user_library/src/lib.kum"
-| или использовать "examples/test_user_library"
+### Куда смотреть в исходниках
 
-алг Главный
-нач
-    вывод удвоить(21)   | 42
-кон
+| Каталог | С чего начать |
+| --- | --- |
+| [shared](shared/src) | Лексер, парсер, типы данных и общие операции. |
+| [interpreter](interpreter/src) | Выполнение выражений, область видимости и вызовы алгоритмов. |
+| [compiler](compiler/src) | Перевод дерева программы в IR, оптимизации и генерация Rust. |
+| [tools](tools) | Сборка документации, проверка HTTP и измерение производительности. |
+
+Если меняешь библиотеку, загляни в [общий реестр](shared/src/libraries/registry.rs). Если пишешь собственную, начни с [руководства по пользовательским библиотекам](docs/USER_LIBRARIES.md).
+
+### Проверка перед pull request
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test -p kumir3-interpreter --test corpus --locked -- --nocapture
 ```
 
-**Новые типы** — например, диапазоны (`1..10`, `1..=10`) с перебором:
+Для ошибки компилятора полезнее всего маленький файл, который даёт разные ответы при обычном запуске и после сборки. Приложи его к [задаче](https://github.com/VAIPROG/kumir3-core/issues), укажи ОС, версию и команду запуска. Если проблема зависит от уровня оптимизации, покажи оба результата.
 
-```kumir
-алг Главный
-нач
-    цел сумма := 0
-    нц для к в 1..=5
-        сумма := сумма + к
-    кц
-    вывод сумма          | 15
-кон
-```
+## <img src=".github/assets/emoji/monster.png" width="42" alt=""> Кто всё это придумал
 
----
+Я Вадим, в сети VAIPROG. В школе мы пишем алгоритмы на русском. Мне захотелось оставить знакомые `алг`, `нач` и `кон` и посмотреть, насколько далеко с ними можно зайти. Сейчас один из ответов на этот вопрос открывается в браузере на порту 8080.
 
-## 📐 Стандарты языка (KITE)
+Кумир 3 развивается независимо от авторов классического [КуМира](https://www.niisi.ru/). Спасибо им за язык, на котором многие из нас написали первый цикл.
 
-Язык развивается по серии документов **KITE** (*Кумир: Инновации, Технологии, Эволюция*) — аналог Python PEP. Открой оглавление: [`arch/kite/index.html`](arch/kite/index.html) (тёмная тема, живой поиск). Там — обзор языка, система типов, окружения, асинхронность, библиотеки, ООП и режим совместимости с КуМир 2.
+<details>
+<summary>Почему в репозитории столько розового?</summary>
 
----
+Астольфо занял обложку. Фембои из отдела контроля качества попросили свою тему оформления. Эксия из NIKKE проверяет, что в JSON уцелели кавычки, а белый Monster на скриншоте проходит как светлая тема.
 
-## ✨ Что готовим в Kumir 3 (Наши планы)
+В учебном банке операция «купить белый Monster» проходит дважды. Первый раз по карте, второй раз в тесте на повторный запрос. Если баланс уменьшился дважды, у нас баг. Т-Банк в этом эксперименте участия не принимает.
 
-Мы не просто делаем интерпретатор, мы строим экосистему:
+За зелёную сборку БВИ пока никто не выдаёт. Условия приёма без вступительных испытаний проверяй на сайте выбранного вуза.
 
-* **📦 Пакетный менеджер:** Да-да, свой `cargo` для Кумира. Делись либами и уроками в один клик.
-* **⚡ Модульность:** Ядро легкое, как Астольфо, и быстрое, как кот в 3 часа ночи.
-* **🔌 Плагины:** Пиши на Кумире хоть в VS Code, хоть в Vim (если ты хардкорщик).
-* **📖 Документация в стиле BDoc:** Никакой скуки. Гайды, которые реально хочется читать.
-* **🍎 Кроссплатформенность:** Windows, macOS, Linux — везде как дома.
+[Забрать эмодзи из README](.github/assets/emoji)
 
-### 🎯 Почему это круто?
+</details>
 
-Мы берем идею «прикладного русского языка» (привет, 1С!), но делаем это **весело, современно и для людей**. Это язык для олимпиад, крутых школьных проектов и первого шага в мир ИТ.
+## <img src=".github/assets/emoji/heart.png" width="42" alt=""> Присоединиться
 
----
+В [Telegram](https://t.me/kumir3com) можно показать свою программу и обсудить идеи. Для изменений в ядре есть [правила участия](CONTRIBUTING.md), для вопросов о проекте есть [ЧаВо](arch/ru/ЧаВо.md). Связаться с автором можно по адресу [just@vai-prog.ru](mailto:just@vai-prog.ru).
 
-## 🎨 Тон и стиль (Vibe Check)
+Код распространяется на выбор по [MIT](LICENSE-MIT) или [Apache 2.0](LICENSE-APACHE). [Манифест Kumir3 House](LICENSE.md).
 
-Kumir3 House — это не про скучные лекции. Это про:
-
-* **Мемы и котиков** в комментариях.
-* **BDoc стандарт:** Код должен быть красивым.
-* **Monster Energy:** Топливо для нашего компилятора.
-* **Астольфо:** Наш символ легкости и того, что программирование — это творчество!
-
----
-
-## 🚀 Наш Roadmap (Путь к звездам)
-
-1. Сравнить вывод, ошибки и коды завершения компилятора и интерпретатора на учебном корпусе.
-2. Добавить разрешение имён и проверку типов по KITE 2 и 4.
-3. Расширить перебор коллекций и реализовать передачу аргументов по ссылке в Rust-бэкенде.
-4. Расширить поддержку библиотек и инструментов разработки.
-
----
-
-## ⚖️ Лицензия (License)
-
-Проект **Kumir 3 | CoreLibrary** распространяется под эгидой **KUL (Kumir Universal License)**.
-
-Мы ценим свободу и безопасность, поэтому проект лицензирован на ваш выбор (dual-licensed) под управлением:
-
-* **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE) или [http://www.apache.org](http://www.apache.org))
-* **MIT license** ([LICENSE-MIT](LICENSE-MIT) или [http://opensource.org](http://opensource.org))
-
-> [!TIP]
-> **Простыми словами:** вы можете свободно использовать, изменять и распространять этот код (даже в коммерческих целях), при условии сохранения уведомления об авторстве. И не забудьте про **"Кодекс Дома"** в основном файле лицензии — котики сами себя не погладят! 🐾
-
----
-
-## 🤝 Присоединяйся к движу!
-
-Если у тебя есть идеи, мемы или ты нашел баг — заходи, мы рады всем!
-
-1. **Читай:** [CONTRIBUTING.md](CONTRIBUTING.md) (как не сломать коту лапки).
-2. **Смейся:** [FAQ (ЧаВо)](arch/ru/ЧаВо.md).
-3. **Общайся:** Наш уютный **[Telegram-чат](https://t.me/kumir3com)**. Там все апдейты, спойлеры и ламповая атмосфера.
-
-Ставь **звездочку ⭐**, бахай Monster и погнали делать Кумир великим снова!
-
----
-
-<div align="center">
-<small><b>Kumir3 House: Пишем код, мурчим в терминале.</b></small>
-
-<small>Обновлено: 2026-06-18 | Сделано с ❤️ и 🦀</small>
-</div>
+<p align="center"><a href="CHANGELOG.md">История изменений</a> · <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml">Состояние сборки</a> · <a href="EN.CONTRIBUTING.md">Contributing in English</a></p>

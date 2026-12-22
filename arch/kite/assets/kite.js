@@ -48,8 +48,9 @@
       acceptNode: (n) => {
         if (!n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
         const p = n.parentNode;
-        if (p && /^(MARK|SCRIPT|STYLE)$/.test(p.nodeName))
+        if (p && p.closest("mark, script, style"))
           return NodeFilter.FILTER_REJECT;
+        rx.lastIndex = 0;
         return rx.test(n.nodeValue)
           ? NodeFilter.FILTER_ACCEPT
           : NodeFilter.FILTER_REJECT;
@@ -104,7 +105,10 @@
         const targetEl = document.getElementById(targetId);
         if (targetEl) {
           e.preventDefault();
-          targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          targetEl.scrollIntoView({
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+            block: "start",
+          });
           history.pushState(null, null, `#${targetId}`);
         }
       });
@@ -123,7 +127,7 @@
         h.id =
           slug(h.textContent) || `s-${Math.random().toString(36).slice(2, 7)}`;
       const sec = h.closest(".kite-section");
-      if (sec && !sec.id) sec.id = h.id;
+      if (sec && !sec.id) sec.id = `section-${h.id}`;
     });
 
     const toc = article.querySelector("nav.kite-toc");
@@ -135,8 +139,10 @@
         article.querySelectorAll(".kite-section h2").forEach((h) => {
           const li = el("li");
           const a = el("a");
-          a.href = `#${h.id}`;
-          a.textContent = h.textContent;
+          a.href = `#${h.closest(".kite-section").id}`;
+          const title = h.cloneNode(true);
+          title.querySelectorAll(".kite-badge").forEach((badge) => badge.remove());
+          a.textContent = title.textContent.trim();
           li.appendChild(a);
           ol.appendChild(li);
         });
@@ -152,6 +158,8 @@
           const hit =
             !q || sec.textContent.toLowerCase().includes(q.toLowerCase());
           sec.classList.toggle("is-hidden", !hit);
+          const link = toc.querySelector(`a[href="#${CSS.escape(sec.id)}"]`);
+          link?.closest("li")?.classList.toggle("is-hidden", !hit);
           if (hit) {
             anyVisible = true;
             if (q) highlight(sec, q);
@@ -199,7 +207,10 @@
     const search = makeSearch("Поиск по KITE…", (q) => {
       let any = false;
       cards.forEach((c) => {
-        const hit = !q || c.textContent.toLowerCase().includes(q.toLowerCase());
+        const number = q.match(/^(?:kite\s*)?0*(\d+)$/i);
+        const hit = number
+          ? Number(c.querySelector(".kite-card-num").textContent) === Number(number[1])
+          : c.textContent.toLowerCase().includes(q.toLowerCase());
         c.classList.toggle("is-hidden", !hit);
         if (hit) any = true;
       });
@@ -211,7 +222,7 @@
 
   // --- THEME SYSTEM ---
   const THEMES = [
-    { id: "original",     label: "KITE Standard",       accent: "#ebb353", path: null },
+    { id: "original",     label: "KITE Standard",       accent: "#ffacd6", path: null },
     { id: "material1",    label: "Material Design 1",    accent: "#FF7043", path: "themes/kite-material1.css" },
     { id: "material2",    label: "Material Design 2",    accent: "#FFAB91", path: "themes/kite-material2.css" },
     { id: "material3",    label: "Material You (M3)",    accent: "#ffb59f", path: "themes/kite-material3.css" },
@@ -359,7 +370,9 @@
     });
 
     bar.appendChild(customBtn);
-    document.body.append(bar, panel);
+    const mast = document.querySelector("body > .kite .kite-mast");
+    (mast || document.body).append(bar);
+    document.body.append(panel);
 
     // Initial Load
     let savedId = "original";

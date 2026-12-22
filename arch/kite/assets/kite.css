@@ -1,48 +1,15 @@
-/* =============================================================================
- * KITE — SHARED STYLESHEET
- * =============================================================================
- * Living-standard lane: a modern technical-specification aesthetic for the
- * Kumir 3 language standard. Monospace-anchored structural voice, warm graphite
- * dark surfaces, amber (saffron/chalk-warm) primary signal, cool cyan for
- * interactive affordances. Reads like a beautifully-engineered standard.
- *
- * Default theme lives here. Alt themes override the --kite-* custom properties
- * (and a few selectors) via assets/themes/kite-<name>.css loaded AFTER this
- * file. Never rename the custom-property contract below — the alt themes and
- * kite.js depend on it.
- *
- * Vocabulary (all injected/consumed by kite.js — keep every class styled):
- *   kite-header, kite-eyebrow, kite-meta, kite-status, kite-toc, kite-section,
- *   kite-callout, kite-callout-title, kite-code, kite-table, kite-badge,
- *   kite-grid/kite-card, kite-footer, kite-search, kite-hit, kite-empty,
- *   kite-theme-bar/-swatch/-sep/-custom-btn/-panel (injected by kite.js).
- * ========================================================================= */
-
-@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
-
-/* ── Variables: KITE Standard (default) ────────────────────────────────────
- * Palette expressed in OKLCH for perceptual evenness; committed warm-graphite
- * dark with amber primary + cool-cyan secondary. Contrast verified ≥6.5:1 for
- * all foreground roles against both --kite-bg and --kite-surface.
- * ------------------------------------------------------------------------- */
+/* KITE reader. Alternate themes override the same --kite-* properties. */
 .kite {
-    /* Surfaces — warm near-black graphite (neutral-warm, very low chroma) */
-    --kite-bg: oklch(0.178 0.005 60); /* #13110f */
-    --kite-surface: oklch(0.216 0.007 64); /* #1c1916 */
-    --kite-surface-2: oklch(0.255 0.009 66); /* #26221e */
-    --kite-border: oklch(0.305 0.01 66); /* #332e2a */
-
-    /* Ink — warm off-white, headings brighter */
-    --kite-text: oklch(0.9 0.01 75); /* #e2ddd7 · 14:1 on bg */
-    --kite-text-dim: oklch(0.68 0.013 72); /* #9d9790 · 6.5:1 on bg */
-    --kite-heading: oklch(0.965 0.008 80); /* #f6f3ee · 17:1 on bg */
-
-    /* Signals — saffron amber is the primary structural voice; a quiet, muted
-     * signal-blue is reserved for links/interactive affordances only. They are
-     * never mixed into one gradient — warmth leads, cool supports. */
-    --kite-accent: oklch(0.795 0.125 72); /* #eeae5a saffron amber */
-    --kite-accent-2: oklch(0.72 0.095 245); /* #70abdc muted signal-blue */
-    --kite-pink: oklch(0.76 0.115 350); /* #e892bb dusty pink */
+    --kite-bg: #141625;
+    --kite-surface: #1c1f32;
+    --kite-surface-2: #262a41;
+    --kite-border: #393e59;
+    --kite-text: #e3e5f6;
+    --kite-text-dim: #b3b8d5;
+    --kite-heading: #f5f4ff;
+    --kite-accent: #ffacd6;
+    --kite-accent-2: #9edcff;
+    --kite-pink: #ffacd6;
 
     /* Semantic status — retuned into the new palette */
     --kite-green: oklch(0.775 0.115 155); /* #76cc95 */
@@ -80,8 +47,8 @@
     --icon-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='4' y1='12' x2='19' y2='12'/%3E%3Cpolyline points='13 6 19 12 13 18'/%3E%3C/svg%3E");
 
     /* Typography */
-    --kite-font: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif;
-    --kite-font-sans: "Hanken Grotesk", system-ui, sans-serif;
+    --kite-font: "Segoe UI", system-ui, sans-serif;
+    --kite-font-sans: "Segoe UI", system-ui, sans-serif;
     --kite-mono: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas,
         monospace;
 
@@ -98,7 +65,7 @@
     box-sizing: border-box;
     max-width: 68rem;
     margin: 0 auto;
-    padding: clamp(1.5rem, 1rem + 2.4vw, 3.25rem) clamp(1rem, 0.4rem + 3vw, 2.5rem)
+    padding: 1.25rem clamp(1rem, 0.4rem + 3vw, 2.5rem)
         5rem;
     background: var(--kite-bg);
     color: var(--kite-text);
@@ -121,7 +88,7 @@ html:has(> body > .kite),
 body:has(> .kite) {
     margin: 0;
     min-height: 100vh;
-    background: #13110f; /* keep in sync with --kite-bg */
+    background: #141625; /* keep in sync with --kite-bg */
 }
 body:has(> .kite) > .kite {
     max-width: 72rem;
@@ -262,43 +229,113 @@ body:has(> .kite) > .kite {
 }
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
+.kite-mast {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.8rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--kite-border);
+}
+.kite-mast a {
+    color: var(--kite-accent);
+    font-size: 1.25rem;
+    font-weight: 800;
+    border: 0;
+}
+.kite-mast span {
+    font-weight: 500;
+    color: var(--kite-text-dim);
+}
 .kite-header {
-    position: relative;
-    border: 1px solid var(--kite-border);
-    border-radius: var(--kite-radius);
+    padding: clamp(1.5rem, 4vw, 3.5rem) 0;
+}
+.kite-record summary {
+    cursor: pointer;
+    color: var(--kite-text-dim);
+    font-size: 0.9rem;
+}
+.kite-record .kite-status {
+    margin-right: .5rem;
+}
+.kite-record[open] summary {
+    margin-bottom: 1rem;
+}
+.kite-example {
+    margin-block: 2rem;
+    padding: 1.25rem;
     background: var(--kite-surface);
-    padding: clamp(1.5rem, 1rem + 2vw, 2.4rem);
-    margin-bottom: 2.5rem;
-    overflow: hidden;
-    box-shadow: var(--kite-shadow);
+    border-inline-start: .2rem solid var(--kite-accent);
 }
-/* Top hairline — a single amber signal that fades out. No two-tone gradient. */
-.kite-header::before {
+.kite-example p {
+    margin: .5rem 0;
+}
+.kite .kite-cover {
+    position: relative;
+    isolation: isolate;
+    padding-right: 33%;
+}
+.kite .kite-cover::after {
     content: "";
     position: absolute;
-    inset: 0 0 auto 0;
-    height: 2px;
-    background: linear-gradient(
-        90deg,
-        var(--kite-accent) 0%,
-        color-mix(in oklab, var(--kite-accent) 55%, transparent) 32%,
-        transparent 82%
-    );
-}
-/* Faint corner glow — atmospheric, not decorative noise */
-.kite-header::after {
-    content: "";
-    position: absolute;
-    bottom: -40px;
-    right: -40px;
-    width: 220px;
-    height: 220px;
-    background: radial-gradient(
-        circle at center,
-        var(--kite-accent-soft) 0%,
-        transparent 68%
-    );
+    inset: 6% 0 6% auto;
+    width: 32%;
+    background: url(kite.png) center / min(70%, 205px) auto no-repeat,
+        radial-gradient(var(--kite-border) 1px, transparent 1.5px) center / 17px 17px;
+    z-index: -1;
     pointer-events: none;
+}
+.kite-cover h1 {
+    font-size: clamp(2rem, 5vw, 4.5rem);
+    line-height: 1.04;
+}
+.kite-cover nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.4rem;
+    font-weight: 600;
+}
+.kite {
+    overflow-wrap: anywhere;
+}
+.kite h2 {
+    display: block;
+}
+.kite .kite-toc a::before {
+    content: none;
+}
+.kite .kite-toc ol {
+    max-width: none;
+    padding: 0;
+}
+.kite .kite-toc a {
+    padding: .35rem;
+}
+.kite .kite-header h1 {
+    max-width: 27ch;
+    text-wrap: balance;
+}
+.kite .kite-header > p {
+    font-size: 1.1rem;
+    color: var(--kite-text-dim);
+}
+.kite .kite-meta dt {
+    white-space: normal;
+}
+.kite .kite-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.kite .kite-code, .kite pre {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-wrap: normal;
+}
+.kite .kite-table {
+    overflow-wrap: normal;
+}
+.kite .kite-footer {
+    flex-wrap: wrap;
 }
 .kite-eyebrow {
     font-family: var(--kite-mono);
@@ -831,7 +868,7 @@ body:has(> .kite) > .kite {
  * .kite-card (so kite.js search keeps filtering it), styled as a spec-list row
  * with a large monospace number, title, type eyebrow, summary and status pill. */
 .kite-register {
-    margin: 2.5rem 0 0;
+    margin: 1rem 0 0;
     border: 1px solid var(--kite-border);
     border-radius: var(--kite-radius);
     overflow: hidden;
@@ -856,9 +893,9 @@ body:has(> .kite) > .kite {
 .kite-register .kite-card.is-hidden {
     display: none;
 }
-.kite-register .kite-card-link {
+.kite-register a.kite-card-link {
     display: grid;
-    grid-template-columns: 3.4rem 1fr auto;
+    grid-template-columns: 3.4rem minmax(0,1fr) auto;
     align-items: baseline;
     gap: 0.35rem 1.4rem;
     padding: 1.15rem clamp(1rem, 0.5rem + 1.5vw, 1.7rem);
@@ -1009,9 +1046,7 @@ body:has(> .kite) > .kite {
 
 /* ── Theme Bar (injected by kite.js into <body>, position:fixed) ──────────── */
 .kite-theme-bar {
-    position: fixed;
-    top: 1rem;
-    right: 1.2rem;
+    position: static;
     z-index: 9000;
     display: flex;
     align-items: center;
@@ -1115,7 +1150,7 @@ body:has(> .kite) > .kite {
     display: block;
 }
 .kite-theme-panel-label {
-    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, sans-serif;
     font-size: 0.72rem;
     color: #9d9790;
     font-weight: 600;
@@ -1129,7 +1164,7 @@ body:has(> .kite) > .kite {
     font-family: "JetBrains Mono", monospace;
     font-size: 0.78rem;
     color: #e2ddd7;
-    background: #13110f;
+    background: #141625;
     border: 1px solid #332e2a;
     border-radius: 6px;
     padding: 0.55rem 0.7rem;
@@ -1153,7 +1188,7 @@ body:has(> .kite) > .kite {
     gap: 0.5rem;
 }
 .kite-theme-panel-apply {
-    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, sans-serif;
     font-size: 0.82rem;
     font-weight: 600;
     color: #211a10;
@@ -1173,7 +1208,7 @@ body:has(> .kite) > .kite {
     transform: scale(0.98);
 }
 .kite-theme-panel-clear {
-    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, sans-serif;
     font-size: 0.82rem;
     font-weight: 500;
     color: #9d9790;
@@ -1210,8 +1245,8 @@ body:has(> .kite) > .kite {
     .kite-meta dt {
         margin-top: 0.5rem;
     }
-    .kite-register .kite-card-link {
-        grid-template-columns: 2.6rem 1fr;
+    .kite-register a.kite-card-link {
+        grid-template-columns: 1.8rem minmax(0,1fr);
         gap: 0.25rem 1rem;
     }
     .kite-register .kite-card .kite-status {
@@ -1223,9 +1258,29 @@ body:has(> .kite) > .kite {
     .kite-register .kite-card-num {
         font-size: 1.3rem;
     }
-    .kite-theme-bar,
-    .kite-theme-panel {
-        display: none !important;
+    .kite .kite-cover {
+        padding-right: 0;
+    }
+    .kite .kite-cover h1 {
+        width: 76%;
+        font-size: clamp(1.65rem, 7vw, 2.4rem);
+    }
+    .kite .kite-cover::after {
+        inset: 1.7rem 0 auto auto;
+        width: 24%;
+        height: 5rem;
+        background-size: contain, 12px 12px;
+    }
+    .kite .kite-toc {
+        padding: 1rem;
+    }
+    .kite-register .kite-card .kite-card-type {
+        display: block;
+        margin: .45rem 0;
+        white-space: normal;
+    }
+    .kite .kite-theme-panel {
+        max-width: calc(100vw - 2rem);
     }
 }
 
@@ -1241,4 +1296,51 @@ body:has(> .kite) > .kite {
         animation-iteration-count: 1 !important;
         scroll-behavior: auto !important;
     }
+}
+.kite-mast .kite-theme-bar {
+    background: var(--kite-surface);
+    border-color: var(--kite-border);
+    box-shadow: none;
+    padding: .6rem .9rem;
+    max-width: 100%;
+}
+.kite-mast .kite-theme-label {
+    color: var(--kite-text-dim);
+}
+.kite-mast .kite-theme-swatch {
+    width: 1rem;
+    height: 1rem;
+}
+.kite .kite-register .kite-card-num {
+    color: var(--kite-accent);
+}
+.kite .kite-register .kite-card h3 {
+    line-height: 1.4;
+}
+.kite .kite-section {
+    scroll-margin-top: 1.5rem;
+}
+@media (max-width: 480px) {
+    .kite-mast .kite-theme-label, .kite-mast .kite-theme-sep {
+        display: none;
+    }
+    .kite-mast .kite-theme-bar {
+        padding: .5rem;
+    }
+    .kite-mast a {
+        font-size: 1rem;
+    }
+    .kite .kite-theme-panel {
+        right: 1rem;
+        top: 6.5rem;
+    }
+}
+.kite[data-kite] > .kite-header {
+    padding-top: 0;
+}
+.kite-header .kite-mast {
+    margin-bottom: 2rem;
+}
+.kite:has(.kite-cover) .kite-section {
+    margin-top: 0;
 }
