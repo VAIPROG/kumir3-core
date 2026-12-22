@@ -9,11 +9,11 @@
   <!-- ───────────────────────── ШАПКА ───────────────────────── -->
   <header class="kite-header">
     <div class="kite-mast">
-      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <a class="kite-home" href="./index.html">Все KITE</a>
       <nav class="kite-pager" aria-label="Документы серии">
 
         <a href="#contents" aria-label="Содержание KITE 0">KITE 0</a>
-        <a rel="next" href="./KITE-0001-language-overview.html" aria-label="Следующий документ, KITE 1">1 →</a>
+        <a rel="next" href="./KITE-0001-language-overview.html" aria-label="Следующий документ, KITE 1">1</a>
       </nav>
     </div>
     <span class="kite-eyebrow">KITE 0 · Процесс / Мета</span>
@@ -27,9 +27,9 @@
       <dt>Тип</dt>              <dd>Процесс / Мета</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-stable">Active</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>2.1.0</dd>
+      <dt>Версия документа</dt> <dd>2.2.0</dd>
       <dt>Создан</dt>           <dd>2026-05-30</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-22</dd>
     </dl>
     </details>
   </header>
@@ -314,6 +314,7 @@
       <li><span class="kite-status is-experimental">Experimental</span> —
         <strong>экспериментальный</strong>. Документ принят, описанное в нём поведение
         доступно, но формулировки и детали ещё уточняются.</li>
+      <li><span class="kite-status is-approved">APPROVED</span> означает, что проект утвердил содержание документа как целевое поведение. Реализация в каждом режиме и стабильность отдельных функций учитываются отдельно. Для проверки соответствия указывают номер KITE, версию и тест.</li>
       <li><span class="kite-status is-stable">Active</span> — <strong>действующий</strong>.
         Документ является нормой; изменения проходят порядок §&nbsp;9.</li>
       <li><span class="kite-status is-withdrawn">Withdrawn</span> — <strong>отозванный</strong>.
@@ -326,7 +327,7 @@
 
     <h3>4.2. Переходы</h3>
     <p>
-      Draft&nbsp;→&nbsp;Experimental&nbsp;→&nbsp;Active — обычный путь документа.
+      Обычный путь начинается с Draft. После обсуждения документ можно утвердить со статусом APPROVED. Экспериментальную реализацию можно опубликовать раньше со статусом Experimental. Статус Active означает, что правила вступили в силу. Действующие документы сохраняют свой статус.
       Любой статус МОЖЕТ перейти в Withdrawn. Обратные переходы из Withdrawn не выполняются:
       возврат к отозванной идее оформляется новым документом с новым номером.
     </p>
@@ -654,7 +655,8 @@
       <li>Создаётся файл по образцу §&nbsp;8.1 со статусом
         <span class="kite-status is-draft">Draft</span>, объявленным типом и полной шапкой.</li>
       <li>Документ наполняется по обязательному скелету своего типа (§&nbsp;3).</li>
-      <li>После рассмотрения статус переводится в
+      <li>После рассмотрения возможны статусы
+        <span class="kite-status is-approved">APPROVED</span>,
         <span class="kite-status is-experimental">Experimental</span> или
         <span class="kite-status is-stable">Active</span>, а запись добавляется в реестр
         (§&nbsp;10).</li>
@@ -687,6 +689,7 @@
     <p>
       При расхождении между документами приоритет имеет документ со статусом
       <span class="kite-status is-stable">Active</span> перед
+      <span class="kite-status is-approved">APPROVED</span>, затем
       <span class="kite-status is-experimental">Experimental</span> и
       <span class="kite-status is-draft">Draft</span>, а Спецификация — перед Руководством и
       Предложением. Расхождение между двумя действующими Спецификациями устраняется правкой,
@@ -718,9 +721,9 @@
           <tr><td>KITE 13</td><td><a href="./KITE-0013-expression-semantics.html">Семантика выражений и модель вычисления</a></td><td>Спецификация</td><td><span class="kite-status is-draft">Draft</span></td></tr>
           <tr><td>KITE 14</td><td><a href="./KITE-0014-error-handling.html">Обработка ошибок</a></td><td>Спецификация</td><td><span class="kite-status is-draft">Draft</span></td></tr>
           <tr><td>KITE 15</td><td><a href="./KITE-0015-modules.html">Модули, импорты и пространства имён</a></td><td>Спецификация</td><td><span class="kite-status is-draft">Draft</span></td></tr>
-          <tr><td>KITE 16</td><td><a href="./KITE-0016-stdlib.html">Каталог стандартной библиотеки</a></td><td>Справочник</td><td><span class="kite-status is-draft">Draft</span></td></tr>
+          <tr><td>KITE 16</td><td><a href="./KITE-0016-stdlib.html">Каталог стандартной библиотеки</a></td><td>Справочник</td><td><span class="kite-status is-approved">APPROVED</span></td></tr>
           <tr><td>KITE 17</td><td><a href="./KITE-0017-executors.html">Исполнители</a></td><td>Предложение</td><td><span class="kite-status is-draft">Draft</span></td></tr>
-          <tr><td>KITE 18</td><td><a href="./KITE-0018-testing.html">Тестирование и учебный корпус программ</a></td><td>Спецификация</td><td><span class="kite-status is-draft">Draft</span></td></tr>
+          <tr><td>KITE 18</td><td><a href="./KITE-0018-testing.html">Тестирование и учебный корпус программ</a></td><td>Спецификация</td><td><span class="kite-status is-approved">APPROVED</span></td></tr>
           <tr><td>KITE 19</td><td><a href="./KITE-0019-http-api.html">HTTP API и JSON</a></td><td>Руководство</td><td><span class="kite-status is-draft">Draft</span></td></tr>
           <tr><td>KITE 20</td><td><a href="./KITE-0020-databases.html">SQLite и PostgreSQL</a></td><td>Предложение</td><td><span class="kite-status is-draft">Draft</span></td></tr>
         </tbody>
@@ -740,7 +743,7 @@
     <a href="./index.html">Все документы</a>
 
     <span>KITE 0 · Стандарт KITE</span>
-    <span>Kumir3 House · 2026-12-21</span>
+    <span>Kumir3 House · 2026-12-22</span>
   </footer>
 
 </article>

@@ -4,6 +4,17 @@
 
 <h1 align="center">Кумир 3</h1>
 
+<p align="center">
+  <a href="https://rust-lang.org/"><img src="https://img.shields.io/badge/Made_with-Rust-ffac91?style=for-the-badge&amp;logo=rust&amp;logoColor=white" alt="Написано на Rust"></a>
+  <a href=".github/assets/astolfo-house.webp"><img src="https://img.shields.io/badge/Mascot-Astolfo-ffadd7?style=for-the-badge" alt="Mascot Astolfo"></a>
+  <a href="https://www.monsterenergy.com/"><img src="https://img.shields.io/badge/Powered_by-Monster_Energy-b8edaa?style=for-the-badge" alt="Powered by Monster Energy"></a>
+  <a href="https://t.me/kumir3com"><img src="https://img.shields.io/badge/Telegram-Join_chat-87cefa?style=for-the-badge&amp;logo=telegram&amp;logoColor=white" alt="Telegram"></a>
+  <br>
+  <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev"><img src="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml/badge.svg?branch=dev" alt="CI · dev"></a>
+  <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/pages.yml?query=branch%3Adev"><img src="https://github.com/VAIPROG/kumir3-core/actions/workflows/pages.yml/badge.svg?branch=dev" alt="KITE · dev"></a>
+  <a href="https://github.com/VAIPROG/kumir3-core/releases"><img src="https://img.shields.io/github/v/release/VAIPROG/kumir3-core?include_prereleases&amp;color=cb87ff" alt="Свежая версия"></a>
+</p>
+
 <p align="center"><strong>Алгоритмы по-русски. Интерпретатор и компилятор на Rust.</strong></p>
 
 <p align="center">
@@ -18,7 +29,7 @@
 
 Звучит как рофл? Немного. Но мы всерьёз хотим, чтобы **Кумир 3 стал звездой PROD 26/27**. Представь защиту. Жюри спрашивает, на чём написан бэкенд. Ты открываешь файл, а там `алг главный`.
 
-Если ты готовишься к [PROD](https://prodcontest.com/), **попробуй Кумир хотя бы на одну олимпиаду**. Для начала напиши на нём одну тренировочную задачу. Или возьми [наш сервер](examples/backend/api.kum) и добавь маршрут, которого тебе не хватает. Если пришлось переходить на другой язык, нам особенно интересно, на какой строчке это случилось.
+Если ты готовишься к международной олимпиаде [PROD](https://prodcontest.com/), **попробуй Кумир хотя бы на одну олимпиаду**. Для начала напиши на нём одну тренировочную задачу. Или возьми [наш сервер](examples/backend/api.kum) и добавь маршрут, которого тебе не хватает. Если пришлось переходить на другой язык, нам особенно интересно, на какой строчке это случилось.
 
 [Залетай в чат](https://t.me/kumir3com) с фразой «Я на арену». Расскажи, что собираешься делать. Нам нужны и те, кто пишет ядро, и те, кто впервые открыл файл `.kum`.
 
@@ -211,6 +222,10 @@ python3 -m http.server 7000 --bind 127.0.0.1 --directory target/kite-site
 
 ## <img src=".github/assets/emoji/ferris.png" width="42" alt=""> Сборка ядра
 
+<p align="center">
+  <a href="https://github.com/stvlynn/spines"><img src=".github/assets/stack.svg" width="320" alt="Rust · Docker · GitHub"></a>
+</p>
+
 Установи [rustup](https://rustup.rs/). Версию Rust задаёт [rust-toolchain.toml](rust-toolchain.toml). Для сетевой библиотеки на Windows также нужен [NASM](https://www.nasm.us/).
 
 ```sh
@@ -255,12 +270,18 @@ cargo test -p kumir3-interpreter --test corpus --locked -- --nocapture
 
 ## <img src=".github/assets/emoji/monster.png" width="42" alt=""> Кто всё это придумал
 
-Я Вадим, в сети VAIPROG. В школе мы пишем алгоритмы на русском. Мне захотелось оставить знакомые `алг`, `нач` и `кон` и посмотреть, насколько далеко с ними можно зайти. Сейчас один из ответов на этот вопрос открывается в браузере на порту 8080.
+Я Вадим, в сети VAIPROG. Всё началось с шутки. А что, если взять школьный Кумир, переписать его на Rust и пойти с ним на PROD?
+
+Поначалу мне хватило бы того, что программа с `алг`, `нач` и `кон` вообще запустится. Потом захотелось собрать её в отдельный файл. А однажды я открыл в браузере `localhost:8080` и получил ответ от сервера, написанного на Кумире.
+
+В этот момент шутка зашла слишком далеко, чтобы вот так взять и бросить проект. Теперь мне хочется увидеть, что на этом языке напишешь ты.
 
 Кумир 3 развивается независимо от авторов классического [КуМира](https://www.niisi.ru/). Спасибо им за язык, на котором многие из нас написали первый цикл.
 
 <details>
 <summary>Почему в репозитории столько розового?</summary>
+
+Кто-то однажды сказал, что «на Rust пишут только фембои». Я понимаю, что это мем, но тейк был слишком хорош, чтобы оставить его в том чате. Так у нас и сложилось комбо **Астольфо × Rust × Кумир**. Теперь у школьного языка две розовые обложки, а у краба на ноутбуке Астольфо есть собственный стикер.
 
 **Из журнала расследований Kumir House. Дело о пропавшем тесте.**
 

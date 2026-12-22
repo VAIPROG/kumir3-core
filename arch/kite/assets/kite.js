@@ -3,7 +3,7 @@
  * =============================================================================
  * Modern ES6+ implementation.
  * Adds: heading IDs, auto TOC, smooth scroll, scrollspy, in-page search,
- * card filtering, keyboard accessibility, and floating theme switcher.
+ * card filtering, keyboard accessibility, and theme picker.
  * ========================================================================= */
 (() => {
   "use strict";
@@ -213,7 +213,7 @@
     star.src = "./assets/stars.png";
     star.width = star.height = 32;
     star.alt = "";
-    const filters = ["Все", "Active", "Experimental", "Draft"];
+    const filters = ["Все", "Active", "APPROVED", "Experimental", "Draft"];
     let active = filters[0];
     const filter = () => {
       const q = search.querySelector("input").value.trim().toLowerCase();
@@ -306,184 +306,117 @@
     }
   };
 
-  // --- THEME SYSTEM ---
+  // Built-in themes are local stylesheets. User CSS is opt-in.
   const THEMES = [
-    { id: "original",     label: "KITE Standard",       accent: "#ffacd6", path: null },
-    { id: "material1",    label: "Material Design 1",    accent: "#FF7043", path: "themes/kite-material1.css" },
-    { id: "material2",    label: "Material Design 2",    accent: "#FFAB91", path: "themes/kite-material2.css" },
-    { id: "material3",    label: "Material You (M3)",    accent: "#ffb59f", path: "themes/kite-material3.css" },
-    { id: "shadcn",       label: "shadcn/ui",            accent: "#E4E4E7", path: "themes/kite-shadcn.css" },
-    { id: "tokyo-night",  label: "Tokyo Night",          accent: "#7aa2f7", path: "themes/kite-tokyo-night.css" },
+    ["original", "KITE Standard", "#ffacd6"],
+    ["material1", "Material Design 1", "#ff7043"],
+    ["material2", "Material Design 2", "#bb86fc"],
+    ["material3", "Material Design 3", "#d0bcff"],
+    ["shadcn", "shadcn/ui · Zinc", "#e4e4e7"],
+    ["tokyo-night", "Tokyo Night", "#7aa2f7"],
+    ["zed-miku", "Zed · Hatsune Miku", "#39c5bb"],
   ];
 
-  const THEME_KEY = "kite-theme";
-  const CUSTOM_URL_KEY = "kite-theme-custom-url";
-  const LINK_ID = "kite-theme-override";
-
-  const getAssetBase = () => {
-    const link = document.querySelector('link[href*="kite.css"]');
-    return link
-      ? link.href.slice(0, link.href.lastIndexOf("/") + 1)
-      : "./assets/";
-  };
-
-  const loadThemeHref = (href) => {
-    let existing = document.getElementById(LINK_ID);
-    if (!href) {
-      if (existing) existing.remove();
-      return;
-    }
-    if (!existing) {
-      existing = document.createElement("link");
-      existing.rel = "stylesheet";
-      existing.id = LINK_ID;
-      const after = document.querySelector('link[href*="kite.css"]');
-      after && after.parentNode
-        ? after.parentNode.insertBefore(existing, after.nextSibling)
-        : document.head.appendChild(existing);
-    }
-    existing.href = href;
-  };
-
-  const applyTheme = (themeId, customUrl) => {
-    const theme = THEMES.find((t) => t.id === themeId);
-    const bar = document.getElementById("kite-theme-bar");
-
-    if (bar) {
-      bar.querySelectorAll(".kite-theme-swatch").forEach((sw) => {
-        sw.classList.toggle("is-active", sw.dataset.themeId === themeId);
-      });
-      const customBtn = bar.querySelector(".kite-theme-custom-btn");
-      if (customBtn)
-        customBtn.classList.toggle("is-active", themeId === "custom");
-    }
-
-    if (themeId === "custom" && customUrl) {
-      loadThemeHref(customUrl);
-      try {
-        localStorage.setItem(THEME_KEY, "custom");
-        localStorage.setItem(CUSTOM_URL_KEY, customUrl);
-      } catch (e) {}
-    } else if (theme) {
-      const href = theme.path ? getAssetBase() + theme.path : null;
-      loadThemeHref(href);
-      try {
-        localStorage.setItem(THEME_KEY, themeId);
-        localStorage.removeItem(CUSTOM_URL_KEY);
-      } catch (e) {}
-    }
-  };
-
   const initThemes = () => {
-    if (!document.querySelector("body > .kite")) return;
-
+    const mast = document.querySelector("body > .kite .kite-mast");
+    if (!mast) return;
+    const picker = el("details", "kite-picker");
+    const summary = el("summary", null, "Тема");
     const bar = el("div", "kite-theme-bar");
     bar.id = "kite-theme-bar";
+    bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Выбор темы");
-
-    bar.appendChild(el("span", "kite-theme-label", "Тема"));
-    bar.appendChild(el("span", "kite-theme-sep"));
-
-    const swatchRow = el("div", "kite-theme-swatches");
-    THEMES.forEach((theme) => {
-      const btn = el("button", "kite-theme-swatch");
-      btn.dataset.themeId = theme.id;
-      btn.title = theme.label;
-      btn.style.backgroundColor = theme.accent;
-      btn.style.color = theme.accent;
-      btn.setAttribute("aria-label", theme.label);
-      btn.addEventListener("click", () => {
-        panel.classList.remove("is-open");
-        applyTheme(theme.id, null);
-      });
-      swatchRow.appendChild(btn);
-    });
-    bar.appendChild(swatchRow);
-    bar.appendChild(el("span", "kite-theme-sep"));
-
-    const customBtn = el(
-      "button",
-      "kite-theme-custom-btn",
-      '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-    );
-    customBtn.title = "Своя тема (CSS URL)";
-    customBtn.setAttribute("aria-label", "Загрузить свою тему");
-
-    const panel = el("div", "kite-theme-panel");
-    panel.appendChild(el("span", "kite-theme-panel-label", "URL своей темы"));
-
-    const urlInput = el("input");
-    urlInput.type = "url";
-    urlInput.placeholder = "https://example.com/my-theme.css";
-    try {
-      urlInput.value = localStorage.getItem(CUSTOM_URL_KEY) || "";
-    } catch (e) {}
-
-    const actions = el("div", "kite-theme-panel-actions");
-    const applyBtn = el("button", "kite-theme-panel-apply", "Применить");
-    const clearBtn = el("button", "kite-theme-panel-clear", "Сбросить");
-
-    applyBtn.addEventListener("click", () => {
-      const url = urlInput.value.trim();
-      if (url) {
-        applyTheme("custom", url);
-        panel.classList.remove("is-open");
-      }
-    });
-
-    clearBtn.addEventListener("click", () => {
-      urlInput.value = "";
-      applyTheme("original", null);
-      panel.classList.remove("is-open");
-    });
-
-    actions.append(applyBtn, clearBtn);
-    panel.append(urlInput, actions);
-
-    customBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      panel.classList.toggle("is-open");
-    });
-
-    // A11y & UX: Close panel on outside click or Escape key
-    document.addEventListener("click", (e) => {
-      if (!bar.contains(e.target) && !panel.contains(e.target)) {
-        panel.classList.remove("is-open");
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") panel.classList.remove("is-open");
-    });
-
-    bar.appendChild(customBtn);
-    const mast = document.querySelector("body > .kite .kite-mast");
-    if (mast) {
-      const picker = el("details", "kite-picker");
-      picker.append(el("summary", null, "Тема"), bar);
-      mast.append(picker);
-      document.addEventListener("click", (event) => {
-        if (!picker.contains(event.target) && !panel.contains(event.target)) picker.open = false;
-      });
-      document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && picker.open) {
-          picker.open = false;
-          picker.querySelector("summary").focus();
+    picker.append(summary, bar);
+    mast.append(picker);
+    const base = document.querySelector('link[href*="kite.css"]').href;
+    const custom = el("details", "kite-custom");
+    const form = el("form", "kite-theme-panel");
+    const input = el("input");
+    input.type = "url";
+    input.required = true;
+    input.placeholder = "https://example.com/theme.css";
+    input.setAttribute("aria-label", "URL своей темы");
+    const save = el("button", null, "Применить");
+    const reset = el("button", null, "Сбросить");
+    reset.type = "button";
+    form.append(input, save, reset);
+    custom.append(el("summary", null, "Своя тема CSS"), form);
+    const error = el("output");
+    const buttons = new Map();
+    let pending;
+    const select = (id, remember = true) => {
+      const href = id === "custom" ? input.value.trim() :
+        id === "original" ? null : new URL(`themes/kite-${id}.css`, base).href;
+      if (pending) pending.remove();
+      error.textContent = "";
+      const commit = (link) => {
+        document.getElementById("kite-theme-override")?.remove();
+        if (link) link.id = "kite-theme-override";
+        pending = null;
+        buttons.forEach((button, key) => {
+          button.setAttribute("aria-pressed", key === id);
+        });
+        custom.classList.toggle("is-active", id === "custom");
+        if (remember) {
+          try {
+            localStorage.setItem("kite-theme", id);
+            if (id === "custom") localStorage.setItem("kite-theme-custom-url", href);
+            else localStorage.removeItem("kite-theme-custom-url");
+          } catch {}
         }
-      });
-    } else {
-      document.body.append(bar);
+      };
+      if (!href) return commit(null);
+      const link = document.createElement("link");
+      pending = link;
+      link.rel = "stylesheet";
+      link.href = href;
+      link.onload = () => { if (link === pending) commit(link); };
+      link.onerror = () => {
+        if (link !== pending) return;
+        link.remove();
+        pending = null;
+        error.textContent = "Не удалось загрузить тему. Проверьте адрес.";
+      };
+      document.head.append(link);
+    };
+    for (const [id, name, color] of THEMES) {
+      const button = el("button", "kite-theme-swatch");
+      button.type = "button";
+      button.dataset.themeId = id;
+      button.style.setProperty("--sample", color);
+      button.textContent = name;
+      button.addEventListener("click", () => select(id));
+      buttons.set(id, button);
+      bar.append(button);
     }
-    document.body.append(panel);
-
-    // Initial Load
-    let savedId = "original";
-    let savedUrl = null;
+    bar.append(custom, error);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      select("custom");
+    });
+    reset.addEventListener("click", () => {
+      input.value = "";
+      select("original");
+    });
+    document.addEventListener("click", (event) => {
+      if (picker.open && !picker.contains(event.target)) picker.open = false;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (picker.open && event.key === "Escape") {
+        picker.open = false;
+        summary.focus();
+      }
+    });
+    picker.addEventListener("toggle", () => {
+      if (!picker.open) custom.open = false;
+    });
+    select("original", false);
     try {
-      savedId = localStorage.getItem(THEME_KEY) || "original";
-      savedUrl = localStorage.getItem(CUSTOM_URL_KEY);
-    } catch (e) {}
-
-    applyTheme(savedId, savedUrl);
+      const saved = localStorage.getItem("kite-theme");
+      input.value = localStorage.getItem("kite-theme-custom-url") || "";
+      if (buttons.has(saved) || (saved === "custom" && input.checkValidity()))
+        select(saved, false);
+    } catch {}
   };
 
   // --- BOOT ---

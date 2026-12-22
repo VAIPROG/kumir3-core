@@ -1,0 +1,44 @@
+@import url("../fonts/inter.css");
+
+:root { --page-bg: #0d0e1a; }
+.kite {
+    --kite-bg: #0d0e1a;
+    --kite-surface: #11121f;
+    --kite-surface-2: #1e2035;
+    --kite-border: #1e2035;
+    --kite-text: #ccd6f6;
+    --kite-text-dim: #a0aed7;
+    --kite-heading: #e3ebff;
+    --kite-accent: #39c5bb;
+    --kite-accent-2: #00e5d6;
+    --kite-radius: 6px;
+    --kite-control: 4px;
+    --kite-font: "Inter", system-ui, sans-serif;
+    --kite-font-sans: var(--kite-font);
+    --kite-shadow: 0 6px 16px #04051480;
+}
+/* VAIPROG/HatsuneMikuEditorTheme • zed/themes/mikuV1.json, Hatsune Miku Dark.
+   Muted body copy is lightened for contrast on panel surfaces. */
+.kite {
+    --kite-pink: #cb87ff;
+    --kite-green: #39c5bb;
+    --kite-orange: #ffbf12;
+    --kite-red: #ff6a88;
+}
+.kite .kite-mast, .kite .kite-register, .kite .kite-code, .kite .kite-filters button {
+    font-family: var(--kite-mono);
+}
+.kite .kite-mast { background: #0d0e1a; border-color: #1e2035; }
+.kite .kite-cover { border-radius: 6px; border-color: #1e2035; }
+.kite .kite-cover nav a:first-child { background: #39c5bb; border-radius: 4px; }
+.kite .kite-register .kite-card-type, .kite .kite-section h3 { color: #cb87ff; }
+.kite .kite-theme-bar { background: #161728; }
+.kite .kite-pager a[href="#contents"] {
+    background: #131526;
+    color: #00e5d6;
+    box-shadow: inset 0 -2px #39c5bb;
+}
+.kite .kite-code { background: #0d0e1a; }
+.kite .kite-code[data-lang]::before { color: #39c5bb; background: #131526; }
+.kite .kite-register .kite-card:hover { background: #131526; }
+.kite .kite-toc a.is-active { color: #00e5d6; background: #39c5bb18; }
