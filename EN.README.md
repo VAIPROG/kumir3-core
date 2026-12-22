@@ -1,127 +1,157 @@
-<h1 align="center"><img width="100%" src=".github/assets/kumir3-banner.webp" alt="KUMIR 3 — VAIPROG"></h1>
+<p align="center">
+  <img src=".github/assets/astolfo-prod.webp" width="100%" alt="Kumir 3 at PROD 26/27. Astolfo waves above the city at night.">
+</p>
 
-<div align="center">
-  <img src="https://img.shields.io/badge/Rust-built-orange?style=for-the-badge&logo=rust" alt="Rust built" />
-  <img src="https://img.shields.io/badge/Powered%20by-Monster%20Energy-green?style=for-the-badge" alt="Powered by Monster Energy" />
-  <img src="https://img.shields.io/badge/Mascot-Astolfo-pink?style=for-the-badge" alt="Mascot Astolfo" />
+<h1 align="center">Kumir 3</h1>
+
+<p align="center">
+  <a href="https://rust-lang.org/"><img src="https://img.shields.io/badge/Made_with-Rust-ffac91?style=for-the-badge&amp;logo=rust&amp;logoColor=white" alt="Made with Rust"></a>
+  <a href=".github/assets/astolfo-house.webp"><img src="https://img.shields.io/badge/Mascot-Astolfo-ffadd7?style=for-the-badge" alt="Mascot Astolfo"></a>
+  <a href="https://www.monsterenergy.com/"><img src="https://img.shields.io/badge/Powered_by-Monster_Energy-b8edaa?style=for-the-badge" alt="Powered by Monster Energy"></a>
+  <a href="https://t.me/kumir3com"><img src="https://img.shields.io/badge/Telegram-Join_chat-87cefa?style=for-the-badge&amp;logo=telegram&amp;logoColor=white" alt="Telegram"></a>
   <br>
-  <a href="https://t.me/kumir3com" target="_blank" rel="noopener">
-    <img src="https://img.shields.io/badge/Telegram-Join%20Chat-blue?style=for-the-badge&logo=telegram" alt="Telegram Join Chat" />
-  </a>
-</div>
+  <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev"><img src="https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml/badge.svg?branch=dev" alt="CI · dev"></a>
+  <a href="https://github.com/VAIPROG/kumir3-core/actions/workflows/pages.yml?query=branch%3Adev"><img src="https://github.com/VAIPROG/kumir3-core/actions/workflows/pages.yml/badge.svg?branch=dev" alt="KITE · dev"></a>
+  <a href="https://github.com/VAIPROG/kumir3-core/releases"><img src="https://img.shields.io/github/v/release/VAIPROG/kumir3-core?include_prereleases&amp;color=cb87ff" alt="Latest release"></a>
+</p>
 
----
+<p align="center"><strong>Write algorithms in Russian. Run them with an interpreter or compile a native executable.</strong></p>
 
-> [!IMPORTANT]
-> **Kumir** is an educational programming language originally developed by NIISI "Kurchatovskiy University". This repository is a total **Rust-powered recreation** by Vadim Khristenko (**VAI‑Prog**). If you aren't from the CIS (Commonwealth of Independent States), you might be a bit confused by the Russian keywords, but stay for the memes and the high-performance Rust code! 🦀✨
-> [Русский README.md](README.md)
+<p align="center">
+  <a href="https://github.com/VAIPROG/kumir3-core/releases">Downloads</a> ·
+  <a href="https://vai-rice.space/kumir3-core/">KITE</a> ·
+  <a href="examples/corpus">Practice problems</a> ·
+  <a href="https://t.me/kumir3com">Telegram</a> ·
+  <a href="README.md">Русский</a>
+</p>
 
----
+## <img src=".github/assets/emoji/rush.png" width="42" alt=""> One contest. One very pink language.
 
-> [!CAUTION]
-> **Disclaimer for the Serious Folks:** This project is an independent recreation. We are not legally affiliated with NIISI RAS, though we deeply respect our roots. Original materials can be found here: [NIISI RAS](https://www.niisi.ru/). For any legal inquiries, rights requests, or "where is my merge?" questions, please open an Issue or contact the author at [just@vai-prog.ru](mailto:just@vai-prog.ru).
+Imagine a judge asking what you used for your backend. You share your screen and the first line reads `алг главный`.
 
----
+We want Kumir 3 to be the breakout language of the [International PROD Olympiad for School Students](https://prodcontest.com/eng) in 2026/27. Winning the language arena started as a running joke. We could use your help making it an awkwardly accurate prediction.
 
-## 👋 Hey there! This is the Kumir3 Core (and it's cozy here)
+Try Kumir for **one contest**, even if you switch back afterwards. Start with a practice problem or add a route to [our sample API](examples/backend/api.kum). If you reach for another language halfway through, tell us which line made you switch.
 
-### 🦀 Who's in charge?
+> Check the rules for your round before submitting. Keep contest problems and solutions private. Share a small example you made up yourself when reporting bugs.
 
-My name is **Vadim**, known online as `VAI‑Prog`. You can call me by my handle or just call me to code. I work with `C++`, `Python`, and of course, `Rust` (because *Rewrite it in Rust* is a lifestyle). I'm a student at School 1501, drinking LemonFresh (working my way up to white Monster), and I firmly believe that code should spark joy.
+## <img src=".github/assets/emoji/wink.png" width="42" alt=""> Read your first program
 
-### 🐱 What is this beast?
+Save this as `route.kum` in UTF-8. The program splits a path on the slash and checks whether one of the parts is exactly `api`.
 
-`Kumir` is a legendary algorithmic language that raised generations of students in Russia. It teaches programming without the pain, using native Russian keywords and stripping away the "syntactic sugar" that usually confuses beginners.
+```kumir
+алг главный
+нач
+    лит путь := "Кумир/api"
+    таб лит части := путь.разделить("/")
 
-### 🔄 A bit of history (and why it's all rewritten)
+    вывод части.первая()
+    вывод части.последняя()
+    вывод части.содержит("api")
+кон
+```
 
-The original Kumir was written in `C` and looked... well, like software from the early 2000s. When I took over, my developer instincts kicked in: **"Let's rewrite this in Rust!"**.
-It started as a heavy monolith (a total *bug-fest*), but now we are building **Kumir3 House**—a modular, lightning-fast, and elegant core that literally purrs when you compile.
+```text
+Кумир
+api
+да
+```
 
----
+| Russian | Meaning |
+| --- | --- |
+| `алг главный` | Main algorithm, the entry point |
+| `нач` and `кон` | Begin and end |
+| `лит` and `таб лит` | String and table of strings |
+| `вывод` | Print a value |
+| `первая()`, `последняя()`, `содержит()` | First, last and contains |
+| `да` | True |
 
-[Example HTTP service](examples/backend/api.kum) · [Local API checks and Docker instructions in Russian](docs/PROD.md)
+Try inserting `вывод части.перевернуть().соединить("/")` before `кон`. You get `api/Кумир`. The original table still starts with `Кумир`.
 
-## Build and run
+One detail worth remembering when solving problems is that `части.индекс("api")` returns 2. Search counts from one and returns zero for a missing item. Subscripts start at zero, so the matching string lives at `части[1]`.
 
-Install rustup and a native linker. Rust 1.100.1 is pinned in `rust-toolchain.toml`. Windows builds may also need NASM.
+## <img src=".github/assets/emoji/stars.png" width="42" alt=""> Run or compile
 
-```bash
+This guide follows `dev`. Download a [successful dev build](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev) for recent changes. Unpack it alongside your program. The interpreter runs without Rust.
+
+```sh
+./interpreter-cli route.kum
+```
+
+On Windows use `.\interpreter-cli.exe route.kum` in PowerShell. For an interactive terminal interface, start `interpreter-tui`.
+
+To produce a standalone executable, keep the bundled `runtime` directory beside the compiler. Install a system linker and the Rust version listed in `runtime/toolchain.txt`. For a kit built with 1.100.1, run
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal
+rustup run 1.100.1 ./kumir3-compiler route.kum -O 3 -o route
+./route
+```
+
+Only run trusted programs. Kumir code can modify files, open network connections and run system commands.
+
+## <img src=".github/assets/emoji/ferris.png" width="42" alt=""> Build from source
+
+<p align="center">
+  <a href="https://github.com/stvlynn/spines"><img src=".github/assets/stack.svg" width="320" alt="Rust · Docker · GitHub"></a>
+</p>
+
+```sh
 git clone -b dev https://github.com/VAIPROG/kumir3-core.git
 cd kumir3-core
-cargo build --release --workspace --locked
-cargo test --workspace --locked
+cargo build --workspace --release --locked
 target/release/interpreter-cli examples/test_integration.kum
 ```
 
-Run trusted code only. Libraries can access files and invoke shell commands. The interpreter supports the example above. The experimental compiler can emit IR, Rust and simple native programs via rustc. Nested conditionals and scalar calls work. [System libraries](docs/SYSTEM_LIBRARIES.md) include TCP, UDP and HTTP. For archives with a bundled `runtime`, keep that directory beside the compiler. Building native programs requires the matching Rust 1.100.1 toolchain and a linker. Without the bundle, library calls require Cargo and a trusted local core checkout. All six [loop forms](examples/corpus/1-osnovy/cikly/shest-form.kum) work with scalar counters, strings and explicit integer ranges. WASM and project builds are pending.
+## <img src=".github/assets/emoji/exia.png" width="42" alt=""> Try the backend
 
-[Compiler guide](docs/COMPILER_GUIDE.md) · [Libraries](docs/USER_LIBRARIES.md) · [KITE registry](arch/kite/README.md) · [Core audit](docs/CORE_AUDIT.md) (Russian)
+The [practice tracker](examples/backend) saves your checklist between runs. Start it from the repository root and open <http://127.0.0.1:8080/>. Tick a box, save, restart the server and check that the box is still ticked.
 
-## ✨ What's Cooking in Kumir 3 (The Roadmap)
+```sh
+target/release/interpreter-cli examples/backend/api.kum
+```
 
-We aren't just making an interpreter; we are building an entire ecosystem:
+From a second terminal, check the health endpoint and send a message.
 
-* **📦 Package Manager:** Yes, a dedicated `cargo` for Kumir. Share libraries and educational sets in one click.
-* **⚡ Modularity:** A core as light as Astolfo and as fast as a cat at 3 AM.
-* **🔌 Plugins:** Code in Kumir via VS Code, Vim, or whatever your heart desires.
-* **📖 BDoc Documentation:** No more boring manuals. Guides you actually *want* to read.
-* **🍎 Cross-platform:** Windows, macOS, Linux—it feels at home everywhere.
+```sh
+curl http://127.0.0.1:8080/health
+curl -H 'Content-Type: application/json' -d '{"message":"Hello, Astolfo!"}' http://127.0.0.1:8080/echo
+```
 
-### 🎯 Why does this matter?
+Expect `{"ok":true}` from the first request. Keep the demo on loopback. It handles one connection at a time and has no inbound TLS. See the [API checks](tools/check_api.py) and [Docker guide](docs/PROD.md).
 
-We are taking the idea of a "localized algorithmic language" and making it **fun, modern, and human-centric**. It’s a language for competitions, cool student projects, and that first step into the IT world.
+## <img src=".github/assets/emoji/kite.png" width="42" alt=""> Read the language proposals
 
----
+[KITE](https://vai-rice.space/kumir3-core/) documents the language in Russian. Start with the [standard library](https://vai-rice.space/kumir3-core/KITE-0016-stdlib.html#builtins-other). APPROVED means the project has accepted the design. Check individual features against your build before relying on them.
 
-## 🎨 Tone & Style (Vibe Check)
+To browse locally with Bun and Python, run
 
-Kumir3 House is not about boring lectures. It's about:
+```sh
+bun tools/kite-site.ts
+python3 -m http.server 7000 --bind 127.0.0.1 --directory target/kite-site
+```
 
-* **Memes and cats** in the comments.
-* **BDoc Standard:** Code must be beautiful.
-* **Monster Energy:** Fuel for our compiler.
-* **Astolfo:** Our symbol of lightness and the fact that programming is a creative art!
+## <img src=".github/assets/emoji/duck.png" width="42" alt=""> Send a small reproducer
 
----
+Pick an example from the [corpus](examples/corpus). Run it both ways and compare the output. A five-line program that prints different answers is a great [issue](https://github.com/VAIPROG/kumir3-core/issues). Include the command, OS, build version and expected result.
 
-## 🚀 Our Roadmap
+Before opening a pull request, run
 
-1. Compare native output, diagnostics and exit status against the interpreter.
-2. Resolve names and type expressions using KITE 2 and 4.
-3. Extend collection iteration and implement reference parameters in the Rust backend.
-4. Extend libraries and developer tools.
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo test -p kumir3-interpreter --test corpus --locked -- --nocapture
+```
 
----
+<p align="center">
+  <img src=".github/assets/astolfo-house.webp" width="100%" alt="Kumir House. Astolfo at a laptop in a late-night studio.">
+</p>
 
-## ⚖️ License
+## <img src=".github/assets/emoji/monster.png" width="42" alt=""> Why all the pink?
 
-The **Kumir 3 | CoreLibrary** project is distributed under the **KUL (Kumir Universal License)** umbrella.
+Vadim Khristenko (VAIPROG) started this independent Rust implementation of the educational language Kumir as a joke. Somewhere between the first working interpreter and a web server written in Kumir, it got way too far to quit.
 
-We value both freedom and legal security. Therefore, the project is **dual-licensed** under your choice of:
+Then someone said “only femboys use Rust.” That was too good a meme to leave alone. Astolfo joined the team, the README turned pink and now we have a mascot for compiler bugs. The white Monster is optional.
 
-* **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE) or [http://www.apache.org](http://www.apache.org)) — **(Primary)**
-* **MIT license** ([LICENSE-MIT](LICENSE-MIT) or [http://opensource.org](http://opensource.org))
-
-> [!TIP]
-> **In plain English:** You are free to use, modify, and distribute this code (even for commercial purposes), provided that you keep the original copyright notice. Don't forget to check out the **"House Code"** in our main license manifest — those cats won't pet themselves! 🐾
-
----
-
-## 🤝 Join the Movement!
-
-If you have ideas, memes, or found a bug—step inside, everyone is welcome!
-
-1. **Read:** [CONTRIBUTING.md](EN.CONTRIBUTING.md) (Don't break the cat's paws).
-2. **Laugh:** [FAQ](arch/en/FAQ.md).
-3. **Chat:** Join our cozy **[Telegram Chat](https://t.me/kumir3com)**. That’s where the updates, spoilers, and chill vibes are.
-
-Give us a **Star ⭐**, crack open a Monster, and let's make Kumir great again!
-
----
-
-<div align="center">
-<small><b>Kumir3 House: Writing code, purring in the terminal.</b></small>
-
-<small>Updated: 2026-01-31 | Made with ❤️ and 🦀</small>
-</div>
+[Join us on Telegram](https://t.me/kumir3com). Bring one problem you want to solve in Kumir.

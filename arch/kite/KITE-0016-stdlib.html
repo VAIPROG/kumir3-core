@@ -2,32 +2,32 @@
 <!-- =============================================================================
      KITE 16 — Каталог стандартной библиотеки (Справочник)
 ============================================================================== -->
-<article class="kite" data-kite="0016" data-status="draft" lang="ru">
+<article class="kite" data-kite="0016" data-status="approved" lang="ru">
 
   <!-- ───────────────────────── HEADER ───────────────────────── -->
   <header class="kite-header">
     <div class="kite-mast">
-      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <a class="kite-home" href="./index.html">Все KITE</a>
       <nav class="kite-pager" aria-label="Документы серии">
-        <a rel="prev" href="./KITE-0015-modules.html" aria-label="Предыдущий документ, KITE 15">← 15</a>
+        <a rel="prev" href="./KITE-0015-modules.html" aria-label="Предыдущий документ, KITE 15">15</a>
         <a href="#contents" aria-label="Содержание KITE 16">KITE 16</a>
-        <a rel="next" href="./KITE-0017-executors.html" aria-label="Следующий документ, KITE 17">17 →</a>
+        <a rel="next" href="./KITE-0017-executors.html" aria-label="Следующий документ, KITE 17">17</a>
       </nav>
     </div>
     <span class="kite-eyebrow">KITE 16 · Справочник</span>
     <h1>Каталог стандартной библиотеки</h1>
     <p class="kite-lead">Где найти методы таблиц, строки, файлы и сетевые функции?</p>
     <details class="kite-record">
-      <summary><span class="kite-status is-draft">Draft</span> Сведения о документе</summary>
+      <summary><span class="kite-status is-approved">APPROVED</span> Сведения о документе</summary>
     <dl class="kite-meta">
       <dt>Номер</dt>            <dd>KITE 16</dd>
       <dt>Название</dt>         <dd>Каталог стандартной библиотеки</dd>
       <dt>Тип</dt>              <dd>Справочник</dd>
-      <dt>Статус</dt>           <dd><span class="kite-status is-draft">Draft</span></dd>
+      <dt>Статус</dt>           <dd><span class="kite-status is-approved">APPROVED</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>1.1.0</dd>
+      <dt>Версия документа</dt> <dd>1.2.0</dd>
       <dt>Создан</dt>           <dd>2026-07-22</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-22</dd>
     </dl>
     </details>
   </header>
@@ -359,7 +359,7 @@
       <code>пустая()</code>, <code>содержит(x)</code>, <code>индекс(x)</code> и <code>обратить()</code>.
       В строке первый и последний символы имеют тип <code>сим</code>. Если строка или таблица пуста,
       запрос первого или последнего элемента вызывает ошибку. Разворот создаёт новое значение.
-      Для таблиц доступны <code>соединить(разделитель)</code> и, если элементы числовые, <code>сумма()</code>.
+      Для таблиц доступны <code>соединить(разделитель)</code> и, если элементы числовые, <code>сумма()</code> и <code>среднее()</code>.
     </p>
     <div class="kite-table">
       <table>
@@ -371,7 +371,7 @@
           <tr><td><code>первый</code> · <code>первая</code> · <code>первое</code> · <code>first</code> · <code>head</code></td><td><code>(массив/строка) → элемент/сим</code></td><td>Первый элемент.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>последний</code> · <code>последняя</code> · <code>последнее</code> · <code>last</code></td><td><code>(массив/строка) → элемент/сим</code></td><td>Последний элемент.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>сумма</code> · <code>sum</code></td><td><code>(массив) → число</code></td><td>Сумма элементов.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
-          <tr><td><code>среднее</code> · <code>avg</code> · <code>average</code></td><td><code>(массив) → вещ</code></td><td>Среднее арифметическое.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
+          <tr><td><code>среднее</code> · <code>avg</code> · <code>average</code></td><td><code>(массив) → вещ</code></td><td>Среднее арифметическое чисел. Вызовы <code>среднее(баллы)</code> и <code>баллы.среднее()</code> возвращают вещественное значение. Пустая таблица вызывает ошибку.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>обратить</code> · <code>reverse</code> · <code>перевернуть</code></td><td><code>(массив/строка) → тот же тип</code></td><td>Развернуть.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>сортировать</code> · <code>sort</code></td><td><code>(массив) → таб</code></td><td>Сортировка по возрастанию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>содержит</code> · <code>contains</code></td><td><code>(массив/строка, x) → лог</code></td><td>Проверка вхождения.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
@@ -684,7 +684,7 @@
     <a href="./index.html">Все документы</a>
 
     <span>KITE 16 · Каталог стандартной библиотеки</span>
-    <span>Kumir3 House · 2026-12-21</span>
+    <span>Kumir3 House · 2026-12-22</span>
   </footer>
 
 </article>

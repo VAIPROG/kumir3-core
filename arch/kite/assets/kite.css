@@ -1,6 +1,8 @@
 /* KITE reader. Alternate themes override the same --kite-* properties. */
 .kite {
     --kite-bg: #141625;
+    --kite-control: .55rem;
+    --kite-on-accent: #171221;
     --kite-surface: #1c1f32;
     --kite-surface-2: #262a41;
     --kite-border: #393e59;
@@ -32,20 +34,15 @@
     --kite-radius-sm: 6px;
     --kite-gap: 1.25rem;
 
-    /* ── Icon set ──────────────────────────────────────────────────────────
-     * Cohesive line icons: 24×24 viewBox, 1.5px stroke, round caps/joins,
-     * fill:none. Consumed as CSS masks so each icon paints in currentColor
-     * (see .kite-icon technique below). URL-encoded data-URIs — never put a
-     * raw '#' or '<' here or the CSS will break. */
-    --icon-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cline x1='12' y1='11' x2='12' y2='16.5'/%3E%3Ccircle cx='12' cy='7.75' r='0.4'/%3E%3C/svg%3E");
-    --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.2l2.6 2.6L16 9.4'/%3E%3C/svg%3E");
-    --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.6L21.2 19.5a1 1 0 0 1-.87 1.5H3.67a1 1 0 0 1-.87-1.5z'/%3E%3Cline x1='12' y1='9.5' x2='12' y2='14'/%3E%3Ccircle cx='12' cy='17.2' r='0.4'/%3E%3C/svg%3E");
-    --icon-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.78l-5.2 2.73.99-5.79-4.21-4.1 5.82-.85z'/%3E%3C/svg%3E");
-    --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cline x1='15.5' y1='15.5' x2='20' y2='20'/%3E%3C/svg%3E");
-    --icon-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='8' height='8' rx='1.6'/%3E%3C/svg%3E");
-    --icon-section: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='9.5' y1='4.5' x2='7.5' y2='19.5'/%3E%3Cline x1='16.5' y1='4.5' x2='14.5' y2='19.5'/%3E%3Cline x1='4.5' y1='9' x2='19' y2='9'/%3E%3Cline x1='4' y1='15' x2='18.5' y2='15'/%3E%3C/svg%3E");
-    --icon-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='4' y1='12' x2='19' y2='12'/%3E%3Cpolyline points='13 6 19 12 13 18'/%3E%3C/svg%3E");
-
+    /* Lucide, ISC. See icons/LICENSE. */
+    --icon-info: url("./icons/info.svg");
+    --icon-check: url("./icons/lightbulb.svg");
+    --icon-warning: url("./icons/triangle-alert.svg");
+    --icon-star: url("./icons/circle-alert.svg");
+    --icon-search: url("./icons/search.svg");
+    --icon-bullet: url("./icons/info.svg");
+    --icon-section: url("./icons/hash.svg");
+    --icon-arrow-right: url("./icons/arrow-right.svg");
     /* Typography */
     --kite-font: "Segoe UI", system-ui, sans-serif;
     --kite-font-sans: "Segoe UI", system-ui, sans-serif;
@@ -88,7 +85,7 @@ html:has(> body > .kite),
 body:has(> .kite) {
     margin: 0;
     min-height: 100vh;
-    background: #141625; /* keep in sync with --kite-bg */
+    background: var(--page-bg, #141625);
 }
 body:has(> .kite) > .kite {
     max-width: 72rem;
@@ -586,33 +583,12 @@ body:has(> .kite) > .kite {
     margin-bottom: 0.65rem;
     color: var(--kite-heading);
 }
-/* Leading icon token: a tinted rounded chip carrying a centered line glyph.
- * The chip tint is a real background layer; the glyph is a mask so it inherits
- * the title's currentColor (keeping the per-type accent + alt-theme contract).
- * Because a mask would clip the whole element, the chip is drawn on ::before
- * and the glyph on ::after — both stacked in the same 1.5em box via flex+order,
- * so the mask only clips the glyph, never the chip tint. */
 .kite-callout-title::before {
     content: "";
-    display: inline-block;
-    width: 1.5em;
+    flex: 0 0 1.5em;
     height: 1.5em;
-    border-radius: 6px;
-    background: color-mix(in oklab, currentColor 16%, transparent);
-    flex-shrink: 0;
-    /* pull the following glyph on top of this chip */
-    margin-right: -1.5em;
-}
-.kite-callout-title::after {
-    content: "";
-    display: inline-block;
-    width: 1.5em;
-    height: 1.5em;
-    background-color: currentColor;
-    -webkit-mask: var(--_ico, var(--icon-bullet)) center / 0.95em no-repeat;
-    mask: var(--_ico, var(--icon-bullet)) center / 0.95em no-repeat;
-    flex-shrink: 0;
-    order: -1;
+    background: currentColor;
+    mask: var(--_ico, var(--icon-info)) center / contain no-repeat;
 }
 /* NOTE — cool/informational */
 .kite-callout.is-note {
@@ -623,9 +599,6 @@ body:has(> .kite) > .kite {
     color: var(--kite-accent-2);
 }
 .kite-callout.is-note .kite-callout-title::before {
-    background: color-mix(in oklab, currentColor 18%, transparent);
-}
-.kite-callout.is-note .kite-callout-title::after {
     --_ico: var(--icon-info);
 }
 /* TIP — success/green */
@@ -637,9 +610,6 @@ body:has(> .kite) > .kite {
     color: var(--kite-green);
 }
 .kite-callout.is-tip .kite-callout-title::before {
-    background: color-mix(in oklab, currentColor 18%, transparent);
-}
-.kite-callout.is-tip .kite-callout-title::after {
     --_ico: var(--icon-check);
 }
 /* WARNING — orange */
@@ -651,9 +621,6 @@ body:has(> .kite) > .kite {
     color: var(--kite-orange);
 }
 .kite-callout.is-warning .kite-callout-title::before {
-    background: color-mix(in oklab, currentColor 18%, transparent);
-}
-.kite-callout.is-warning .kite-callout-title::after {
     --_ico: var(--icon-warning);
 }
 /* IMPORTANT — pink/high-signal */
@@ -665,9 +632,6 @@ body:has(> .kite) > .kite {
     color: var(--kite-pink);
 }
 .kite-callout.is-important .kite-callout-title::before {
-    background: color-mix(in oklab, currentColor 18%, transparent);
-}
-.kite-callout.is-important .kite-callout-title::after {
     --_ico: var(--icon-star);
 }
 
@@ -1074,189 +1038,6 @@ body:has(> .kite) > .kite {
 }
 
 /* ── Theme Bar (injected by kite.js into <body>, position:fixed) ──────────── */
-.kite-theme-bar {
-    position: static;
-    z-index: 9000;
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    background: color-mix(in oklab, #1c1916 82%, transparent);
-    border: 1px solid #332e2a;
-    border-radius: 999px;
-    padding: 0.4rem 0.8rem;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
-    -webkit-backdrop-filter: blur(14px) saturate(1.2);
-    backdrop-filter: blur(14px) saturate(1.2);
-    background-color: #1c1916; /* fallback when backdrop-filter unsupported */
-}
-.kite-theme-label {
-    font-family: "JetBrains Mono", "Fira Code", monospace;
-    font-size: 0.6rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #9d9790;
-    user-select: none;
-    padding-right: 0.1rem;
-}
-.kite-theme-swatches {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-}
-.kite-theme-swatch {
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    border: 1.5px solid transparent;
-    cursor: pointer;
-    padding: 0;
-    outline: none;
-    transition:
-        transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 0.18s ease-out;
-    flex-shrink: 0;
-}
-.kite-theme-swatch:hover {
-    transform: scale(1.3);
-}
-.kite-theme-swatch.is-active {
-    box-shadow:
-        0 0 0 2px #1c1916,
-        0 0 0 3.5px currentColor;
-}
-.kite-theme-sep {
-    width: 1px;
-    height: 12px;
-    background: #332e2a;
-    flex-shrink: 0;
-}
-.kite-theme-custom-btn {
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    border: 1.5px solid #332e2a;
-    background: transparent;
-    color: #9d9790;
-    font-size: 10px;
-    line-height: 1;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    outline: none;
-    transition:
-        border-color 0.18s ease-out,
-        color 0.18s ease-out,
-        transform 0.18s ease-out;
-    flex-shrink: 0;
-}
-.kite-theme-custom-btn:hover {
-    border-color: #9d9790;
-    color: #f6f3ee;
-    transform: scale(1.12);
-}
-.kite-theme-custom-btn.is-active {
-    border-color: var(--kite-accent-2, #70abdc);
-    color: var(--kite-accent-2, #70abdc);
-}
-
-/* Custom theme panel (dropdown) */
-.kite-theme-panel {
-    position: fixed;
-    top: 8.5rem;
-    right: 1.2rem;
-    width: 292px;
-    background: #1c1916;
-    border: 1px solid #332e2a;
-    border-radius: 12px;
-    padding: 1.1rem 1.2rem;
-    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
-    z-index: 9001;
-    display: none;
-}
-.kite-theme-panel.is-open {
-    display: block;
-}
-.kite-theme-panel-label {
-    font-family: "Segoe UI", system-ui, sans-serif;
-    font-size: 0.72rem;
-    color: #9d9790;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    display: block;
-    margin-bottom: 0.55rem;
-}
-.kite-theme-panel input[type="url"] {
-    width: 100%;
-    font-family: "JetBrains Mono", monospace;
-    font-size: 0.78rem;
-    color: #e2ddd7;
-    background: #141625;
-    border: 1px solid #332e2a;
-    border-radius: 6px;
-    padding: 0.55rem 0.7rem;
-    margin-bottom: 0.65rem;
-    outline: none;
-    transition:
-        border-color 0.18s ease-out,
-        box-shadow 0.18s ease-out;
-    -webkit-appearance: none;
-    appearance: none;
-}
-.kite-theme-panel input[type="url"]:focus {
-    border-color: #70abdc;
-    box-shadow: 0 0 0 2px rgba(95, 189, 240, 0.18);
-}
-.kite-theme-panel input[type="url"]::placeholder {
-    color: #6f675e;
-}
-.kite-theme-panel-actions {
-    display: flex;
-    gap: 0.5rem;
-}
-.kite-theme-panel-apply {
-    font-family: "Segoe UI", system-ui, sans-serif;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: #211a10;
-    background: var(--kite-accent, #eeae5a);
-    border: none;
-    border-radius: 6px;
-    padding: 0.48rem 1rem;
-    cursor: pointer;
-    transition:
-        filter 0.18s ease-out,
-        transform 0.1s ease-out;
-}
-.kite-theme-panel-apply:hover {
-    filter: brightness(1.06);
-}
-.kite-theme-panel-apply:active {
-    transform: scale(0.98);
-}
-.kite-theme-panel-clear {
-    font-family: "Segoe UI", system-ui, sans-serif;
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: #9d9790;
-    background: #26221e;
-    border: 1px solid #332e2a;
-    border-radius: 6px;
-    padding: 0.48rem 0.9rem;
-    cursor: pointer;
-    transition:
-        color 0.18s ease-out,
-        border-color 0.18s ease-out,
-        background 0.18s ease-out;
-}
-.kite-theme-panel-clear:hover {
-    color: #f6f3ee;
-    border-color: #9d9790;
-    background: #2c2722;
-}
-
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 860px) {
     .kite-toc ol {
@@ -1295,9 +1076,7 @@ body:has(> .kite) > .kite {
         margin: .45rem 0;
         white-space: normal;
     }
-    .kite-theme-panel {
-        max-width: calc(100vw - 2rem);
-    }
+
 }
 
 /* ── Motion preferences ─────────────────────────────────────────────────── */
@@ -1313,20 +1092,6 @@ body:has(> .kite) > .kite {
         scroll-behavior: auto !important;
     }
 }
-.kite-mast .kite-theme-bar {
-    background: var(--kite-surface);
-    border-color: var(--kite-border);
-    box-shadow: none;
-    padding: .6rem .9rem;
-    max-width: 100%;
-}
-.kite-mast .kite-theme-label {
-    color: var(--kite-text-dim);
-}
-.kite-mast .kite-theme-swatch {
-    width: 1rem;
-    height: 1rem;
-}
 .kite .kite-register .kite-card-num {
     color: var(--kite-accent);
 }
@@ -1334,21 +1099,6 @@ body:has(> .kite) > .kite {
     line-height: 1.4;
 }
 .kite :where([id]) { scroll-margin-top: 6rem; }
-@media (max-width: 480px) {
-    .kite-mast .kite-theme-label, .kite-mast .kite-theme-sep {
-        display: none;
-    }
-    .kite-mast .kite-theme-bar {
-        padding: .5rem;
-    }
-    .kite-mast a {
-        font-size: 1rem;
-    }
-    .kite-theme-panel {
-        right: 1rem;
-        top: 8.5rem;
-    }
-}
 .kite[data-kite] > .kite-header {
     padding-top: 0;
 }
@@ -1376,7 +1126,7 @@ body > .kite > .kite-mast {
     align-items: center;
     gap: .7rem;
 }
-.kite .kite-pager a, .kite .kite-repo, .kite-picker summary, .kite-filters button {
+.kite .kite-pager a, .kite .kite-repo, .kite-picker > summary, .kite-filters button {
     font: 600 .95rem/1.4 var(--kite-font-sans);
     color: var(--kite-text);
     cursor: pointer;
@@ -1391,24 +1141,6 @@ body > .kite > .kite-mast {
 .kite-picker {
     position: relative;
 }
-.kite-picker summary::marker {
-    color: var(--kite-accent);
-}
-.kite-picker .kite-theme-bar {
-    position: absolute;
-    top: calc(100% + .45rem);
-    right: 0;
-    max-width: none;
-    padding: .8rem 1rem;
-    box-shadow: var(--kite-shadow);
-}
-.kite-picker .kite-theme-swatches {
-    gap: .65rem;
-}
-.kite-picker .kite-theme-swatch {
-    width: 1.35rem;
-    height: 1.35rem;
-}
 .kite .kite-filters {
     flex-wrap: wrap;
     gap: .5rem;
@@ -1420,7 +1152,7 @@ body > .kite > .kite-mast {
 }
 .kite-filters button[aria-pressed="true"] {
     background: var(--kite-accent);
-    color: #171221;
+    color: var(--kite-on-accent);
 }
 .kite .kite-filters button:hover, .kite .kite-pager a:hover, .kite-picker summary:hover {
     box-shadow: inset 0 0 0 1px var(--kite-accent);
@@ -1485,7 +1217,7 @@ body > .kite > .kite-mast {
     .kite .kite-mast, .kite .kite-pager, .kite .kite-filters {
         gap: .25rem;
     }
-    .kite .kite-mast a, .kite-picker summary, .kite .kite-filters button {
+    .kite .kite-mast a, .kite-picker > summary, .kite .kite-filters button {
         font-size: .83rem;
         padding: .55rem .45rem;
     }
@@ -1541,7 +1273,7 @@ body > .kite > .kite-mast {
     .kite-filters button:active {
         transform: scale(.95);
     }
-    .kite-record[open] .kite-meta, .kite-picker[open] .kite-theme-bar,
+     .kite-picker[open] .kite-theme-bar,
     .kite-register .kite-card:not(.is-hidden), .kite-empty.is-shown {
         animation: kite-reveal .22s ease-out;
     }
@@ -1554,5 +1286,163 @@ body > .kite > .kite-mast {
     @keyframes kite-reveal {
         from { opacity: .4; transform: translateY(5px); }
         to { opacity: 1; transform: translateY(0); }
+    }
+}
+
+/* Lucide icons are shipped locally for the standalone reader. */
+.kite summary {
+    list-style: none;
+    cursor: pointer;
+}
+.kite summary::-webkit-details-marker { display: none; }
+.kite :is(.kite-pager a, .kite-home, summary, .kite-copy) {
+    display: inline-flex;
+    align-items: center;
+    gap: .38rem;
+}
+.kite :is(.kite-home[href*="index"], [rel=prev], summary, .kite-copy)::before,
+.kite [rel=next]::after, .kite-theme-swatch[aria-pressed=true]::after {
+    content: "";
+    flex: none;
+    width: 1.1em;
+    height: 1.1em;
+    background: currentColor;
+    mask: var(--glyph) center / contain no-repeat;
+}
+.kite[data-kite] .kite-home { --glyph: url(icons/arrow-left.svg); }
+.kite:not([data-kite]) .kite-home::before { display: none; }
+.kite [rel=prev] { --glyph: url(icons/chevron-left.svg); }
+.kite [rel=next] { --glyph: url(icons/chevron-right.svg); }
+.kite summary { --glyph: url(icons/chevron-right.svg); }
+.kite-picker > summary { --glyph: url(icons/palette.svg); }
+.kite .kite-copy { --glyph: url(icons/copy.svg); }
+.kite details:not(.kite-picker)[open] > summary::before { transform: rotate(90deg); }
+.kite-status.is-approved { color: var(--kite-accent-2); }
+.kite .kite-pager a, .kite .kite-repo, .kite-picker > summary,
+.kite .kite-filters button, .kite .kite-search input, .kite-theme-bar button {
+    border-radius: var(--kite-control);
+}
+.kite .kite-filters { row-gap: .5rem; }
+.kite-mast .kite-theme-bar {
+    position: absolute;
+    top: calc(100% + .55rem);
+    right: 0;
+    width: min(18rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: .48rem;
+    border: 1px solid var(--kite-border);
+    border-radius: var(--kite-radius);
+    background: var(--kite-surface);
+    box-shadow: var(--kite-shadow);
+    color: var(--kite-text);
+    font: 500 .94rem/1.4 var(--kite-font-sans);
+}
+.kite-theme-bar button, .kite-theme-bar summary {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: .65rem;
+    min-height: 44px;
+}
+.kite-theme-swatch {
+    display: grid;
+    grid-template-columns: 1.1rem minmax(0, 1fr) 1.15rem;
+    gap: .8rem;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    --glyph: url(icons/check.svg);
+}
+.kite-theme-swatch::before {
+    content: "";
+    width: 1.1rem;
+    height: 1.1rem;
+    background: var(--sample);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px #ffffff30;
+}
+.kite-theme-bar button:hover, .kite-theme-bar button:focus-visible {
+    background: var(--kite-surface-2);
+}
+.kite-theme-bar [aria-pressed=true], .kite-custom.is-active {
+    color: var(--kite-accent);
+    background: var(--kite-accent-soft);
+}
+.kite-custom {
+    margin-top: .4rem;
+    border-top: 1px solid var(--kite-border);
+}
+.kite-custom summary { width: 100%; }
+.kite-theme-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: .35rem;
+    gap: .35rem;
+}
+.kite-theme-panel input {
+    grid-column: 1 / -1;
+    min-width: 0;
+    font-size: 1rem;
+    padding: .6rem;
+    border: 1px solid var(--kite-border);
+    border-radius: var(--kite-control);
+    background: var(--kite-bg);
+    color: var(--kite-text);
+}
+.kite-theme-panel button:first-of-type { color: var(--kite-accent); }
+.kite-theme-bar output { color: var(--kite-red); }
+.kite :focus-visible { outline: 2px solid var(--kite-accent-2); }
+.kite-theme-bar :focus-visible { outline-offset: -2px; }
+.kite .kite-header .kite-status { margin-right: .15rem; }
+@media (max-width: 640px) {
+    .kite .kite-record summary { font-size: .84rem; }
+    .kite .kite-filters button { min-height: 40px; }
+    .kite .kite-search input { font-size: 1rem; }
+    .kite .kite-mast :is(a, summary) { min-height: 40px; }
+    .kite .kite-pager a { gap: .1rem; }
+    .kite .kite-callout { padding: 1rem; }
+    .kite .kite-callout-title { line-height: 1.45; }
+}
+@media (max-width: 365px) {
+    .kite .kite-mast .kite-home, .kite .kite-picker > summary { gap: .15rem; }
+    .kite .kite-pager a { padding-inline: .2rem; }
+    .kite[data-kite] .kite-mast .kite-picker > summary { padding-inline: .2rem; font-size: .76rem; }
+    .kite[data-kite] .kite-mast .kite-pager { gap: 1px; }
+    .kite .kite-record summary { flex-wrap: wrap; }
+    .kite .kite-pager a[href="#contents"] { padding-inline: .35rem; }
+    .kite .kite-filters button { padding-inline: .6rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    /* Cross-document transitions keep native links, deep links and history. */
+    @view-transition { navigation: auto; }
+    ::view-transition-old(root) {
+        animation: kite-out 170ms ease-in both;
+    }
+    ::view-transition-new(root) {
+        animation: kite-in 260ms cubic-bezier(.2,0,0,1) both;
+    }
+    @keyframes kite-out {
+        to { opacity: 0; transform: perspective(1300px) translate3d(-1%,0,-38px) rotateY(3deg); }
+    }
+    @keyframes kite-in {
+        from { opacity: 0; transform: perspective(1300px) translate3d(1%,0,-42px) rotateY(-4deg); }
+    }
+    .kite summary::before { transition: transform 190ms ease; }
+    .kite :is(.kite-record,.kite-custom)[open] > :is(dl,form) {
+        animation: kite-reveal 200ms cubic-bezier(.2,0,0,1);
+    }
+    @supports (interpolate-size: allow-keywords) {
+        .kite :is(.kite-record,.kite-custom)::details-content {
+            interpolate-size: allow-keywords;
+            block-size: 0;
+            overflow: clip;
+            transition: block-size 210ms cubic-bezier(.2,0,0,1),
+                content-visibility 210ms allow-discrete;
+        }
+        .kite :is(.kite-record,.kite-custom)[open]::details-content { block-size: auto; }
     }
 }

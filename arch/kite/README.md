@@ -4,7 +4,7 @@
 
 Начните с [первой программы](KITE-0001-language-overview.html). Если программа уже есть, найдите нужный документ по номеру или теме. Например, для сервера откройте [HTTP и JSON](KITE-0019-http-api.html), для обсуждения хранилища перейдите к [предложению о базах](KITE-0020-databases.html).
 
-Статус показывает стадию обсуждения документа. Поддержку конкретной операции проверяйте в нужном режиме исполнения. Вставки «На практике» и пасхалки поясняют текст и не вводят требований.
+APPROVED означает утверждённую цель реализации. Для каталога функций KITE 16 и тестового корпуса KITE 18 она зафиксирована отдельно от поддержки каждой операции. Active означает действующие правила. Поддержку конкретной операции проверяйте в нужном режиме исполнения. Вставки «На практике» и пасхалки поясняют текст и не вводят требований.
 
 ## Поиск и чтение
 
@@ -34,9 +34,9 @@
 | KITE 13 | [Семантика выражений и модель вычисления](KITE-0013-expression-semantics.html) | Спецификация | Draft |
 | KITE 14 | [Обработка ошибок](KITE-0014-error-handling.html)                     | Спецификация   | Draft        |
 | KITE 15 | [Модули, импорты и пространства имён](KITE-0015-modules.html)         | Спецификация   | Draft        |
-| KITE 16 | [Каталог стандартной библиотеки](KITE-0016-stdlib.html)               | Справочник     | Draft        |
+| KITE 16 | [Каталог стандартной библиотеки](KITE-0016-stdlib.html)               | Справочник     | APPROVED        |
 | KITE 17 | [Исполнители](KITE-0017-executors.html)                               | Предложение    | Draft        |
-| KITE 18 | [Тестирование и учебный корпус программ](KITE-0018-testing.html)      | Спецификация   | Draft        |
+| KITE 18 | [Тестирование и учебный корпус программ](KITE-0018-testing.html)      | Спецификация   | APPROVED        |
 | KITE 19 | [HTTP API и JSON](KITE-0019-http-api.html) | Руководство | Draft |
 | KITE 20 | [SQLite и PostgreSQL](KITE-0020-databases.html) | Предложение | Draft |
 
@@ -52,3 +52,11 @@
   фрагментами. Публикацию делает workflow `KITE Pages` при изменениях в `arch/kite/`.
 
 > Полное описание стандарта, статусов и процесса предложения новых KITE — в [KITE 0](KITE-0000-standard.html).
+
+## Темы и движение
+
+В [каталоге тем](assets/themes) лежат CSS-адаптации [Material 1](https://m1.material.io/style/color.html), [Material 2](https://m2.material.io/design/environment/elevation.html), [Material 3](https://m3.material.io/styles/motion/easing-and-duration/tokens-specs) и [shadcn/ui Zinc](https://ui.shadcn.com/docs/theming). Цвета, типографика, тени и радиусы задаются переменными CSS. Компоненты используют обычный HTML. Сборка React не требуется.
+
+Палитры редакторов взяты из [Tokyo Night](https://github.com/folke/tokyonight.nvim/blob/main/lua/tokyonight/colors/night.lua) и [Zed Hatsune Miku](https://github.com/VAIPROG/HatsuneMikuEditorTheme/blob/HEAD/zed/themes/mikuV1.json). Для чтения длинных текстов часть второстепенных подписей сделана светлее. [Иконки Lucide](assets/icons) и [шрифты Inter и Roboto](assets/fonts) поставляются локально вместе с лицензиями.
+
+При переходе между документами браузеры с поддержкой [View Transitions](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API) показывают короткий поворот страницы. При системной настройке уменьшения движения или без поддержки API ссылка открывается обычным способом.
