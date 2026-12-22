@@ -611,12 +611,24 @@ impl RustBackend {
                 // Обработка встроенных функций
                 let func_name = &func.0;
                 if let Some(symbol) = func_name.strip_prefix('@') {
-                    let params = args
-                        .iter()
-                        .map(|v| format!("Value::from(v{}.clone())", v.0))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    let expr = format!("library_call({symbol:?}, &[{params}])");
+                    // Tables already use Value. A unary builtin can borrow its input
+                    // without building a temporary copy of every element.
+                    let expr = if let [arg] = args.as_slice()
+                        && matches!(types.get(arg), Some(IrType::Array(_)))
+                        && symbol.starts_with("core::")
+                    {
+                        format!(
+                            "library_call({symbol:?}, std::slice::from_ref(&v{}))",
+                            arg.0
+                        )
+                    } else {
+                        let params = args
+                            .iter()
+                            .map(|v| format!("Value::from(v{}.clone())", v.0))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!("library_call({symbol:?}, &[{params}])")
+                    };
                     if let Some(d) = dest {
                         bind_result(code, *d, types, symbol, &expr)?
                     } else {

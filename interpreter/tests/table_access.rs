@@ -145,3 +145,28 @@ fn returned_tables_and_local_assignments_preserve_value_semantics() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "12733\n91\n");
 }
+
+#[test]
+fn foreach_keeps_unicode_snapshot_when_body_changes_source() {
+    let out = run(r#"алг главный
+нач
+    лит текст := "я🙂"
+    нц для буква в текст
+        текст := ""
+        вывод буква
+    кц
+кон
+"#);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "я\n🙂\n");
+}
+
+#[test]
+fn empty_table_has_no_average() {
+    let out = run("алг главный\nнач\nтаб цел а := []\nвывод а.среднее()\nкон");
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Массив пуст"),
+        "{out:?}"
+    );
+}

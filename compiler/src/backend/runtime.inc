@@ -32,8 +32,14 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
                 let item = if name == "first" { items.first() } else { items.last() };
                 item.cloned().unwrap_or_else(|| library_error(symbol, "Массив пуст"))
             }
-            ("sum", [Array(items)]) => Value::from(items.iter().map(|v| v.as_float()
-                .unwrap_or_else(|| library_error(symbol, "Ожидается число"))).sum::<f64>()),
+            ("sum" | "avg", [Array(items)]) => {
+                if name == "avg" && items.is_empty() {
+                    library_error(symbol, "Массив пуст");
+                }
+                let sum = items.iter().map(|v| v.as_float()
+                    .unwrap_or_else(|| library_error(symbol, "Ожидается число"))).sum::<f64>();
+                Value::from(if name == "avg" { sum / items.len() as f64 } else { sum })
+            }
             ("chr", [n]) => Char(Strings::char_from_unicode(integer(n)).unwrap_or_else(|e| library_error(symbol, &e.msg()))),
             ("ord", [Char(c)]) => Value::from(*c as i64),
             ("ord", [Text(s)]) if s.chars().count() == 1 => Value::from(s.chars().next().unwrap() as i64),

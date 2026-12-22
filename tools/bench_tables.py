@@ -43,6 +43,8 @@ if __name__ == "__main__":
         sys.exit("bench_tables.py BEFORE AFTER")
     compare(Path(__file__).resolve().parents[1] / "examples/bench/calls.kum",
             b"4999050990", sys.argv[1:])
+    compare(Path(__file__).resolve().parents[1] / "examples/bench/first-char.kum",
+            "ё".encode(), sys.argv[1:])
     with tempfile.TemporaryDirectory() as folder:
         # Constant-time queries should not copy the 4096-element receiver.
         for case, expr in [

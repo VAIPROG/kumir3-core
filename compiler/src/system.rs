@@ -120,7 +120,9 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
             ("first" | "last", [Text]) => Ok(Char),
             ("array_len", [Array(_)]) => Ok(Int),
             ("first" | "last", [Array(elem)]) if **elem != IrType::Unknown => Ok((**elem).clone()),
-            ("sum", [Array(elem)]) if matches!(**elem, Int | IrType::Float) => Ok(IrType::Float),
+            ("sum" | "avg", [Array(elem)]) if matches!(**elem, Int | IrType::Float) => {
+                Ok(IrType::Float)
+            }
             ("chr", [Int]) => Ok(Char),
             ("ord", [Char | Text]) | ("position", [Text, Text]) => Ok(Int),
             ("substring", [Text, Int] | [Text, Int, Int])

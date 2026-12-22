@@ -121,7 +121,7 @@ impl Executor {
         let value = ExprEvaluator::evaluate(iterable, env)?;
 
         // Диапазон обходим лениво, без выделения массива.
-        let items: Vec<Value> = match value {
+        match value {
             Value::Range {
                 start,
                 end,
@@ -134,20 +134,30 @@ impl Executor {
                         RuntimeErrorKind::Other,
                     ));
                 }
-                return Self::execute_range(variable, start, end, step, inclusive, body, env);
+                Self::execute_range(variable, start, end, step, inclusive, body, env)
             }
-            Value::Array(a) => a,
-            Value::Tuple(t) => t,
-            Value::Set(s) => s.into_iter().collect(),
-            Value::String(s) => s.chars().map(Value::Char).collect(),
-            other => {
-                return Err(RuntimeError::type_mismatch(
-                    "коллекция или диапазон",
-                    &other.type_kind().russian_name(),
-                ));
+            Value::Array(items) | Value::Tuple(items) => {
+                Self::execute_items(variable, items, body, env)
             }
-        };
+            Value::Set(items) => Self::execute_items(variable, items, body, env),
+            // Keep the original string alive as the loop snapshot. A break
+            // after one character never needs to materialize the remaining text.
+            Value::String(text) => {
+                Self::execute_items(variable, text.chars().map(Value::Char), body, env)
+            }
+            other => Err(RuntimeError::type_mismatch(
+                "коллекция или диапазон",
+                &other.type_kind().russian_name(),
+            )),
+        }
+    }
 
+    fn execute_items(
+        variable: &str,
+        items: impl IntoIterator<Item = Value>,
+        body: &[Stmt],
+        env: &mut Environment,
+    ) -> RuntimeResult<ControlFlow> {
         for item in items {
             env.define_local(variable.to_string(), item);
             match Self::execute_stmts(body, env)? {
