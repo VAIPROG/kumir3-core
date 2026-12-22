@@ -8,7 +8,14 @@
 
   <!-- ───────────────────────── ШАПКА ───────────────────────── -->
   <header class="kite-header">
-    <div class="kite-mast"><a href="./index.html">KITE <span>/ Kumir 3</span></a></div>
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0003-async-runtime.html" aria-label="Предыдущий документ, KITE 3">← 3</a>
+        <a href="#contents" aria-label="Содержание KITE 4">KITE 4</a>
+        <a rel="next" href="./KITE-0005-libraries.html" aria-label="Следующий документ, KITE 5">5 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 4 · Спецификация</span>
     <h1>Окружения, область видимости и поиск переменных</h1>
     <p class="kite-lead">Как найти переменную, если одно имя встречается дважды?</p>
@@ -28,7 +35,7 @@
   </header>
 
   <!-- ───────────────────────── СОДЕРЖАНИЕ ───────────────────────── -->
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#oblast">1. Область применения</a></li>

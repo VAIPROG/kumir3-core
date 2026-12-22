@@ -7,7 +7,14 @@
 
   <!-- ───────────────────────── ШАПКА ───────────────────────── -->
   <header class="kite-header">
-    <div class="kite-mast"><a href="./index.html">KITE <span>/ Kumir 3</span></a></div>
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0009-dev-cycle-debugging.html" aria-label="Предыдущий документ, KITE 9">← 9</a>
+        <a href="#contents" aria-label="Содержание KITE 10">KITE 10</a>
+        <a rel="next" href="./KITE-0011-oop.html" aria-label="Следующий документ, KITE 11">11 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 10 · Предложение</span>
     <h1>Модель отношений между типами</h1>
     <p class="kite-lead">Как сравнивать типы при вызове, возврате и присваивании?</p>
@@ -27,7 +34,7 @@
   </header>
 
   <!-- ───────────────────────── СОДЕРЖАНИЕ ───────────────────────── -->
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#motivaciya">1. Мотивация</a></li>

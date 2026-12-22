@@ -6,7 +6,14 @@
 <article class="kite" data-kite="0012" data-status="draft" lang="ru">
 
   <header class="kite-header">
-    <div class="kite-mast"><a href="./index.html">KITE <span>/ Kumir 3</span></a></div>
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0011-oop.html" aria-label="Предыдущий документ, KITE 11">← 11</a>
+        <a href="#contents" aria-label="Содержание KITE 12">KITE 12</a>
+        <a rel="next" href="./KITE-0013-expression-semantics.html" aria-label="Следующий документ, KITE 13">13 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 12 · Спецификация</span>
     <h1>Формальная грамматика (EBNF)</h1>
     <p class="kite-lead">Как разобрать исходный текст на лексемы и конструкции?</p>
@@ -25,7 +32,7 @@
     </details>
   </header>
 
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#oblast">1. Область применения</a></li>

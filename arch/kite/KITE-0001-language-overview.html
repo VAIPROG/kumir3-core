@@ -5,7 +5,14 @@
 <article class="kite" data-kite="0001" data-status="active" lang="ru">
 
   <header class="kite-header">
-    <div class="kite-mast"><a href="./index.html">KITE <span>/ Kumir 3</span></a></div>
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0000-standard.html" aria-label="Предыдущий документ, KITE 0">← 0</a>
+        <a href="#contents" aria-label="Содержание KITE 1">KITE 1</a>
+        <a rel="next" href="./KITE-0002-type-system.html" aria-label="Следующий документ, KITE 2">2 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 1 · Руководство</span>
     <h1>Kumir 3: язык, цели и преимущества</h1>
     <p class="kite-lead">Как написать и запустить первый алгоритм на русском?</p>
@@ -24,7 +31,7 @@
     </details>
   </header>
 
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#dlya-kogo">1. Для кого и о чём</a></li>

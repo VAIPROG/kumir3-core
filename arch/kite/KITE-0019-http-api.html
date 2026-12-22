@@ -1,7 +1,14 @@
 <link rel="stylesheet" href="./assets/kite.css">
 <article class="kite" data-kite="0019" data-status="draft" lang="ru">
   <header class="kite-header">
-    <div class="kite-mast"><a href="./index.html">KITE <span>/ Kumir 3</span></a></div>
+    <div class="kite-mast">
+      <a class="kite-home" href="./index.html">← Все KITE</a>
+      <nav class="kite-pager" aria-label="Документы серии">
+        <a rel="prev" href="./KITE-0018-testing.html" aria-label="Предыдущий документ, KITE 18">← 18</a>
+        <a href="#contents" aria-label="Содержание KITE 19">KITE 19</a>
+        <a rel="next" href="./KITE-0020-databases.html" aria-label="Следующий документ, KITE 20">20 →</a>
+      </nav>
+    </div>
     <span class="kite-eyebrow">KITE 19 · Руководство</span>
     <h1>HTTP API и JSON</h1>
     <p class="kite-lead">Как принять HTTP-запрос и сохранить прогресс после перезапуска?</p>
@@ -19,7 +26,7 @@
     </dl>
     </details>
   </header>
-  <nav class="kite-toc" data-auto aria-label="Содержание">
+  <nav id="contents" class="kite-toc" data-auto aria-label="Содержание">
     <h2>Содержание</h2>
     <ol>
       <li><a href="#s1">1. Для кого и о чём</a></li>

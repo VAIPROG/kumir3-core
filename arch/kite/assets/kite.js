@@ -48,7 +48,7 @@
       acceptNode: (n) => {
         if (!n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
         const p = n.parentNode;
-        if (p && p.closest("mark, script, style"))
+        if (p && p.closest("mark, script, style, button"))
           return NodeFilter.FILTER_REJECT;
         rx.lastIndex = 0;
         return rx.test(n.nodeValue)
@@ -101,6 +101,7 @@
   const enableSmoothScroll = () => {
     document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
       anchor.addEventListener("click", function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         const targetId = this.getAttribute("href").slice(1);
         const targetEl = document.getElementById(targetId);
         if (targetEl) {
@@ -150,13 +151,14 @@
         oldList ? oldList.replaceWith(ol) : toc.appendChild(ol);
       }
 
+      const sectionText = new Map(sections.map((sec) => [sec, sec.textContent.toLowerCase()]));
       const search = makeSearch("Поиск по документу…", (q) => {
         clearHighlights(article);
         let anyVisible = false;
         sections.forEach((sec) => {
           if (sec.contains(toc)) return;
           const hit =
-            !q || sec.textContent.toLowerCase().includes(q.toLowerCase());
+            !q || sectionText.get(sec).includes(q.toLowerCase());
           sec.classList.toggle("is-hidden", !hit);
           const link = toc.querySelector(`a[href="#${CSS.escape(sec.id)}"]`);
           link?.closest("li")?.classList.toggle("is-hidden", !hit);
@@ -203,21 +205,105 @@
   // --- INDEX ENHANCEMENT ---
   const enhanceIndex = (container) => {
     const cards = Array.from(container.querySelectorAll(".kite-card"));
-    const empty = el("p", "kite-empty", "Ничего не найдено.");
-    const search = makeSearch("Поиск по KITE…", (q) => {
-      let any = false;
-      cards.forEach((c) => {
-        const number = q.match(/^(?:kite\s*)?0*(\d+)$/i);
-        const hit = number
-          ? Number(c.querySelector(".kite-card-num").textContent) === Number(number[1])
-          : c.textContent.toLowerCase().includes(q.toLowerCase());
-        c.classList.toggle("is-hidden", !hit);
-        if (hit) any = true;
+    const empty = el("div", "kite-empty",
+      '<img src="./assets/lost.png" alt="" width="58" height="58"> Нет совпадений. Измените запрос или фильтр.');
+    const controls = el("div", "kite-filters");
+    const count = el("output");
+    const star = el("img");
+    star.src = "./assets/stars.png";
+    star.width = star.height = 32;
+    star.alt = "";
+    const filters = ["Все", "Active", "Experimental", "Draft"];
+    let active = filters[0];
+    const filter = () => {
+      const q = search.querySelector("input").value.trim().toLowerCase();
+      const number = q.match(/^(?:kite\s*)?0*(\d+)$/i);
+      let total = 0;
+      for (const card of cards) {
+        const matches = number
+          ? Number(card.querySelector(".kite-card-num").textContent) === Number(number[1])
+          : card.textContent.toLowerCase().includes(q);
+        const show = matches && (active === filters[0] ||
+          card.querySelector(".kite-status").textContent.trim() === active);
+        card.classList.toggle("is-hidden", !show);
+        if (show) total++;
+      }
+      count.textContent = `${total} из ${cards.length}`;
+      if (total === 1) count.prepend(star);
+      empty.classList.toggle("is-shown", !total);
+      container.hidden = !total;
+    };
+    const search = makeSearch("Номер KITE, тема или вопрос", filter);
+    for (const label of filters) {
+      const button = el("button", null, label);
+      button.type = "button";
+      button.setAttribute("aria-pressed", label === active);
+      button.addEventListener("click", () => {
+        active = label;
+        for (const b of controls.querySelectorAll("button"))
+          b.setAttribute("aria-pressed", b === button);
+        filter();
       });
-      empty.classList.toggle("is-shown", !!q && !any);
-    });
-    container.before(search);
+      controls.append(button);
+    }
+    controls.append(count);
+    container.before(search, controls);
     container.after(empty);
+    filter();
+  };
+
+  const initReader = (article) => {
+    const mast = article.querySelector(".kite-mast");
+    if (mast && article.parentElement === document.body) article.prepend(mast);
+    const search = article.querySelector('input[type="search"]');
+    if (search && article.parentElement === document.body) {
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey ||
+            event.target.closest("input, textarea, select, [contenteditable]")) return;
+        event.preventDefault();
+        search.focus();
+        search.select();
+      });
+    }
+    if ("ResizeObserver" in window) {
+      const observer = new ResizeObserver((entries) => {
+        for (const { target } of entries) {
+          const overflows = target.scrollWidth > target.clientWidth + 1;
+          target.previousElementSibling.hidden = !overflows;
+          if (overflows) target.tabIndex = 0;
+          else target.removeAttribute("tabindex");
+        }
+      });
+      for (const table of article.querySelectorAll(".kite-table")) {
+        const hint = el("p", "kite-scroll-note", "Прокрутите таблицу по горизонтали");
+        hint.hidden = true;
+        table.before(hint);
+        observer.observe(table);
+      }
+    }
+    for (const block of article.querySelectorAll(".kite-code[data-lang]")) {
+      const code = block.querySelector("pre");
+      if (!code || !navigator.clipboard) continue;
+      const copy = el("button", "kite-copy", "Копировать");
+      copy.type = "button";
+      let reset;
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent);
+          copy.textContent = "Скопировано";
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          copy.textContent = "Текст выделен";
+        }
+        clearTimeout(reset);
+        reset = setTimeout(() => { copy.textContent = "Копировать"; }, 2000);
+      });
+      block.append(copy);
+    }
   };
 
   // --- THEME SYSTEM ---
@@ -371,7 +457,22 @@
 
     bar.appendChild(customBtn);
     const mast = document.querySelector("body > .kite .kite-mast");
-    (mast || document.body).append(bar);
+    if (mast) {
+      const picker = el("details", "kite-picker");
+      picker.append(el("summary", null, "Тема"), bar);
+      mast.append(picker);
+      document.addEventListener("click", (event) => {
+        if (!picker.contains(event.target) && !panel.contains(event.target)) picker.open = false;
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && picker.open) {
+          picker.open = false;
+          picker.querySelector("summary").focus();
+        }
+      });
+    } else {
+      document.body.append(bar);
+    }
     document.body.append(panel);
 
     // Initial Load
@@ -389,6 +490,7 @@
   const init = () => {
     document.querySelectorAll("article.kite").forEach(enhanceDoc);
     document.querySelectorAll("[data-kite-index]").forEach(enhanceIndex);
+    document.querySelectorAll("article.kite").forEach(initReader);
     enableSmoothScroll();
     initThemes();
   };
