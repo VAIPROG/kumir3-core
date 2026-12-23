@@ -190,6 +190,12 @@ impl TypeOps {
     pub(crate) fn fit_to_declared(value: Value, declared: &TypeKind) -> RuntimeResult<Value> {
         match declared {
             // `таб цел_8 t := [1, 2, 300]` — ширина объявлена у элементов.
+            TypeKind::Array(element)
+                if !matches!(element.as_ref(), TypeKind::Array(_))
+                    && !Self::is_sized_numeric(element) =>
+            {
+                Ok(value)
+            }
             TypeKind::Array(element) => match value {
                 Value::Array(items) => items
                     .into_iter()

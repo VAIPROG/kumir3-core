@@ -327,24 +327,15 @@ impl StringOperations {
             return Self::position(s, frag);
         }
 
-        let chars: Vec<char> = s.chars().collect();
-        let frag_chars: Vec<char> = frag.chars().collect();
-        let start_idx = (start - 1) as usize; // Преобразуем в 0-индексацию
-
-        if start_idx >= chars.len() || frag_chars.is_empty() {
+        if frag.is_empty() {
             return 0;
         }
-
-        if frag_chars.len() > chars.len() - start_idx {
+        let Some((byte, _)) = s.char_indices().nth((start - 1) as usize) else {
             return 0;
-        }
-
-        for i in start_idx..=(chars.len() - frag_chars.len()) {
-            if chars[i..i + frag_chars.len()] == frag_chars[..] {
-                return (i + 1) as i64;
-            }
-        }
-        0
+        };
+        let rest = &s[byte..];
+        rest.find(frag)
+            .map_or(0, |offset| start + rest[..offset].chars().count() as i64)
     }
 
     /// позиция справа(лит s, лит frag) — позиция последнего вхождения.
@@ -359,19 +350,8 @@ impl StringOperations {
             return Self::length(s) as i64;
         }
 
-        let chars: Vec<char> = s.chars().collect();
-        let frag_chars: Vec<char> = frag.chars().collect();
-
-        if frag_chars.len() > chars.len() {
-            return 0;
-        }
-
-        for i in (0..=(chars.len() - frag_chars.len())).rev() {
-            if chars[i..i + frag_chars.len()] == frag_chars[..] {
-                return (i + 1) as i64;
-            }
-        }
-        0
+        s.rfind(frag)
+            .map_or(0, |offset| s[..offset].chars().count() as i64 + 1)
     }
 
     /// содержит(лит s, лит frag) — проверяет, содержит ли строка подстроку.
@@ -461,14 +441,15 @@ impl StringOperations {
 
     /// символ по позиции(лит s, цел pos) — возвращает символ на позиции pos (с 1).
     pub fn char_at(s: &str, pos: i64) -> StringResult<char> {
-        let chars: Vec<char> = s.chars().collect();
-        if pos < 1 || pos > chars.len() as i64 {
-            return Err(StringErr::IndexOutOfBounds {
-                index: pos,
-                length: chars.len(),
-            });
+        if pos > 0
+            && let Some(c) = s.chars().nth((pos - 1) as usize)
+        {
+            return Ok(c);
         }
-        Ok(chars[(pos - 1) as usize])
+        Err(StringErr::IndexOutOfBounds {
+            index: pos,
+            length: s.chars().count(),
+        })
     }
 
     // ========================================================================
@@ -485,24 +466,14 @@ impl StringOperations {
     /// assert_eq!(s, "При123вет");
     /// ```
     pub fn insert(frag: &str, s: &mut String, pos: i64) -> StringResult<()> {
-        let chars: Vec<char> = s.chars().collect();
-        let len = chars.len();
-
-        if pos < 1 || pos > len as i64 + 1 {
+        let mut chars = s.chars();
+        if pos < 1 || (pos > 1 && chars.nth((pos - 2) as usize).is_none()) {
             return Err(StringErr::IndexOutOfBounds {
                 index: pos,
-                length: len,
+                length: s.chars().count(),
             });
         }
-
-        let pos_idx = (pos - 1) as usize;
-        let mut result = String::with_capacity(s.len() + frag.len());
-
-        result.extend(chars[..pos_idx].iter());
-        result.push_str(frag);
-        result.extend(chars[pos_idx..].iter());
-
-        *s = result;
+        s.insert_str(s.len() - chars.as_str().len(), frag);
         Ok(())
     }
 
@@ -520,25 +491,23 @@ impl StringOperations {
             return Err(StringErr::InvalidCount(count));
         }
 
-        let chars: Vec<char> = s.chars().collect();
-        let len = chars.len();
-
-        if pos < 1 || pos > len as i64 {
+        if pos < 1 {
             return Err(StringErr::IndexOutOfBounds {
                 index: pos,
-                length: len,
+                length: s.chars().count(),
             });
         }
-
-        let pos_idx = (pos - 1) as usize;
-        let count = count as usize;
-        let end_idx = (pos_idx + count).min(len);
-
-        let mut result = String::with_capacity(s.len());
-        result.extend(chars[..pos_idx].iter());
-        result.extend(chars[end_idx..].iter());
-
-        *s = result;
+        let (start, _) = s.char_indices().nth((pos - 1) as usize).ok_or_else(|| {
+            StringErr::IndexOutOfBounds {
+                index: pos,
+                length: s.chars().count(),
+            }
+        })?;
+        let end = s[start..]
+            .char_indices()
+            .nth(count as usize)
+            .map_or(s.len(), |(byte, _)| start + byte);
+        s.replace_range(start..end, "");
         Ok(())
     }
 

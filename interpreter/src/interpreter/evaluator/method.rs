@@ -46,6 +46,26 @@ impl ExprEvaluator {
             return Self::index_value(value, args, env);
         }
 
+        // A stable ascending sort takes the first minimum and the last maximum.
+        // Only fuse built-in calls on plain table variables. Module dispatch,
+        // arguments with effects and empty-table diagnostics retain the normal path.
+        if args.is_empty()
+            && let Expr::MethodCall {
+                object: receiver,
+                method: inner,
+                args: inner_args,
+            } = object
+            && inner_args.is_empty()
+            && shared::collections::canonical(inner) == "sort"
+            && let Expr::Variable(name) = receiver.as_ref()
+            && !env.is_loaded_library(name)
+            && !env.has_algorithm(&format!("{name}.{inner}"))
+            && let Ok(Value::Array(items)) = env.get_variable(name)
+            && let Some(value) = sorted_endpoint(items, method)
+        {
+            return Ok(value.clone());
+        }
+
         // First check if object is a library or module identifier.
         // Example: Net.http_get("url") or MyLibrary.square(5)
         if let Expr::Variable(lib_name) = object {
@@ -378,4 +398,26 @@ impl ExprEvaluator {
             })?;
         Self::call_class_method(&this, owner.name.as_ref(), &method_def, args, env)
     }
+}
+
+/// First minimum or last maximum of a stable sort, without a temporary table.
+fn sorted_endpoint<'a>(items: &'a [Value], method: &str) -> Option<&'a Value> {
+    let last = match shared::collections::canonical(method) {
+        "first" => false,
+        "last" => true,
+        _ => return None,
+    };
+    let mut best = items.first()?;
+    for item in items {
+        // Fall back for values without a total scalar order (e.g. NaN).
+        match item {
+            Value::Number(n) if n.is_integer() => {}
+            Value::String(_) | Value::Char(_) => {}
+            _ => return None,
+        }
+        if (item >= best) == last {
+            best = item;
+        }
+    }
+    Some(best)
 }
