@@ -446,7 +446,9 @@ impl LibraryRegistry {
     }
 
     pub fn get(&self, name: &str) -> Option<&LibraryDef> {
-        self.libraries.get(name)
+        self.libraries
+            .get(name)
+            .or_else(|| self.libraries.values().find(|lib| lib.matches_name(name)))
     }
 
     pub fn all(&self) -> impl Iterator<Item = &LibraryDef> {

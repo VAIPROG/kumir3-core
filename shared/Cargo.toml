@@ -19,6 +19,7 @@ tempfile = "3"
 ureq = {workspace = true}
 dns-lookup = {workspace = true}
 phf = {workspace = true}
+libloading = "0.9"
 
 [dev-dependencies]
 rstest = "0.26.1"

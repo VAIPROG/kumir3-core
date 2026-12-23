@@ -12,6 +12,7 @@
 //! Also the user library system:
 //! - **user_library** — loading libraries from .kum files
 
+pub mod extensions;
 pub mod files;
 pub mod net;
 pub mod registry;
