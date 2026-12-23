@@ -191,3 +191,27 @@ fn frequency_empty_table_and_invalid_calls() {
         assert!(!output.status.success(), "{expr}: {output:?}");
     }
 }
+
+#[test]
+fn string_functions_snapshot_before_side_effects() {
+    let output = run(r#"
+алг лит изменить(аргрез лит строка)
+нач
+    строка := "другая"
+    знач := "ёж"
+кон
+алг главный
+нач
+    лит строка := "кот и ёж"
+    вывод позиция(строка, изменить(строка))
+    вывод строка
+    таб лит части := ["ёж", "", "кот"]
+    вывод соединить(части, "/")
+кон
+"#);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "7\nдругая\nёж//кот\n"
+    );
+}

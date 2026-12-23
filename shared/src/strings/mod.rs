@@ -649,11 +649,15 @@ impl StringOperations {
 
     /// соединить значения(таб arr, лит delim) — объединяет массив Value через разделитель.
     pub fn join_values(parts: &[Value], delim: &str) -> String {
-        parts
-            .iter()
-            .map(|v| v.to_string())
-            .collect::<Vec<_>>()
-            .join(delim)
+        use std::fmt::Write;
+        let mut result = String::new();
+        for (i, part) in parts.iter().enumerate() {
+            if i != 0 {
+                result.push_str(delim);
+            }
+            write!(result, "{part}").expect("writing to a String cannot fail");
+        }
+        result
     }
 
     // ========================================================================

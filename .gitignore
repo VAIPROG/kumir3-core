@@ -17,3 +17,4 @@
 # Remove doc files
 # You can actually generate your own documentation using `cargo doc`.
 /doc
+/tools/target/

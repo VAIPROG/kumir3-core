@@ -87,6 +87,28 @@ impl Builtins {
         }
     }
 
+    // Borrow uncomplicated arguments only if no later expression can mutate them.
+    // Otherwise evaluate the entire list left to right, preserving snapshots.
+    fn read_fixed<'a>(
+        name: &str,
+        args: &'a [Expr],
+        env: &'a mut Environment,
+        expected: usize,
+    ) -> RuntimeResult<Vec<std::borrow::Cow<'a, Value>>> {
+        if args.len() != expected {
+            return Err(RuntimeError::argument_count(name, expected, args.len()));
+        }
+        if args.iter().all(ExprEvaluator::is_read_only) {
+            args.iter()
+                .map(|arg| ExprEvaluator::read_only(arg, env))
+                .collect()
+        } else {
+            args.iter()
+                .map(|arg| ExprEvaluator::evaluate(arg, env).map(std::borrow::Cow::Owned))
+                .collect()
+        }
+    }
+
     // A single read-only argument cannot be invalidated by a later argument.
     fn read_one<'a>(
         name: &str,

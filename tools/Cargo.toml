@@ -1,0 +1,18 @@
+# Tool-only dependencies never enter the compiler or interpreter packages.
+[workspace]
+
+[package]
+name = "kumir-bench"
+version = "0.1.0"
+publish = false
+edition = "2024"
+
+[[bin]]
+name = "kumir-bench"
+path = "bench/main.rs"
+
+[dependencies]
+wait4 = "0.2"
+tempfile = "3"
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
