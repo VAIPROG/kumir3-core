@@ -37,6 +37,7 @@ pub struct LibraryManager {
 impl LibraryManager {
     /// Creates a new manager.
     pub fn new() -> Self {
+        shared::libraries::extensions::capture_config();
         Self {
             loaded: HashMap::new(),
             aliases: HashMap::new(),

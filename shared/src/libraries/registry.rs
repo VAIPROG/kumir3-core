@@ -31,6 +31,7 @@ pub fn builtins() -> Vec<LibraryDef> {
         create_syscall_library(),
         create_files_library(),
         create_net_library(),
+        super::extensions::create_extensions_library(),
     ]
 }
 
@@ -283,10 +284,9 @@ pub fn get_global_provider() -> GlobalLibraryProvider {
 /// Creates a simple registry with all built-in libraries.
 pub fn create_builtin_registry() -> LibraryRegistry {
     let mut registry = LibraryRegistry::new();
-    registry.register(create_time_library());
-    registry.register(create_syscall_library());
-    registry.register(create_files_library());
-    registry.register(create_net_library());
+    for library in builtins() {
+        registry.register(library);
+    }
     registry
 }
 
@@ -320,14 +320,15 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // TODO: Fix registry test - library lookup issue
     fn test_builtin_registry() {
         let reg = create_builtin_registry();
         assert!(reg.get("time").is_some());
         assert!(reg.get("syscall").is_some());
         assert!(reg.get("files").is_some());
         assert!(reg.get("net").is_some());
-        assert_eq!(reg.all().count(), 4);
+        assert!(reg.get("extensions").is_some());
+        assert!(reg.get("расширения").is_some());
+        assert_eq!(reg.all().count(), 5);
     }
 
     #[test]
