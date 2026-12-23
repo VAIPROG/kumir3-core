@@ -36,3 +36,7 @@ workspace = true
 # build.rs emits ::phf maps into OUT_DIR using phf_codegen.
 [package.metadata.cargo-machete]
 ignored = ["phf", "phf_codegen"]
+
+[[bench]]
+name = "collections"
+harness = false

@@ -217,12 +217,13 @@ jobs:
           set -euo pipefail
           cargo fmt --manifest-path tools/Cargo.toml -- --check
           cargo clippy --release --manifest-path tools/Cargo.toml --locked -- -D warnings
+          cargo bench --locked -p shared --bench collections --target "${{ matrix.target }}" | tee "$RUNNER_TEMP/collections.txt"
           cargo run --release --locked --manifest-path tools/Cargo.toml -- \
             "target/${{ matrix.target }}/release/interpreter-cli" | tee "$RUNNER_TEMP/bench.txt"
           {
             echo '### Kumir CLI · Linux x86_64'
             echo '```text'
-            cat "$RUNNER_TEMP/bench.txt"
+            cat "$RUNNER_TEMP/collections.txt" "$RUNNER_TEMP/bench.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

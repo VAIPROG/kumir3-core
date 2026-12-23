@@ -184,14 +184,15 @@ impl Ord for Value {
             return d;
         }
 
-        // Numbers are ordered by value. Falling through to the printed text —
-        // as every other kind still does — compared numbers as strings, which
-        // is what made sorting put 100 before 9.
-        if let (Value::Number(a), Value::Number(b)) = (self, other) {
-            return a.order(b);
+        // UTF-8 byte order preserves scalar order. Comparing the borrowed
+        // strings avoids formatting both operands for every sort comparison.
+        match (self, other) {
+            (Value::Number(a), Value::Number(b)) => a.order(b),
+            (Value::String(a), Value::String(b)) => a.cmp(b),
+            (Value::Char(a), Value::Char(b)) => a.cmp(b),
+            // Keep the existing textual ordering for other types, including да < нет.
+            _ => self.to_string().cmp(&other.to_string()),
         }
-
-        self.to_string().cmp(&other.to_string())
     }
 }
 
@@ -202,6 +203,8 @@ impl Hash for Value {
         // rather than their printed form: `1` and `1.0` are one key.
         match self {
             Value::Number(n) => n.hash_key().hash(state),
+            Value::String(s) => s.hash(state),
+            Value::Char(c) => c.hash(state),
             other => other.to_string().hash(state),
         }
     }

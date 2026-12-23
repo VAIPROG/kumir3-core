@@ -716,3 +716,23 @@ fn checked_unicode_offsets_and_counts() {
     assert!(StringOperations::repeat("abc", i64::MAX).is_err());
     assert_eq!(StringOperations::right("а🦀", 1).unwrap(), "🦀");
 }
+
+#[test]
+fn unicode_offsets_and_in_place_edits() {
+    let mut text = String::with_capacity(100);
+    text.push_str("ё🙂ё🙂");
+    let ptr = text.as_ptr();
+    assert_eq!(StringOperations::position_after(2, &text, "ё🙂"), 3);
+    assert_eq!(StringOperations::position_after(6, &text, "ё"), 0);
+    assert_eq!(StringOperations::position_last(&text, "🙂"), 4);
+    assert_eq!(StringOperations::position_last("ааа", "аа"), 2);
+    assert_eq!(StringOperations::char_at(&text, 2).unwrap(), '🙂');
+    StringOperations::insert("ю", &mut text, 5).unwrap();
+    StringOperations::delete(&mut text, 2, 2).unwrap();
+    assert_eq!(text, "ё🙂ю");
+    StringOperations::delete(&mut text, 2, i64::MAX).unwrap();
+    assert_eq!(text, "ё");
+    assert_eq!(ptr, text.as_ptr());
+    assert!(StringOperations::insert("ё", &mut text, i64::MIN).is_err());
+    assert!(StringOperations::delete(&mut text, 2, 0).is_err());
+}

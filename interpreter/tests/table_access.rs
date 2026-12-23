@@ -215,3 +215,33 @@ fn string_functions_snapshot_before_side_effects() {
         "7\nдругая\nёж//кот\n"
     );
 }
+
+#[test]
+fn sorted_endpoints_match_materialized_order_and_preserve_input() {
+    let output = run(r#"
+алг главный
+нач
+    таб цел баллы := [100, 2, 9, 2]
+    таб лит буквы := ["я", "Ё", "🙂", "я"]
+    вывод баллы.сортировать().первая(), " ", баллы.sort().last()
+    вывод буквы.sort().first(), " ", буквы.сортировать().последняя()
+    вывод баллы.соединить(",")
+    вывод буквы.сортировать().соединить(",")
+кон
+"#);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "2 100\nЁ 🙂\n100,2,9,2\nЁ,я,я,🙂\n"
+    );
+    for source in [
+        "таб цел а := []\nвывод а.sort().first()",
+        "таб цел а := [1]\nвывод а.sort(5).last()",
+    ] {
+        assert!(
+            !run(&format!("алг главный\nнач\n{source}\nкон"))
+                .status
+                .success()
+        );
+    }
+}
