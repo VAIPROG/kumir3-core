@@ -1,0 +1,285 @@
+/* Navigation for the generated standalone reader. */
+.kite [class*="workspace-"][hidden], .kite .workspace-results [hidden] { display: none; }
+.kite .workspace-icon {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--kite-control);
+    background: transparent;
+    color: var(--kite-text);
+    cursor: pointer;
+}
+.kite .workspace-icon:hover { background: var(--kite-surface-2); }
+.workspace-icon::before {
+    content: "";
+    width: 19px;
+    height: 19px;
+    background: currentColor;
+    mask: var(--glyph) center/contain no-repeat;
+}
+.workspace-menu { --glyph: url("./icons/menu.svg"); }
+.workspace-close { --glyph: url("./icons/x.svg"); }
+.workspace-find { --glyph: url("./icons/search.svg"); }
+.workspace-top { --glyph: url("./icons/arrow-up.svg"); }
+.kite .workspace-dialog {
+    position: fixed;
+    width: min(34rem, 94vw);
+    max-width: 100%;
+    max-height: 90dvh;
+    padding: .65rem;
+    background: var(--kite-surface);
+    color: var(--kite-text);
+    border: 1px solid var(--kite-border);
+    border-radius: var(--kite-radius);
+    box-shadow: 0 14px 60px #0006;
+    overflow: auto;
+}
+body:has(.workspace-dialog[open]) { overflow: hidden; }
+.workspace-dialog::backdrop { background: #04061299; }
+.kite .workspace-dialog[data-mode=drawer] {
+    margin: 0;
+    width: min(22rem, 92vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    display: none;
+}
+.kite .workspace-dialog[data-mode=drawer][open] { display: flex; flex-direction: column; }
+.workspace-results { overflow: auto; max-height: 50dvh; overscroll-behavior: contain; }
+[data-mode=drawer] .workspace-results { max-height: none; }
+.workspace-row { display: flex; align-items: center; gap: .4rem; padding-bottom: .5rem; }
+.workspace-row input {
+    min-width: 0;
+    flex: 1;
+    padding: .7rem;
+    font: inherit;
+    font-size: 1rem;
+    color: inherit;
+    background: var(--kite-bg);
+    border: 1px solid var(--kite-border);
+    border-radius: var(--kite-control);
+}
+.kite :is(.workspace-rail,.workspace-results) a {
+    display: block;
+    font: 500 .88rem/1.45 var(--kite-font-sans);
+    color: var(--kite-text);
+    padding: .68rem .85rem;
+    border: none;
+    border-radius: var(--kite-control);
+    text-decoration: none;
+}
+.kite :is(.workspace-rail,.workspace-results) a:is(:hover,:focus,[aria-current]) {
+    background: var(--kite-surface-2);
+    color: var(--kite-accent);
+}
+.kite.workspace-expanded { --rail: 17rem; }
+body:has(> .workspace-expanded) { padding-left: var(--rail-width,17rem); }
+.workspace-rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--rail);
+    background: var(--kite-surface);
+    padding: 1rem .6rem 3rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-right: 1px solid var(--kite-border);
+    overscroll-behavior: contain;
+}
+.workspace-rail::before {
+    content: "Kumir 3 / KITE";
+    display: block;
+    padding: .6rem .85rem 1.25rem;
+    font-weight: 700;
+    color: var(--kite-heading);
+}
+.kite .workspace-tabs, .kite .workspace-status, .kite .workspace-top { display: none; }
+.kite[data-layout]:not([data-layout=""]) .kite-mast { justify-content: flex-start; gap: .45rem; }
+.kite[data-layout]:not([data-layout=""]) .kite-pager { margin-inline: auto; }
+.kite[data-layout]:not([data-layout=""]) .kite-mast .kite-home { margin-right: auto; }
+@media (max-width: 600px) {
+    .kite[data-layout]:not([data-layout=""]) .kite-mast { gap: .15rem; }
+    .kite[data-layout]:not([data-layout=""]) .kite-mast .workspace-find,
+    .kite[data-layout]:not([data-layout=""]) .kite-home span { display: none; }
+    .kite[data-layout]:not([data-layout=""]) .kite-mast .kite-picker > summary {
+        font-size: 0 !important;
+        width: 40px;
+        padding: 0;
+        justify-content: center;
+    }
+    .kite[data-layout]:not([data-layout=""]) .kite-mast .kite-picker > summary::before { width: 18px; height: 18px; }
+    .kite[data-layout]:not([data-layout=""]) .kite-pager { gap: 1px; }
+    .kite[data-kite][data-layout]:not([data-layout=""]) .kite-mast .kite-home {
+        width: 32px;
+        justify-content: center;
+        overflow: hidden;
+        font-size: 0;
+        gap: 0;
+    }
+    .kite[data-kite][data-layout]:not([data-layout=""]) .kite-home::before { width: 18px; height: 18px; }
+    .kite[data-layout]:not([data-layout=""]) .kite-pager a { padding-inline: .22rem; }
+}
+
+/* A project panel, file tabs and status line for the editor layouts. */
+.kite:is([data-layout=zed-miku],[data-layout=tokyo-night]) .workspace-status {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    justify-content: space-between;
+    padding: .35rem .9rem;
+    background: var(--kite-surface-2);
+    color: var(--kite-accent);
+    font: .78rem var(--kite-mono);
+    z-index: 5;
+}
+.kite[data-layout=zed-miku] .workspace-menu,
+.kite[data-layout=shadcn] .workspace-menu { --glyph: url("./icons/panel-left.svg"); }
+.kite[data-layout=zed-miku] .workspace-rail::before { content: "kumir3-core / arch / kite"; font: .8rem var(--kite-mono); }
+.kite[data-layout=zed-miku] .workspace-rail a {
+    font: .78rem var(--kite-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: .53rem;
+}
+.kite[data-layout=zed-miku] .workspace-rail a[aria-current] { box-shadow: inset 2px 0 var(--kite-accent); }
+body .kite[data-layout=zed-miku] > .kite-mast { margin: 0; padding: .35rem 0; }
+.kite[data-layout=zed-miku] .workspace-tabs {
+    display: flex;
+    position: relative;
+    overflow-x: auto;
+    background: var(--kite-surface);
+    margin-bottom: 1rem;
+    scrollbar-width: thin;
+}
+.workspace-tabs div { display: flex; align-items: center; border-right: 1px solid var(--kite-border); }
+.workspace-tabs div:has([aria-current]) { box-shadow: inset 0 2px var(--kite-accent); background: var(--kite-bg); }
+.kite .workspace-tabs a { white-space: nowrap; padding: .8rem; font: .8rem var(--kite-mono); border: none; color: var(--kite-text-dim); }
+.kite .workspace-tabs [aria-current] { color: var(--kite-accent); }
+.kite[data-layout=tokyo-night] .workspace-status::before { content: "NORMAL"; font-weight: bold; }
+.kite[data-layout=tokyo-night] .workspace-status::after { content: "j / k"; }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku],[data-layout=shadcn]) .kite-cover::after { display: none; }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku],[data-layout=shadcn]) .kite-cover {
+    padding: 1rem 0 1.5rem;
+    background: transparent;
+    border: none;
+    min-height: 0;
+}
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku],[data-layout=shadcn]) .kite-cover :is(h1,p) { max-width: none; width: auto; }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku],[data-layout=shadcn]) .kite-cover h1 br { display: none; }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku],[data-layout=shadcn]) .kite-cover h1 { min-height: 0; margin-bottom: .75rem; font-size: clamp(1.6rem,4vw,2.4rem); }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku]) .kite-cover h1 { font-family: var(--kite-mono); }
+.kite[data-layout=tokyo-night] .kite-cover h1::before { content: ":help "; color: var(--kite-accent); }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku]) .kite-register a.kite-card-link { padding: .78rem; column-gap: .6rem; }
+.kite:is([data-layout=tokyo-night],[data-layout=zed-miku]) .kite-register .kite-card-num { font-size: .95rem; }
+.kite[data-layout=shadcn] .workspace-rail { background: var(--kite-bg); }
+.kite[data-layout=shadcn] .workspace-dialog { padding: .45rem; }
+.kite[data-layout=shadcn] .workspace-dialog input { background: transparent; border: none; }
+@media(min-width: 900px) {
+    .kite[data-layout=shadcn] .workspace-find { width: auto; display: flex; gap: 2rem; padding: 0 .8rem; border: 1px solid var(--kite-border); }
+    .kite[data-layout=shadcn] .workspace-find::after { content: "Ctrl K"; font: .8rem var(--kite-mono); }
+}
+
+/* The first generation uses a raised app bar, flat tabs and a round FAB. */
+body .kite[data-layout=material1] > .kite-mast {
+    background: var(--kite-surface);
+    padding: .5rem;
+    box-shadow: 0 3px 7px #0007;
+}
+.kite[data-layout=material1] .kite-filters { gap: 0; border-bottom: 1px solid var(--kite-border); }
+.kite[data-layout=material1] .kite-filters button {
+    background: transparent;
+    border-radius: 0;
+    min-height: 48px;
+}
+.kite[data-layout=material1] .kite-filters button[aria-pressed=true] {
+    box-shadow: inset 0 -3px var(--kite-accent);
+    color: var(--kite-accent);
+}
+.kite[data-layout^=material] .workspace-top:not([hidden]) {
+    display: grid;
+    position: fixed;
+    right: 1rem;
+    bottom: 1.25rem;
+    width: 56px;
+    height: 56px;
+    z-index: 4;
+    background: var(--kite-accent);
+    color: var(--kite-on-accent);
+    border-radius: 50%;
+    box-shadow: 0 5px 12px #0006;
+}
+.kite[data-layout^=material] .workspace-menu { border-radius: 50%; }
+.kite[data-layout^=material] .workspace-icon:active { box-shadow: inset 0 0 0 32px #ffffff24; }
+
+/* Material 2 uses a modal bottom sheet and raised cards. */
+.kite[data-layout=material2] .workspace-dialog[data-mode=drawer] {
+    margin: auto auto 0;
+    width: min(100%, 42rem);
+    height: 70dvh;
+    border-radius: 16px 16px 0 0;
+}
+.kite[data-layout=material2] .workspace-dialog[data-mode=drawer]::before {
+    content: "";
+    margin: 0 auto .8rem;
+    width: 2.4rem;
+    min-height: 4px;
+    border-radius: 2px;
+    background: var(--kite-text-dim);
+}
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr));
+    gap: 1rem;
+    overflow: visible;
+    border: none;
+    background: transparent;
+}
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register .kite-card {
+    background: var(--kite-surface);
+    border: none;
+    border-radius: 4px;
+    box-shadow: var(--kite-shadow);
+}
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register a.kite-card-link {
+    height: 100%;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto 1fr;
+    gap: .75rem;
+    padding: 1.25rem;
+}
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register :is(.kite-card-num,.kite-status) { grid-area: 1 / 1; margin: 0; }
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register .kite-status { grid-column: 2; }
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register h3 { grid-area: 2 / 1 / auto / -1; }
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register p { grid-area: 3 / 1 / auto / -1; }
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-register .kite-card-type { display: block; white-space: normal; margin: .4rem 0 0; }
+.kite:is([data-layout=material2],[data-layout=material3]) .kite-card-link::after { display: none; }
+
+/* Material 3 uses an adaptive navigation drawer and tonal surfaces. */
+.kite[data-layout=material3] .workspace-dialog[data-mode=drawer] { border-radius: 0 28px 28px 0; }
+.kite[data-layout=material3] :is(.workspace-rail,.workspace-results) a {
+    border-radius: 28px;
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    padding-inline: 1.25rem;
+}
+.kite[data-layout=material3] .workspace-results a[hidden] { display: none; }
+.kite[data-layout=material3] .workspace-rail a[aria-current] { background: #4a4458; color: #e8def8; }
+.kite[data-layout=material3] .workspace-top { border-radius: 16px; background: #4f378b; color: #eaddff; }
+.kite[data-layout=material3] .kite-register .kite-card { border-radius: 18px; box-shadow: none; }
+.kite[data-layout^=material] .kite-register .kite-card:hover { background: var(--kite-surface-2); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .workspace-dialog[open] { animation: workspace-pop 145ms ease-out; }
+    .workspace-dialog[data-mode=drawer][open], .workspace-rail:not([hidden]) { animation: workspace-slide 220ms cubic-bezier(.2,0,0,1); }
+    [data-layout=material2] .workspace-dialog[data-mode=drawer][open] { animation: workspace-rise 280ms cubic-bezier(.2,0,0,1); }
+    [data-layout=zed-miku] .workspace-tabs div { animation: workspace-pop 100ms ease-out; }
+    :root:has(.kite:is([data-layout=zed-miku],[data-layout=tokyo-night],[data-layout=shadcn]))::view-transition-new(root) { animation: workspace-pop 120ms ease-out; }
+    :root:has(.kite:is([data-layout=zed-miku],[data-layout=tokyo-night],[data-layout=shadcn]))::view-transition-old(root) { animation: none; opacity: 0; }
+    @keyframes workspace-pop { from { opacity: 0; transform: translateY(-4px); } }
+    @keyframes workspace-slide { from { transform: translateX(-100%); } }
+    @keyframes workspace-rise { from { transform: translateY(100%); } }
+}

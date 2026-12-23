@@ -317,6 +317,179 @@
     ["zed-miku", "Zed · Hatsune Miku", "#39c5bb"],
   ];
 
+  // The catalog is generated once per page. Raw, embeddable fragments keep
+  // their original navigation and need no requests to the hosting site.
+  const initWorkspace = (mast) => {
+    const source = document.getElementById("kite-catalog");
+    if (!source) return () => {};
+    const root = mast.closest(".kite");
+    const links = [...document.importNode(source.content, true).querySelectorAll("a")];
+    const current = links.find(a => a.pathname === location.pathname);
+    const desktop = matchMedia("(min-width: 1024px)");
+    const button = (label, icon) => {
+      const b = el("button", "workspace-icon " + icon);
+      b.type = "button";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      return b;
+    };
+    mast.querySelector(".kite-home").title = "Все документы KITE";
+    const menu = button("Документы", "workspace-menu");
+    const find = button("Поиск документов (Ctrl + K)", "workspace-find");
+    const top = button("К началу страницы", "workspace-top");
+    top.onclick = () => {
+      scrollTo(0, 0);
+      menu.focus({preventScroll: true});
+    };
+    let theme;
+    const progress = el("div", "workspace-status");
+    const percent = el("span");
+    progress.append(el("span", null, current?.pathname.split("/").pop() || "index.html"), percent);
+    const update = () => {
+      if (!theme) return;
+      const height = document.documentElement.scrollHeight - innerHeight;
+      const label = Math.round(100 * Math.max(0, Math.min(1, scrollY / Math.max(1, height)))) + "%";
+      if (label !== percent.textContent) percent.textContent = label;
+      top.hidden = scrollY < innerHeight;
+    };
+    addEventListener("scroll", update, {passive: true});
+    addEventListener("resize", update);
+    const rail = el("nav", "workspace-rail");
+    rail.setAttribute("aria-label", "Документы KITE");
+    const modal = el("dialog", "workspace-dialog");
+    modal.setAttribute("aria-label", "Открыть документ");
+    const close = button("Закрыть", "workspace-close");
+    close.onclick = () => modal.close();
+    modal.onclick = e => {
+      const box = modal.getBoundingClientRect();
+      if (e.target === modal && (e.clientX < box.left || e.clientX > box.right ||
+          e.clientY < box.top || e.clientY > box.bottom)) modal.close();
+    };
+    const query = el("input");
+    query.type = "search";
+    query.placeholder = "Номер или название";
+    query.setAttribute("aria-label", "Найти документ");
+    const results = el("nav", "workspace-results");
+    const empty = el("p", null, "Нет совпадений");
+    const home = el("a", null, "Все документы");
+    home.href = "./index.html";
+    const all = [home, ...links];
+    const active = current || home;
+    active.setAttribute("aria-current", "page");
+    for (const link of all) {
+      rail.append(link.cloneNode(true));
+      results.append(link.cloneNode(true));
+    }
+    const row = el("div", "workspace-row");
+    row.append(query, close);
+    modal.append(row, results, empty);
+    const filter = () => {
+      const term = query.value.trim().toLowerCase();
+      for (const a of results.children) a.hidden = !a.textContent.toLowerCase().includes(term);
+      empty.hidden = !!results.querySelector("a:not([hidden])");
+    };
+    query.oninput = filter;
+    modal.onkeydown = e => {
+      const matches = [...results.querySelectorAll("a:not([hidden])")];
+      if (e.key === "Enter" && e.target === query) matches[0]?.click();
+      if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+        e.preventDefault();
+        const i = matches.indexOf(e.target);
+        const next = matches[i + (e.key === "ArrowDown" ? 1 : -1)];
+        (next || query).focus();
+      }
+    };
+    const open = mode => {
+      modal.dataset.mode = mode;
+      query.value = "";
+      filter();
+      modal.showModal();
+      results.scrollTop = 0;
+      query.focus();
+    };
+    find.onclick = () => open("search");
+    const tabs = el("nav", "workspace-tabs");
+    tabs.setAttribute("aria-label", "Открытые документы");
+    const store = (key, value) => {
+      try { sessionStorage.setItem(key, value); } catch {}
+    };
+    const read = key => {
+      try { return sessionStorage.getItem(key); } catch { return null; }
+    };
+    const renderTabs = () => {
+      const recent = (read("kite-open") || "").split("|");
+      const items = [home, ...recent.map(path => links.find(a => a.pathname === path)).filter(Boolean)];
+      if (!items.includes(active)) items.push(active);
+      const save = () => store("kite-open", items.slice(1).map(a => a.pathname).join("|"));
+      save();
+      tabs.replaceChildren();
+      for (const link of items) {
+        const tab = el("div");
+        const a = link.cloneNode(true);
+        a.title = link.textContent;
+        a.textContent = link === home ? "index.html" : link.pathname.split("/").pop();
+        tab.append(a);
+        if (link !== home) {
+          const remove = button("Закрыть " + a.textContent, "workspace-close");
+          remove.onclick = () => {
+            const index = items.indexOf(link);
+            items.splice(index, 1);
+            save();
+            if (link === active) location.assign(items[index - 1].href);
+            else {
+              tab.remove();
+              tabs.querySelector('[aria-current]').focus();
+            }
+          };
+          tab.append(remove);
+        }
+        tabs.append(tab);
+      }
+      tabs.scrollLeft = tabs.querySelector("[aria-current]").parentElement.offsetLeft;
+    };
+    mast.prepend(menu);
+    mast.querySelector(".kite-picker").before(find);
+    mast.after(tabs);
+    root.append(rail, modal, progress, top);
+    const pinned = () => desktop.matches && ["shadcn", "zed-miku", "material3"].includes(theme);
+    const layout = () => {
+      const expanded = pinned() && read("kite-collapse-" + theme) !== "yes";
+      root.classList.toggle("workspace-expanded", expanded);
+      rail.hidden = !expanded;
+      if (pinned()) menu.setAttribute("aria-expanded", String(expanded));
+      else menu.removeAttribute("aria-expanded");
+      if (expanded) {
+        const item = rail.querySelector("[aria-current]");
+        rail.scrollTop = item.offsetTop - rail.clientHeight / 2;
+      }
+      update();
+    };
+    desktop.addEventListener("change", layout);
+    menu.onclick = () => {
+      if (!pinned()) return open("drawer");
+      store("kite-collapse-" + theme, rail.hidden ? "no" : "yes");
+      layout();
+    };
+    document.addEventListener("keydown", e => {
+      if (modal.open || !theme || e.defaultPrevented) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        open("search");
+      }
+      if (theme === "tokyo-night" && !e.ctrlKey && !e.metaKey && !e.altKey &&
+          !e.target.closest("input, textarea, select, [contenteditable]")) {
+        if (e.key === "j" || e.key === "k") scrollBy(0, e.key === "j" ? 80 : -80);
+      }
+    });
+    return id => {
+      theme = ["original", "custom"].includes(id) ? "" : id;
+      root.dataset.layout = theme;
+      for (const node of [menu, find, tabs, progress, top]) node.hidden = !theme;
+      layout();
+      if (theme === "zed-miku") renderTabs();
+    };
+  };
+
   const initThemes = () => {
     const mast = document.querySelector("body > .kite .kite-mast");
     if (!mast) return;
@@ -328,6 +501,7 @@
     bar.setAttribute("aria-label", "Выбор темы");
     picker.append(summary, bar);
     mast.append(picker);
+    const layout = initWorkspace(mast);
     const base = document.querySelector('link[href*="kite.css"]').href;
     const custom = el("details", "kite-custom");
     const form = el("form", "kite-theme-panel");
@@ -353,6 +527,7 @@
         document.getElementById("kite-theme-override")?.remove();
         if (link) link.id = "kite-theme-override";
         pending = null;
+        layout(id);
         buttons.forEach((button, key) => {
           button.setAttribute("aria-pressed", key === id);
         });
