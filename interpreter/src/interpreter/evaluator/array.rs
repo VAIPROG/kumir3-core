@@ -198,8 +198,8 @@ impl ExprEvaluator {
     ) -> RuntimeResult<Value> {
         let op = shared::collections::canonical(method);
         match op {
-            "first" | "last" | "empty" | "reverse" | "sort" | "длина" | "length" | "len"
-            | "avg" | "sum" | "размер" | "size"
+            "first" | "last" | "empty" | "reverse" | "unique" | "sort" | "длина" | "length"
+            | "len" | "avg" | "sum" | "размер" | "size"
                 if !args.is_empty() =>
             {
                 Err(RuntimeError::argument_count(method, 0, args.len()))
@@ -207,6 +207,7 @@ impl ExprEvaluator {
             "длина" | "length" | "len" | "размер" | "size" => {
                 Ok(Value::Number(Number::I64(arr.len() as i64)))
             }
+            "unique" => Ok(shared::collections::unique(arr)),
             "sort" => Ok(shared::collections::sorted(arr)),
             "reverse" => Ok(Value::Array(arr.iter().rev().cloned().collect())),
             "соединить" | "join" => {
@@ -227,12 +228,14 @@ impl ExprEvaluator {
             "last" => arr.last().cloned().ok_or_else(|| {
                 RuntimeError::new("Массив пуст", RuntimeErrorKind::IndexOutOfBounds)
             }),
-            "index_of" | "contains" => {
+            "index_of" | "contains" | "occurrences" => {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
                 let value = evaluate(&args[0])?;
-                if op == "index_of" {
+                if op == "occurrences" {
+                    Ok(Value::from(shared::collections::occurrences(arr, &value)))
+                } else if op == "index_of" {
                     Ok(Value::from(shared::collections::index_of(arr, &value)))
                 } else {
                     Ok(Value::Boolean(arr.contains(&value)))

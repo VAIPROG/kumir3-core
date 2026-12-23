@@ -16,6 +16,8 @@ pub const OPERATIONS: &[(&str, &[&str])] = &[
             "is_empty",
         ],
     ),
+    ("unique", &["уникальные", "unique"]),
+    ("occurrences", &["вхождений", "occurrences"]),
     ("sort", &["сортировать", "sort"]),
     ("reverse", &["обратить", "перевернуть", "reverse"]),
     ("index_of", &["индекс", "index_of"]),
@@ -51,4 +53,33 @@ pub fn sorted(items: &[Value]) -> Value {
     let mut result = items.to_vec();
     result.sort();
     Value::Array(result)
+}
+
+/// Retain the first occurrence in input order, cloning only the output.
+/// Compound values can compare equal despite different display-based hashes.
+pub fn unique(items: &[Value]) -> Value {
+    let mut seen = std::collections::HashSet::new();
+    let mut result = Vec::new();
+    for item in items {
+        let first = match item {
+            Value::String(_) | Value::Char(_) | Value::Boolean(_) | Value::Number(_) => {
+                seen.insert(item)
+            }
+            _ => !result.contains(item),
+        };
+        if first {
+            result.push(item.clone());
+        }
+    }
+    Value::Array(result)
+}
+
+pub fn occurrences(items: &[Value], needle: &Value) -> i64 {
+    items.iter().filter(|item| *item == needle).count() as i64
+}
+
+/// Non-overlapping matches. The empty pattern matches every Unicode scalar
+/// boundary, including the positions before and after the string.
+pub fn text_occurrences(text: &str, needle: &str) -> i64 {
+    text.matches(needle).count() as i64
 }

@@ -101,12 +101,13 @@ impl Builtins {
                 )),
             },
 
-            "sort" => match Self::read_one(name, args, env)?.as_ref() {
+            "unique" | "sort" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::Array(a) if op == "unique" => Ok(Some(shared::collections::unique(a))),
                 Value::Array(a) => Ok(Some(shared::collections::sorted(a))),
                 _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
             },
 
-            "contains" | "index_of" => {
+            "contains" | "index_of" | "occurrences" => {
                 // Complex arguments can change the collection while they run.
                 // Evaluate those left-to-right with the usual snapshot semantics.
                 let evaluated;
@@ -123,6 +124,15 @@ impl Builtins {
                     }
                 };
                 let result = match collection {
+                    Value::Array(items) if op == "occurrences" => {
+                        Value::from(shared::collections::occurrences(items, needle))
+                    }
+                    Value::String(text) if op == "occurrences" => {
+                        let Value::String(part) = needle else {
+                            return Err(RuntimeError::type_mismatch("строка", "не строка"));
+                        };
+                        Value::from(shared::collections::text_occurrences(text, part))
+                    }
                     Value::Array(items) if op == "contains" => {
                         Value::Boolean(items.contains(needle))
                     }

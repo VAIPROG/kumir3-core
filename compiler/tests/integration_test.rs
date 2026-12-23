@@ -483,6 +483,10 @@ fn invalid_table_operations_fail_before_codegen() {
         "таб цел m := [1]\nвывод m.первая(2)",
         "таб цел m := [1]\nвывод m.сортировать(2)",
         "вывод сортировать(42)",
+        "вывод уникальные(42)",
+        "таб цел m := [1]\nвывод m.уникальные(1)",
+        "таб цел m := [1]\nвывод m.вхождений(да)",
+        "вывод вхождений(\"ёж\", 1)",
         "таб цел m := [1]\nвывод m.индекс()",
         "таб цел m := [1]\nm[0] := нет",
         "таб цел m := [1]\nвывод m[да]",
@@ -540,5 +544,14 @@ fn native_sort_preserves_source_and_element_types() {
         "sort",
         include_str!("../../examples/corpus/2-tipy/tablicy/sortirovka.kum"),
         "-3 2 2 10\n10 2 -3 2\nарбуз,дыня,яблоко\n1.5 2.5\n",
+    );
+}
+
+#[test]
+fn native_frequency_and_stable_unique() {
+    assert_native_output(
+        "frequency",
+        include_str!("../../examples/corpus/2-tipy/tablicy/chastoty.kum"),
+        "7 3 9\n3 0\n7 3 7 9 7\napi,web\n2 2\n1 3 1\n",
     );
 }
