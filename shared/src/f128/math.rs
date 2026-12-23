@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 // =============================================================================
 
 impl F128 {
-    /// [STABLE] [PERF-SENSITIVE] Square root.
+    /// `[STABLE]` [PERF-SENSITIVE] Square root.
     pub fn sqrt(self) -> Self {
         if self.is_nan() || self.is_sign_negative() && !self.is_zero() {
             return Self::NAN;
@@ -38,7 +38,7 @@ impl F128 {
 // =============================================================================
 
 impl F128 {
-    /// [STABLE] Integer power.
+    /// `[STABLE]` Integer power.
     pub fn powi(self, exp: i32) -> Self {
         let mut base = self;
         let mut exp_abs = exp.unsigned_abs() as u64;
@@ -55,7 +55,7 @@ impl F128 {
         if exp < 0 { Self::ONE / acc } else { acc }
     }
 
-    /// [STABLE] Floating point power.
+    /// `[STABLE]` Floating point power.
     pub fn powf(self, exp: Self) -> Self {
         if self.is_nan() || exp.is_nan() {
             return Self::NAN;
@@ -94,7 +94,7 @@ impl F128 {
         (exp * ln_x).exp()
     }
 
-    /// [STABLE] [PERF-SENSITIVE] Exponential function.
+    /// `[STABLE]` [PERF-SENSITIVE] Exponential function.
     pub fn exp(self) -> Self {
         if self.is_nan() {
             return Self::NAN;
@@ -136,7 +136,7 @@ impl F128 {
         }
     }
 
-    /// [STABLE] [PERF-SENSITIVE] Natural logarithm.
+    /// `[STABLE]` [PERF-SENSITIVE] Natural logarithm.
     pub fn ln(self) -> Self {
         if self.is_nan() || self.is_sign_negative() {
             return Self::NAN;
@@ -197,7 +197,7 @@ impl F128 {
 // =============================================================================
 
 impl F128 {
-    /// [STABLE] [PERF-SENSITIVE] Sine.
+    /// `[STABLE]` [PERF-SENSITIVE] Sine.
     pub fn sin(self) -> Self {
         if self.is_nan() || self.is_infinite() {
             return Self::NAN;
@@ -218,7 +218,7 @@ impl F128 {
         }
     }
 
-    /// [STABLE] [PERF-SENSITIVE] Cosine.
+    /// `[STABLE]` [PERF-SENSITIVE] Cosine.
     pub fn cos(self) -> Self {
         if self.is_nan() || self.is_infinite() {
             return Self::NAN;
@@ -239,21 +239,21 @@ impl F128 {
         }
     }
 
-    /// [STABLE] Tangent.
+    /// `[STABLE]` Tangent.
     pub fn tan(self) -> Self {
         let s = self.sin();
         let c = self.cos();
         s / c
     }
 
-    /// [STABLE] Cotangent.
+    /// `[STABLE]` Cotangent.
     pub fn ctg(self) -> Self {
         let s = self.sin();
         let c = self.cos();
         c / s
     }
 
-    /// [STABLE] Arcsine.
+    /// `[STABLE]` Arcsine.
     pub fn asin(self) -> Self {
         if self.is_nan() {
             return Self::NAN;
@@ -297,7 +297,7 @@ impl F128 {
         sum
     }
 
-    /// [STABLE] Arccosine.
+    /// `[STABLE]` Arccosine.
     pub fn acos(self) -> Self {
         if self.is_nan() {
             return Self::NAN;

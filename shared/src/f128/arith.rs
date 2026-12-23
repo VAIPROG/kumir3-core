@@ -12,7 +12,7 @@ use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
 impl Add for F128 {
     type Output = Self;
 
-    /// [STABLE] [PERF-SENSITIVE] Addition.
+    /// `[STABLE]` [PERF-SENSITIVE] Addition.
     fn add(self, rhs: Self) -> Self {
         if self.is_nan() || rhs.is_nan() {
             return Self::NAN;
@@ -63,7 +63,7 @@ impl Add for F128 {
 impl Sub for F128 {
     type Output = Self;
 
-    /// [STABLE] Subtraction.
+    /// `[STABLE]` Subtraction.
     fn sub(self, rhs: Self) -> Self {
         self + (-rhs)
     }
@@ -72,7 +72,7 @@ impl Sub for F128 {
 impl Neg for F128 {
     type Output = Self;
 
-    /// [STABLE] Negation.
+    /// `[STABLE]` Negation.
     fn neg(self) -> Self {
         if self.is_nan() {
             return self;
@@ -84,7 +84,7 @@ impl Neg for F128 {
 impl Mul for F128 {
     type Output = Self;
 
-    /// [STABLE] [PERF-SENSITIVE] Multiplication.
+    /// `[STABLE]` [PERF-SENSITIVE] Multiplication.
     fn mul(self, rhs: Self) -> Self {
         if self.is_nan() || rhs.is_nan() {
             return Self::NAN;
@@ -136,7 +136,7 @@ impl Mul for F128 {
 impl Div for F128 {
     type Output = Self;
 
-    /// [STABLE] [PERF-SENSITIVE] Division.
+    /// `[STABLE]` [PERF-SENSITIVE] Division.
     fn div(self, rhs: Self) -> Self {
         if self.is_nan() || rhs.is_nan() {
             return Self::NAN;
@@ -186,7 +186,7 @@ impl Div for F128 {
 impl Rem for F128 {
     type Output = Self;
 
-    /// [STABLE] Remainder.
+    /// `[STABLE]` Remainder.
     fn rem(self, rhs: Self) -> Self {
         if self.is_nan() || rhs.is_nan() {
             return Self::NAN;

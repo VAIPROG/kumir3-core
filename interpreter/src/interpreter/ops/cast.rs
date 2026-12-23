@@ -232,7 +232,7 @@ impl TypeOps {
         Self::is_sized_numeric(ty) && !matches!(ty, TypeKind::Float128)
     }
 
-    /// [W0] Implementation of `value as char`.
+    /// `[W0]` Implementation of `value as char`.
     ///
     /// * `Value::Char(c)` → char itself (identity);
     /// * integer → char with that Unicode code point (scalar value);

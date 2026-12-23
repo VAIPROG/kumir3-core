@@ -1,6 +1,6 @@
 //! Kumir 3 library registry and metadata.
 //!
-//! [STABLE] Modernized API for registering library functions, types, classes,
+//! `[STABLE]` Modernized API for registering library functions, types, classes,
 //! native handlers, and dependencies. Uses the unified type system (`TypeKind`)
 //! and runtime `Value`. Designed to be resilient for plugins, package manager,
 //! LSP, and runtime loader.

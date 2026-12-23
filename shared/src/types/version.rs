@@ -1,6 +1,6 @@
 //! Semantic versioning utilities for Kumir 3 libraries.
 //!
-//! [STABLE] Provides parsing, comparison, and requirement matching for SemVer.
+//! `[STABLE]` Provides parsing, comparison, and requirement matching for SemVer.
 //! Supports full versions (`1.2.3`), ranges (`>=1.0, <2.0`, `^1.5`, `~1.5.0`),
 //! and pre-releases (`1.0.0-alpha.1`, `2.0.0-beta`).
 //!
@@ -36,7 +36,7 @@ use std::str::FromStr;
 //         SECTION: VERSION (SEMVER CORE)
 // =============================================================================
 
-/// [STABLE] Semantic Version (SemVer)
+/// `[STABLE]` Semantic Version (SemVer)
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Version {
     /// Major version (breaking changes)
@@ -245,7 +245,7 @@ impl FromStr for Version {
 //         SECTION: PARSE ERRORS
 // =============================================================================
 
-/// [STABLE] Version parse error
+/// `[STABLE]` Version parse error
 #[derive(Debug, Clone)]
 pub struct VersionParseError {
     pub message: String,

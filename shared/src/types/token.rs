@@ -8,7 +8,7 @@
 //         SECTION: TYPES
 // =============================================================================
 
-/// [STABLE] Lexical token produced by the Kumir lexer (v2 and v3 dialects).
+/// `[STABLE]` Lexical token produced by the Kumir lexer (v2 and v3 dialects).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     // =============================================================================

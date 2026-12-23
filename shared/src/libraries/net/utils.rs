@@ -8,7 +8,7 @@ use crate::types::value::{TypeKind, Value};
 
 // ========================= DNS =========================
 
-/// dns_поиск(хост) → [лит]
+/// dns_поиск(хост) → `[лит]`
 pub fn dns_lookup_fn() -> LibFunctionDef {
     LibFunctionDef::new("dns_поиск")
         .with_aliases(vec![Arc::from("dns_lookup"), Arc::from("resolve")])

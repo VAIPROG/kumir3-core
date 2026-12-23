@@ -15,7 +15,7 @@ use interpreter::Interpreter;
 /// The evaluator recurses through the expression tree, so a single КуМир call
 /// costs tens of kilobytes of native stack. On the default 1 MiB main-thread
 /// stack that ran out at about twenty nested calls — long before the
-/// interpreter's own depth guard ([`Environment::set_max_call_depth`], 1000
+/// interpreter's own depth guard (`Environment::set_max_call_depth`, 1000
 /// frames) could report anything, and the process died without flushing the
 /// output it had already produced.
 ///

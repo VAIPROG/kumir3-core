@@ -1,7 +1,7 @@
 // Copyright (c) 2024-2026 Vadim Khristenko <just@vai-prog.ru>
 // Licensed under MIT OR Apache-2.0
 
-//! [EXPERIMENTAL] Built-in type rules for the engine.
+//! `[EXPERIMENTAL]` Built-in type rules for the engine.
 //!
 //! Each [`TypeRule`] expresses one relation (assignability and/or unification).
 //! For **assignability** the engine keeps the *best* (most permissive)

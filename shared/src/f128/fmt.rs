@@ -10,7 +10,7 @@ use std::str::FromStr;
 // =============================================================================
 
 impl Display for F128 {
-    /// [STABLE] Formats the value as a string.
+    /// `[STABLE]` Formats the value as a string.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_nan() {
             return write!(f, "NaN");
@@ -39,7 +39,7 @@ impl Display for F128 {
 }
 
 impl Debug for F128 {
-    /// [STABLE] Debug representation (hex bits).
+    /// `[STABLE]` Debug representation (hex bits).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "F128(0x{:016X}_{:016X})", self.high, self.low)
     }

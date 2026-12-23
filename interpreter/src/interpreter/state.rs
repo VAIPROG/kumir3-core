@@ -4,7 +4,7 @@ use super::{Environment, Interpreter, KumirRuntime, LibraryManager, RuntimeResul
 use shared::types::Value;
 
 impl Interpreter {
-    /// [W0] Returns warnings collected during execution (e.g., undeclared variables).
+    /// `[W0]` Returns warnings collected during execution (e.g., undeclared variables).
     /// These do NOT appear in program output (`вывод`/stdout).
     pub fn warnings(&self) -> &[String] {
         self.env.warnings()

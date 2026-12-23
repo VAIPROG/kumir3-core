@@ -1,6 +1,6 @@
 //! Kumir 3 Virtual Environment System
 //!
-//! [STABLE] Modern virtual environment management for library isolation,
+//! `[STABLE]` Modern virtual environment management for library isolation,
 //! version resolution, and project-based dependency handling.
 //!
 //! ## Architecture

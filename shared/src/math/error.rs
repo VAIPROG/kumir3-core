@@ -7,7 +7,7 @@
 //         SECTION: TYPES
 // =============================================================================
 
-/// [STABLE] Enumeration of mathematical operation errors.
+/// `[STABLE]` Enumeration of mathematical operation errors.
 ///
 /// Provides detailed error messages for various math operation failures,
 /// including division by zero, domain errors, and type mismatches.
@@ -29,7 +29,7 @@ pub enum MathErr {
 }
 
 impl MathErr {
-    /// [STABLE] Returns a localized human-readable error message.
+    /// `[STABLE]` Returns a localized human-readable error message.
     ///
     /// The message is a plain phrase without error-type markers, because the
     /// error kind itself (the [`MathErr`] value) conveys the type separately.

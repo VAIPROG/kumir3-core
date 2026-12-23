@@ -217,7 +217,7 @@ pub struct TypeRegistry {
     /// Methods by full name: "TypeName.MethodName" -> MethodDef
     methods: RwLock<HashMap<String, MethodDef>>,
 
-    /// Methods by type: TypeId -> Vec<MethodDef>
+    /// Methods by type: TypeId -> `Vec<MethodDef>`
     methods_by_type: RwLock<HashMap<TypeId, Vec<MethodDef>>>,
 
     // --- Handlers for native types ---

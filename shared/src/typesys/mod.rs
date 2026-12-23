@@ -1,7 +1,7 @@
 // Copyright (c) 2024-2026 Vadim Khristenko <just@vai-prog.ru>
 // Licensed under MIT OR Apache-2.0
 
-//! [EXPERIMENTAL] Type System Engine for Kumir 3.
+//! `[EXPERIMENTAL]` Type System Engine for Kumir 3.
 //!
 //! A small, **extensible** engine that unifies the structural type descriptor
 //! [`TypeKind`] with the nominal [`TypeRegistry`]. Relations are expressed as

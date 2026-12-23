@@ -3,7 +3,7 @@
 
 //! Kumir 3 Lexer
 //!
-//! [STABLE] Lexical analyzer for the Kumir language (v2 and v3 dialects).
+//! `[STABLE]` Lexical analyzer for the Kumir language (v2 and v3 dialects).
 //!
 //! ## Architecture
 //!

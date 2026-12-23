@@ -17,7 +17,7 @@ use std::collections::HashMap;
 // =============================================================================
 
 impl MathOperators {
-    /// [STABLE] Performs addition with overflow control.
+    /// `[STABLE]` Performs addition with overflow control.
     ///
     /// # Arguments
     /// * `a` - First value
@@ -41,7 +41,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Performs subtraction with overflow control.
+    /// `[STABLE]` Performs subtraction with overflow control.
     ///
     /// # Arguments
     /// * `a` - Minuend value
@@ -95,7 +95,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Performs multiplication with overflow control.
+    /// `[STABLE]` Performs multiplication with overflow control.
     ///
     /// # Arguments
     /// * `a` - First factor
@@ -116,7 +116,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Performs division with overflow control.
+    /// `[STABLE]` Performs division with overflow control.
     ///
     /// # Arguments
     /// * `a` - Dividend
@@ -140,7 +140,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Performs modulus operation.
+    /// `[STABLE]` Performs modulus operation.
     ///
     /// # Arguments
     /// * `a` - Dividend
@@ -159,7 +159,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Performs integer division (integer quotient).
+    /// `[STABLE]` Performs integer division (integer quotient).
     ///
     /// The counterpart to [`modulus`](Self::modulus): both operate on integers
     /// only and truncate toward zero, so the identity
@@ -182,7 +182,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Performs exponentiation.
+    /// `[STABLE]` Performs exponentiation.
     ///
     /// # Arguments
     /// * `a` - Base

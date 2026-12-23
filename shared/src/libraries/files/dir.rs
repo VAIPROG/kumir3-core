@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::types::library::{LibFunctionDef, LibParamDef};
 use crate::types::value::{TypeKind, Value};
 
-/// список_файлов(путь) → [лит]
+/// список_файлов(путь) → `[лит]`
 pub fn list_dir_fn() -> LibFunctionDef {
     LibFunctionDef::new("список_файлов")
         .with_aliases(vec![
@@ -33,7 +33,7 @@ pub fn list_dir_fn() -> LibFunctionDef {
         })
 }
 
-/// только_файлы(путь) → [лит]
+/// только_файлы(путь) → `[лит]`
 pub fn list_files_fn() -> LibFunctionDef {
     LibFunctionDef::new("только_файлы")
         .with_aliases(vec![Arc::from("list_files"), Arc::from("файлы")])
@@ -59,7 +59,7 @@ pub fn list_files_fn() -> LibFunctionDef {
         })
 }
 
-/// только_директории(путь) → [лит]
+/// только_директории(путь) → `[лит]`
 pub fn list_dirs_fn() -> LibFunctionDef {
     LibFunctionDef::new("только_директории")
         .with_aliases(vec![Arc::from("list_dirs"), Arc::from("директории")])
@@ -125,7 +125,7 @@ pub fn make_dirs_fn() -> LibFunctionDef {
         })
 }
 
-/// обход(путь) → [лит]
+/// обход(путь) → `[лит]`
 pub fn walk_dir_fn() -> LibFunctionDef {
     LibFunctionDef::new("обход")
         .with_aliases(vec![
@@ -165,7 +165,7 @@ pub fn walk_dir_fn() -> LibFunctionDef {
         })
 }
 
-/// найти_по_расширению(путь, расширение) → [лит]
+/// найти_по_расширению(путь, расширение) → `[лит]`
 pub fn glob_ext_fn() -> LibFunctionDef {
     LibFunctionDef::new("найти_по_расширению")
         .with_aliases(vec![Arc::from("glob_ext"), Arc::from("find_by_ext")])

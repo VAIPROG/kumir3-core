@@ -34,7 +34,7 @@ use super::Builtins;
 /// Имена внутренних функций, в которые разбор приводит операции владения.
 ///
 /// **Обязаны совпадать** с константами в `shared/src/parser/expr.rs`; связь
-/// закреплена тестом [`tests::imena_sovpadayut_s_razborom`].
+/// закреплена тестом `tests::imena_sovpadayut_s_razborom`.
 pub mod intrinsics {
     /// `перемещение x`
     pub const MOVE: &str = "@переместить";

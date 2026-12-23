@@ -1,7 +1,7 @@
 // Copyright (c) 2024-2026 Vadim Khristenko <just@vai-prog.ru>
 // Licensed under MIT OR Apache-2.0
 
-//! [EXPERIMENTAL] Static type checking for the compiler.
+//! `[EXPERIMENTAL]` Static type checking for the compiler.
 //!
 //! Thin compiler-facing facade over the shared type engine
 //! ([`shared::typesys::TypeSystem`], see KITE 10). The compiler and the
@@ -23,7 +23,7 @@ use std::collections::HashMap;
 //         SECTION: TYPE CHECKER
 // =============================================================================
 
-/// [EXPERIMENTAL] Static type checker used during compilation.
+/// `[EXPERIMENTAL]` Static type checker used during compilation.
 ///
 /// Wraps the shared [`TypeSystem`] so compiler passes (codegen, diagnostics)
 /// can ask the same questions the interpreter does.

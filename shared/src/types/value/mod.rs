@@ -1,6 +1,6 @@
 //! Runtime Values and Type System for Kumir 3.
 //!
-//! [STABLE] This module provides a unified type system where `Value` serves as both
+//! `[STABLE]` This module provides a unified type system where `Value` serves as both
 //! runtime value container and type descriptor. The `TypeKind` enum describes types
 //! statically, while `Value` holds actual values at runtime.
 //!
@@ -30,11 +30,11 @@
 //!
 //! ## Module layout
 //!
-//! - [`kind`] — [`TypeKind`] methods (constructors, predicates, russian names)
-//! - [`construct`] — [`Value`] constructors, predicates, accessors, conversions
-//! - [`typing`] — [`Value::type_kind`] type introspection
-//! - [`display`] — [`Value`] rendering
-//! - [`compare`] — [`Value`] equality, ordering and hashing
+//! - `kind` — [`TypeKind`] methods (constructors, predicates, russian names)
+//! - `construct` — [`Value`] constructors, predicates, accessors, conversions
+//! - `typing` — [`Value::type_kind`] type introspection
+//! - `display` — [`Value`] rendering
+//! - `compare` — [`Value`] equality, ordering and hashing
 
 mod compare;
 mod construct;
@@ -54,7 +54,7 @@ use super::registry::TypeId;
 //         SECTION: TYPE KIND (STATIC TYPE DESCRIPTOR)
 // =============================================================================
 
-/// [STABLE] Static type descriptor for compile-time type checking.
+/// `[STABLE]` Static type descriptor for compile-time type checking.
 ///
 /// Replaces the old `TypeSpec` with a unified approach. Use this in AST nodes,
 /// function signatures, and variable declarations.
@@ -230,7 +230,7 @@ impl std::fmt::Display for FitError {
 //         SECTION: OWNERSHIP & MUTABILITY MODIFIERS
 // =============================================================================
 
-/// [EXPERIMENTAL] Ownership semantics for values.
+/// `[EXPERIMENTAL]` Ownership semantics for values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Ownership {
     /// Value is owned (default)
@@ -244,7 +244,7 @@ pub enum Ownership {
     Moved,
 }
 
-/// [EXPERIMENTAL] Value metadata for ownership tracking.
+/// `[EXPERIMENTAL]` Value metadata for ownership tracking.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueMeta {
     /// Type of the value
@@ -284,7 +284,7 @@ pub enum PromiseStatus {
 //         SECTION: GENERATOR STATE
 // =============================================================================
 
-/// [EXPERIMENTAL] Generator execution state.
+/// `[EXPERIMENTAL]` Generator execution state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GeneratorState {
     /// Not started yet
@@ -301,7 +301,7 @@ pub enum GeneratorState {
 //         SECTION: LAMBDA / CLOSURE
 // =============================================================================
 
-/// [STABLE] Lambda function representation.
+/// `[STABLE]` Lambda function representation.
 #[derive(Debug, Clone)]
 pub struct LambdaValue {
     /// Parameter names
@@ -329,7 +329,7 @@ impl PartialEq for LambdaValue {
 //         SECTION: VALUE (RUNTIME VALUE)
 // =============================================================================
 
-/// [STABLE] Universal runtime value for Kumir 3.
+/// `[STABLE]` Universal runtime value for Kumir 3.
 ///
 /// # Design Principles
 ///
@@ -373,7 +373,7 @@ pub enum Value {
     Option(Box<Option<Value>>),
     Result(Box<Result<Value, Value>>),
     Pointer(Box<Value>),
-    /// [EXPERIMENTAL] Reference with mutability tracking
+    /// `[EXPERIMENTAL]` Reference with mutability tracking
     Reference {
         target: Box<Value>,
         mutable: bool,
@@ -402,7 +402,7 @@ pub enum Value {
     // -------------------------------------------------------------------------
     /// Lambda / anonymous function
     Lambda(Box<LambdaValue>),
-    /// [EXPERIMENTAL] Partial application
+    /// `[EXPERIMENTAL]` Partial application
     PartialApp {
         func: Box<Value>,
         applied_args: Vec<Value>,
@@ -417,13 +417,13 @@ pub enum Value {
         result: Option<Box<Value>>,
         error: Option<String>,
     },
-    /// [EXPERIMENTAL] Generator / iterator
+    /// `[EXPERIMENTAL]` Generator / iterator
     Generator {
         id: u64,
         state: GeneratorState,
         current_value: Option<Box<Value>>,
     },
-    /// [EXPERIMENTAL] Channel for concurrent communication
+    /// `[EXPERIMENTAL]` Channel for concurrent communication
     Channel {
         id: u64,
         capacity: usize,
@@ -437,7 +437,7 @@ pub enum Value {
     Undefined,
     /// Holds a type as a first-class value (for reflection)
     Type(TypeKind),
-    /// [EXPERIMENTAL] Error value for propagation
+    /// `[EXPERIMENTAL]` Error value for propagation
     Error {
         message: String,
         kind: String,
@@ -449,7 +449,7 @@ pub enum Value {
 //         SECTION: TYPE SPEC COMPATIBILITY (DEPRECATED)
 // =============================================================================
 
-/// [DEPRECATED] Alias for backward compatibility. Use `TypeKind` instead.
+/// `[DEPRECATED]` Alias for backward compatibility. Use `TypeKind` instead.
 pub type TypeSpec = TypeKind;
 
 // =============================================================================

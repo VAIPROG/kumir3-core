@@ -17,7 +17,7 @@ use crate::types::{Number, Value};
 // =============================================================================
 
 impl MathOperators {
-    /// [STABLE] Computes square root.
+    /// `[STABLE]` Computes square root.
     ///
     /// # Arguments
     /// * `a` - Value to take square root of (must be non-negative)
@@ -33,7 +33,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Computes nth root.
+    /// `[STABLE]` Computes nth root.
     ///
     /// # Arguments
     /// * `a` - Value to take root of
@@ -65,7 +65,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Rounds a number to specified precision.
+    /// `[STABLE]` Rounds a number to specified precision.
     ///
     /// # Arguments
     /// * `a` - Value to round
@@ -123,7 +123,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Computes sine of an angle.
+    /// `[STABLE]` Computes sine of an angle.
     ///
     /// # Arguments
     /// * `a` - Angle in radians
@@ -138,7 +138,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Computes cosine of an angle.
+    /// `[STABLE]` Computes cosine of an angle.
     ///
     /// # Arguments
     /// * `a` - Angle in radians
@@ -153,7 +153,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Computes tangent of an angle.
+    /// `[STABLE]` Computes tangent of an angle.
     ///
     /// # Arguments
     /// * `a` - Angle in radians
@@ -168,7 +168,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Computes cotangent of an angle.
+    /// `[STABLE]` Computes cotangent of an angle.
     ///
     /// # Arguments
     /// * `a` - Angle in radians (must not be multiple of π)
@@ -183,7 +183,7 @@ impl MathOperators {
         }
     }
 
-    /// [STABLE] Computes absolute value.
+    /// `[STABLE]` Computes absolute value.
     ///
     /// # Arguments
     /// * `a` - Numeric value

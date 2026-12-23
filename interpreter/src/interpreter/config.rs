@@ -23,7 +23,7 @@ impl Interpreter {
         self.env.set_debug_mode(enabled);
     }
 
-    /// [W0] Enables or disables strict mode.
+    /// `[W0]` Enables or disables strict mode.
     ///
     /// In strict mode, assignment to a previously undeclared variable (e.g., a typo
     /// `xyz := 5`) becomes a runtime error instead of silently creating the variable.
@@ -32,7 +32,7 @@ impl Interpreter {
         self.env.set_strict(enabled);
     }
 
-    /// [W0] Checks whether strict mode is enabled.
+    /// `[W0]` Checks whether strict mode is enabled.
     pub fn is_strict(&self) -> bool {
         self.env.is_strict()
     }

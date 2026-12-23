@@ -37,11 +37,11 @@
 //!
 //! # Module organization
 //!
-//! - [`error`] — loader error type and result alias;
-//! - [`manifest`] — library manifest (`manifest.toml`) and parsing;
-//! - [`discovery`] — library discovery on disk and file reading;
-//! - [`resolve`] — version resolution and loading with dependencies;
-//! - [`activate`] — project environment activation and lock file.
+//! - `error` — loader error type and result alias;
+//! - `manifest` — library manifest (`manifest.toml`) and parsing;
+//! - `discovery` — library discovery on disk and file reading;
+//! - `resolve` — version resolution and loading with dependencies;
+//! - `activate` — project environment activation and lock file.
 
 mod activate;
 mod discovery;

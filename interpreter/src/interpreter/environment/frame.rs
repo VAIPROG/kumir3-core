@@ -18,7 +18,7 @@ use super::scope::Scope;
 pub struct CallFrame {
     /// Algorithm name
     pub algorithm_name: String,
-    /// Lexical scope stack (scopes[0] = params / top level)
+    /// Lexical scope stack (`scopes[0]` = params / top level)
     scopes: Vec<Scope>,
     /// Return value (знач)
     pub result_value: Option<Value>,

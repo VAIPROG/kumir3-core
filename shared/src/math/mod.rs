@@ -33,7 +33,7 @@ pub use self::error::MathErr;
 //         TYPES
 // =============================================================================
 
-/// [STABLE] Core mathematical operations provider.
+/// `[STABLE]` Core mathematical operations provider.
 ///
 /// Handles arithmetic, trigonometric, and rounding operations across all
 /// supported number types, with automatic type promotion and overflow handling.
