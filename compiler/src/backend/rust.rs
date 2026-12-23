@@ -20,6 +20,7 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
     Ok(match typ {
         IrType::Int | IrType::Void => ("i64", "0i64"),
         IrType::Float => ("f64", "0f64"),
+        IrType::Float128 => ("shared::f128::F128", "shared::f128::F128::ZERO"),
         IrType::Bool => ("bool", "false"),
         IrType::Char => ("char", r"'\0'"),
         IrType::Struct(name)
@@ -127,11 +128,14 @@ fn breaks_current_loop(body: &[IrInstruction]) -> bool {
 
 fn uses_runtime(body: &[IrInstruction]) -> bool {
     body.iter().any(|i| match i {
-        IrInstruction::ArrayLiteral { .. }
+        IrInstruction::BinaryOp {
+            op: BinaryOp::Div, ..
+        }
+        | IrInstruction::ArrayLiteral { .. }
         | IrInstruction::ArrayGet { .. }
         | IrInstruction::ArrayWrite { .. }
         | IrInstruction::Alloc {
-            typ: IrType::Array(_),
+            typ: IrType::Array(_) | IrType::Float128,
             ..
         } => true,
         IrInstruction::Call { func, .. } => func.0.starts_with('@'),
@@ -159,6 +163,10 @@ fn bind_result(
         Some(IrType::Int) => "as_int",
         Some(IrType::Bool) => "as_bool",
         Some(IrType::Float) => "as_float",
+        Some(IrType::Float128) => {
+            code.push_str(&format!("    let v{} = {expr}.as_number().unwrap_or_else(|| library_error({symbol:?}, \"Ожидается число\")).to_f128();\n", d.0));
+            return Ok(());
+        }
         Some(IrType::Char) => "as_char",
         Some(IrType::String) => "as_string",
         Some(IrType::Struct(_) | IrType::Array(_)) => {
@@ -261,8 +269,10 @@ impl RustBackend {
         }
 
         if module.functions.values().any(|f| {
-            matches!(f.return_type, IrType::Array(_))
-                || f.params.iter().any(|(_, t)| matches!(t, IrType::Array(_)))
+            matches!(f.return_type, IrType::Array(_) | IrType::Float128)
+                || f.params
+                    .iter()
+                    .any(|(_, t)| matches!(t, IrType::Array(_) | IrType::Float128))
                 || f.blocks.iter().any(|b| uses_runtime(&b.instructions))
         }) {
             code.insert_str(
@@ -454,7 +464,13 @@ impl RustBackend {
 
         match instr {
             IrInstruction::Store { src, dest } => {
-                let cast = if matches!(
+                let cast = if types.get(dest) == Some(&IrType::Float128) {
+                    ".into()"
+                } else if types.get(dest) == Some(&IrType::Float)
+                    && types.get(src) == Some(&IrType::Float128)
+                {
+                    ".to_f64()"
+                } else if matches!(
                     (types.get(dest), types.get(src)),
                     (Some(IrType::Float), Some(IrType::Int))
                 ) {
@@ -520,12 +536,38 @@ impl RustBackend {
                     BinaryOp::Add => "+",
                     BinaryOp::Sub => "-",
                     BinaryOp::Mul => "*",
-                    BinaryOp::Div => "/",
-                    BinaryOp::Mod => "%",
-                    BinaryOp::Pow => {
+                    BinaryOp::Div => {
                         code.push_str(&format!(
-                            "    let v{} = (v{} as f64).powf(v{} as f64) as i64;\n",
+                            "    let v{} = real_div(v{}.into(), v{}.into());\n",
                             dest.0, left.0, right.0
+                        ));
+                        return Ok(());
+                    }
+                    BinaryOp::IntDiv | BinaryOp::Mod => {
+                        let operation = if *op == BinaryOp::IntDiv {
+                            format!(
+                                "v{}.checked_div(v{}).unwrap_or_else(|| {{ eprintln!(\"Переполнение при делении\"); std::process::exit(1) }})",
+                                left.0, right.0
+                            )
+                        } else {
+                            format!("v{}.wrapping_rem(v{})", left.0, right.0)
+                        };
+                        code.push_str(&format!("    if v{} == 0 {{ eprintln!(\"Деление на ноль\"); std::process::exit(1) }}\n    let v{} = {operation};\n",right.0,dest.0));
+                        return Ok(());
+                    }
+                    BinaryOp::Pow => {
+                        let as_float = |id: &VarId| {
+                            if types.get(id) == Some(&IrType::Float128) {
+                                format!("v{}.to_f64()", id.0)
+                            } else {
+                                format!("v{} as f64", id.0)
+                            }
+                        };
+                        code.push_str(&format!(
+                            "    let v{} = ({}).powf({}) as i64;\n",
+                            dest.0,
+                            as_float(left),
+                            as_float(right)
                         ));
                         return Ok(());
                     }
@@ -540,6 +582,12 @@ impl RustBackend {
                     _ => return Err(format!("Неизвестная операция: {:?}", op)),
                 };
 
+                if types.get(left) == Some(&IrType::Float128)
+                    || types.get(right) == Some(&IrType::Float128)
+                {
+                    code.push_str(&format!("    let v{} = shared::f128::F128::from(v{}) {op_str} shared::f128::F128::from(v{});\n",dest.0,left.0,right.0));
+                    return Ok(());
+                }
                 code.push_str(&format!(
                     "    let v{} = v{} {} v{};\n",
                     dest.0, left.0, op_str, right.0

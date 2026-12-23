@@ -95,3 +95,10 @@ pub fn table_write(mut table: &mut Value, indices: &[i64], value: Value) {
     }
     *table = value;
 }
+
+pub fn real_div(a: shared::f128::F128, b: shared::f128::F128) -> shared::f128::F128 {
+    if b.is_zero() {
+        library_error("/", "Деление на ноль");
+    }
+    a / b
+}

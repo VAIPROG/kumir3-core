@@ -102,6 +102,7 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
         IrType::Bool => TypeKind::Bool,
         IrType::Int => TypeKind::Int64,
         IrType::Float => TypeKind::Float64,
+        IrType::Float128 => TypeKind::Float128,
         IrType::String => TypeKind::String,
         IrType::Char => TypeKind::Char,
         _ => return None,
@@ -110,6 +111,11 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
 
 impl TypeChecker {
     fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if target == &IrType::Int && matches!(source, IrType::Float | IrType::Float128) {
+            return Err(
+                "Для присваивания вещественного значения целому требуется явное приведение".into(),
+            );
+        }
         if let (Some(to), Some(from)) = (scalar_kind(target), scalar_kind(source)) {
             self.check_assignment(&to, &from)
                 .map_err(|err| err.to_string())?;
@@ -328,6 +334,23 @@ impl TypeChecker {
                         | BinaryOp::Le
                         | BinaryOp::Gt
                         | BinaryOp::Ge => IrType::Bool,
+                        BinaryOp::Div if a.is_numeric() && b.is_numeric() => IrType::Float128,
+                        BinaryOp::Div => return Err("Деление требует числовых операндов".into()),
+                        BinaryOp::IntDiv | BinaryOp::Mod
+                            if a == IrType::Int && b == IrType::Int =>
+                        {
+                            IrType::Int
+                        }
+                        BinaryOp::IntDiv | BinaryOp::Mod => {
+                            return Err("див и мод требуют целых операндов".into());
+                        }
+                        BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul
+                            if a.is_numeric()
+                                && b.is_numeric()
+                                && (a == IrType::Float128 || b == IrType::Float128) =>
+                        {
+                            IrType::Float128
+                        }
                         BinaryOp::Pow => IrType::Int,
                         _ if a == b => a,
                         _ => IrType::Unknown,
