@@ -56,6 +56,8 @@ fn in_place_updates_respect_read_only_bindings() {
 fn russian_collection_methods_reject_invalid_calls() {
     for body in [
         "таб цел m := [1]\nвывод m.первая(2)",
+        "таб цел m := [1]\nвывод m.сортировать(2)",
+        "вывод сортировать(42)",
         "таб цел m := [1]\nвывод m.индекс()",
         "лит т := \"\"\nвывод т.последняя()",
     ] {

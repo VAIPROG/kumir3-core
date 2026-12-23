@@ -932,6 +932,7 @@ impl AstToIr {
                                 "first" => "@core::first",
                                 "last" => "@core::last",
                                 "sum" => "@core::sum",
+                                "sort" => "@core::sort",
                                 "avg" => "@core::avg",
                                 "reverse" => "@core::reverse",
                                 "index_of" => "@core::index_of",

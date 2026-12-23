@@ -481,6 +481,8 @@ fn invalid_table_operations_fail_before_codegen() {
     for body in [
         "таб цел m := [1, да]",
         "таб цел m := [1]\nвывод m.первая(2)",
+        "таб цел m := [1]\nвывод m.сортировать(2)",
+        "вывод сортировать(42)",
         "таб цел m := [1]\nвывод m.индекс()",
         "таб цел m := [1]\nm[0] := нет",
         "таб цел m := [1]\nвывод m[да]",
@@ -529,5 +531,14 @@ fn native_average_of_integer_and_real_tables() {
         "average",
         include_str!("../../examples/corpus/2-tipy/tablicy/srednee.kum"),
         "3.5 3.5 3.5\n2 4\n",
+    );
+}
+
+#[test]
+fn native_sort_preserves_source_and_element_types() {
+    assert_native_output(
+        "sort",
+        include_str!("../../examples/corpus/2-tipy/tablicy/sortirovka.kum"),
+        "-3 2 2 10\n10 2 -3 2\nарбуз,дыня,яблоко\n1.5 2.5\n",
     );
 }
