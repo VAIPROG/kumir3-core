@@ -198,8 +198,8 @@ impl ExprEvaluator {
     ) -> RuntimeResult<Value> {
         let op = shared::collections::canonical(method);
         match op {
-            "first" | "last" | "empty" | "reverse" | "длина" | "length" | "len" | "avg" | "sum"
-            | "размер" | "size"
+            "first" | "last" | "empty" | "reverse" | "sort" | "длина" | "length" | "len"
+            | "avg" | "sum" | "размер" | "size"
                 if !args.is_empty() =>
             {
                 Err(RuntimeError::argument_count(method, 0, args.len()))
@@ -207,6 +207,7 @@ impl ExprEvaluator {
             "длина" | "length" | "len" | "размер" | "size" => {
                 Ok(Value::Number(Number::I64(arr.len() as i64)))
             }
+            "sort" => Ok(shared::collections::sorted(arr)),
             "reverse" => Ok(Value::Array(arr.iter().rev().cloned().collect())),
             "соединить" | "join" => {
                 if args.len() != 1 {

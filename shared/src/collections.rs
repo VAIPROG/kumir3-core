@@ -16,6 +16,7 @@ pub const OPERATIONS: &[(&str, &[&str])] = &[
             "is_empty",
         ],
     ),
+    ("sort", &["сортировать", "sort"]),
     ("reverse", &["обратить", "перевернуть", "reverse"]),
     ("index_of", &["индекс", "index_of"]),
     ("contains", &["содержит", "contains"]),
@@ -43,4 +44,11 @@ pub fn index_of(items: &[Value], needle: &Value) -> i64 {
 pub fn position(text: &str, needle: &str) -> i64 {
     text.find(needle)
         .map_or(0, |i| text[..i].chars().count() as i64 + 1)
+}
+
+/// KITE 16 §6. Stable ascending sort of a copy, using the language's value order.
+pub fn sorted(items: &[Value]) -> Value {
+    let mut result = items.to_vec();
+    result.sort();
+    Value::Array(result)
 }

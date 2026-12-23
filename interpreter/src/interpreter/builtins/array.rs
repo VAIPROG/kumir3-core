@@ -101,12 +101,8 @@ impl Builtins {
                 )),
             },
 
-            "сортировать" | "sort" => match Self::read_one(name, args, env)?.as_ref() {
-                Value::Array(a) => {
-                    let mut sorted = a.clone();
-                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                    Ok(Some(Value::Array(sorted)))
-                }
+            "sort" => match Self::read_one(name, args, env)?.as_ref() {
+                Value::Array(a) => Ok(Some(shared::collections::sorted(a))),
                 _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
             },
 

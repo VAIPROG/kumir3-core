@@ -21,6 +21,7 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
             ("array_len", [Array(items)]) => Value::from(items.len() as i64),
             ("empty", [Text(s)]) => Value::from(s.is_empty()),
             ("reverse", [Text(s)]) => Text(s.chars().rev().collect()),
+            ("sort", [Array(items)]) => shared::collections::sorted(items),
             ("reverse", [Array(items)]) => Array(items.iter().rev().cloned().collect()),
             ("index_of", [Array(items), value]) => Value::from(shared::collections::index_of(items, value)),
             ("first" | "last", [Text(s)]) => {
