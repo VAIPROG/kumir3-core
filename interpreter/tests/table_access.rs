@@ -172,3 +172,22 @@ fn empty_table_has_no_average() {
         "{out:?}"
     );
 }
+
+#[test]
+fn frequency_empty_table_and_invalid_calls() {
+    let output =
+        run("алг главный\nнач\nтаб цел а := []\nвывод а.уникальные().длина(), а.вхождений(7)\nкон");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "00\n");
+    for expr in [
+        "уникальные(42)",
+        "а.уникальные(1)",
+        "а.вхождений()",
+        "вхождений(\"ёж\", 1)",
+    ] {
+        let output = run(&format!(
+            "алг главный\nнач\nтаб цел а := [1]\nвывод {expr}\nкон"
+        ));
+        assert!(!output.status.success(), "{expr}: {output:?}");
+    }
+}

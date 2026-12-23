@@ -114,9 +114,9 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         return match (builtin, args) {
             ("contains", [Text, Text]) | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
             ("contains", [Array(elem), item]) if **elem == *item => Ok(IrType::Bool),
-            ("index_of", [Text, Text]) => Ok(Int),
-            ("index_of", [Array(elem), item]) if **elem == *item => Ok(Int),
-            ("sort", [arg @ Array(_)]) => Ok(arg.clone()),
+            ("occurrences" | "index_of", [Text, Text]) => Ok(Int),
+            ("occurrences" | "index_of", [Array(elem), item]) if **elem == *item => Ok(Int),
+            ("unique" | "sort", [arg @ Array(_)]) => Ok(arg.clone()),
             ("reverse", [arg @ (Array(_) | Text)]) => Ok(arg.clone()),
             ("first" | "last", [Text]) => Ok(Char),
             ("array_len", [Array(_)]) => Ok(Int),
