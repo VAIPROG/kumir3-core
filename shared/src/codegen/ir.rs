@@ -30,6 +30,7 @@ pub enum IrType {
     Int,
     /// Вещественное число (f64)
     Float,
+    Float128,
     /// Логический тип
     Bool,
     /// Символ (Unicode)
@@ -56,6 +57,7 @@ impl IrType {
         match self {
             IrType::Int => 8,
             IrType::Float => 8,
+            IrType::Float128 => 16,
             IrType::Bool => 1,
             IrType::Char => 4,      // UTF-8 codepoint
             IrType::String => 16,   // ptr + len
@@ -70,7 +72,7 @@ impl IrType {
 
     /// Является ли тип числовым
     pub fn is_numeric(&self) -> bool {
-        matches!(self, IrType::Int | IrType::Float)
+        matches!(self, IrType::Int | IrType::Float | IrType::Float128)
     }
 }
 
@@ -93,6 +95,7 @@ pub enum BinaryOp {
     Sub,
     Mul,
     Div,
+    IntDiv,
     Mod,
     Pow,
 

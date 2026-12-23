@@ -555,3 +555,46 @@ fn native_frequency_and_stable_unique() {
         "7 3 9\n3 0\n7 3 7 9 7\napi,web\n2 2\n1 3 1\n",
     );
 }
+
+#[test]
+fn native_kite13_division() {
+    assert_native_output(
+        "kite13-div",
+        include_str!("../../examples/corpus/1-osnovy/arifmetika/delenie-kite.kum"),
+        "3.5 4 3\n-3 -3 -1 1\n7.5 3.25\n1\nда\n0\n",
+    );
+}
+
+#[test]
+fn division_errors_are_checked_at_execution() {
+    let dir = std::env::temp_dir().join(format!("kumir-div-errors-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let mut compiler = Compiler::new();
+    compiler.set_opt_level(3);
+    for (expr, expected) in [
+        ("7 / 0", "Деление на ноль"),
+        ("7 див 0", "Деление на ноль"),
+        ("7 мод 0", "Деление на ноль"),
+        ("(-9223372036854775807 - 1) див (-1)", "Переполнение"),
+    ] {
+        let source = format!("алг главный\nнач\nвывод {expr}\nкон\n");
+        compiler.compile_to_exe(&source, &exe).unwrap();
+        let output = Command::new(&exe).output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{expr}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected),
+            "{expr}: {output:?}"
+        );
+    }
+    for stmt in ["цел x := 20 / 5", "вывод 3.5 див 2", "вывод 7 мод 2.5"] {
+        let source = format!("алг главный\nнач\n{stmt}\nкон\n");
+        assert!(
+            compiler
+                .compile_to_rust(&source, &dir.join("invalid.rs"))
+                .is_err(),
+            "{stmt}"
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

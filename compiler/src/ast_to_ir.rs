@@ -20,6 +20,7 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
         TypeKind::Char => IrType::Char,
         TypeKind::String => IrType::String,
         TypeKind::Float64 => IrType::Float,
+        TypeKind::Float128 => IrType::Float128,
         TypeKind::Int64 => IrType::Int,
         _ => {
             return Err(format!(
@@ -1048,6 +1049,7 @@ impl AstToIr {
             Token::Minus => Ok(BinaryOp::Sub),
             Token::Star => Ok(BinaryOp::Mul),
             Token::Slash => Ok(BinaryOp::Div),
+            Token::IntDiv => Ok(BinaryOp::IntDiv),
             Token::Percent => Ok(BinaryOp::Mod),
             Token::Power => Ok(BinaryOp::Pow),
             Token::Equal => Ok(BinaryOp::Eq),

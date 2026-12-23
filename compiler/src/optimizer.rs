@@ -145,7 +145,7 @@ impl IrOptimizer {
                     BinaryOp::Add => a.checked_add(*b)?,
                     BinaryOp::Sub => a.checked_sub(*b)?,
                     BinaryOp::Mul => a.checked_mul(*b)?,
-                    BinaryOp::Div => a.checked_div(*b)?,
+                    BinaryOp::IntDiv => a.checked_div(*b)?,
                     BinaryOp::Mod => a.checked_rem(*b)?,
                     BinaryOp::Eq => return Some(IrValue::Bool(a == b)),
                     BinaryOp::Ne => return Some(IrValue::Bool(a != b)),
@@ -163,7 +163,6 @@ impl IrOptimizer {
                     BinaryOp::Add => a + b,
                     BinaryOp::Sub => a - b,
                     BinaryOp::Mul => a * b,
-                    BinaryOp::Div => a / b,
                     BinaryOp::Eq => return Some(IrValue::Bool(a == b)),
                     BinaryOp::Ne => return Some(IrValue::Bool(a != b)),
                     BinaryOp::Lt => return Some(IrValue::Bool(a < b)),
@@ -437,7 +436,7 @@ mod tests {
     fn folding_skips_unrepresentable_integers() {
         let optimizer = IrOptimizer::new(1);
         let min = IrValue::Int(i64::MIN);
-        for op in [BinaryOp::Div, BinaryOp::Mod] {
+        for op in [BinaryOp::IntDiv, BinaryOp::Mod] {
             for divisor in [-1, 0] {
                 assert!(
                     optimizer
