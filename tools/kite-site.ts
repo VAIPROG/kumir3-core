@@ -106,7 +106,7 @@ function augmentHead(html: string): string {
 
 /** Оборачивает фрагмент в полноценный документ; готовую страницу дополняет. */
 function wrap(html: string, file: string): string {
-  if (/^\s*<!DOCTYPE/i.test(html)) return augmentHead(html);
+  if (/^\s*<!DOCTYPE/i.test(html)) return augmentHead(html).replace("</body>", `<template id="kite-catalog">${catalog}</template>\n</body>`);
 
   const title = titleOf(html, file);
   const description = descriptionOf(html);
@@ -130,6 +130,7 @@ function wrap(html: string, file: string): string {
 </head>
 <body>
 ${body.trimStart()}
+<template id="kite-catalog">${catalog}</template>
 </body>
 </html>
 `;
@@ -159,8 +160,14 @@ await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
 const files = (await readdir(SRC)).filter((f) => f.endsWith(".html")).sort();
-for (const file of files) {
-  const html = await Bun.file(join(SRC, file)).text();
+// Derive quick navigation from the documents, including for offline builds.
+const pages = await Promise.all(files.map(async file => ({
+  file, html: await Bun.file(join(SRC, file)).text(),
+})));
+const catalog = pages.filter(({file}) => file.startsWith("KITE-"))
+  .map(({file, html}) => `<a href="./${escapeAttr(file)}">${escapeAttr(titleOf(html, file))}</a>`)
+  .join("\n");
+for (const {file, html} of pages) {
   await Bun.write(join(OUT, file), wrap(html, file));
 }
 

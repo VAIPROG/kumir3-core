@@ -1,3 +1,4 @@
+@import url("./workspace.css");
 /* KITE reader. Alternate themes override the same --kite-* properties. */
 .kite {
     --kite-bg: #141625;
