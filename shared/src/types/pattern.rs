@@ -23,7 +23,7 @@ use super::value::{TypeKind, Value};
 //         SECTION: PATTERN ENUM
 // =============================================================================
 
-/// [STABLE] Pattern for pattern matching.
+/// `[STABLE]` Pattern for pattern matching.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pattern {
     // =========================================================================

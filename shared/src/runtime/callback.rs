@@ -170,7 +170,7 @@ struct CallbackEntry {
 pub struct CallbackRegistry {
     /// Синхронные и Raw коллбэки
     callbacks: HashMap<String, CallbackEntry>,
-    /// Асинхронные коллбэки (нужен отдельный Arc<AsyncMutex> для async доступа)
+    /// Асинхронные коллбэки (нужен отдельный `Arc<AsyncMutex>` для async доступа)
     async_callbacks: Arc<AsyncMutex<HashMap<String, CallbackEntry>>>,
 }
 

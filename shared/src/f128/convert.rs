@@ -7,7 +7,7 @@ use super::F128;
 // =============================================================================
 
 impl From<f32> for F128 {
-    /// [STABLE] Converts f32 to F128.
+    /// `[STABLE]` Converts f32 to F128.
     fn from(value: f32) -> Self {
         if value.is_nan() {
             return Self::NAN;
@@ -45,7 +45,7 @@ impl From<f32> for F128 {
 }
 
 impl From<f64> for F128 {
-    /// [STABLE] Converts f64 to F128.
+    /// `[STABLE]` Converts f64 to F128.
     fn from(value: f64) -> Self {
         if value.is_nan() {
             return Self::NAN;
@@ -83,7 +83,7 @@ impl From<f64> for F128 {
 }
 
 impl F128 {
-    /// [STABLE] Converts F128 to f64 (lossy).
+    /// `[STABLE]` Converts F128 to f64 (lossy).
     pub fn to_f64(self) -> f64 {
         if self.is_nan() {
             return f64::NAN;
@@ -138,14 +138,14 @@ impl F128 {
         f64::from_bits(bits)
     }
 
-    /// [STABLE] Converts F128 to f32 (lossy).
+    /// `[STABLE]` Converts F128 to f32 (lossy).
     pub fn to_f32(self) -> f32 {
         self.to_f64() as f32
     }
 }
 
 impl From<i64> for F128 {
-    /// [STABLE] Converts i64 to F128.
+    /// `[STABLE]` Converts i64 to F128.
     fn from(value: i64) -> Self {
         if value == 0 {
             return Self::ZERO;
@@ -161,7 +161,7 @@ impl From<i64> for F128 {
 }
 
 impl From<u64> for F128 {
-    /// [STABLE] Converts u64 to F128.
+    /// `[STABLE]` Converts u64 to F128.
     fn from(value: u64) -> Self {
         if value == 0 {
             return Self::ZERO;

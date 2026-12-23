@@ -39,7 +39,7 @@ impl F128 {
         Self::compose(sign, exp, new_mant)
     }
 
-    /// [STABLE] Round down.
+    /// `[STABLE]` Round down.
     pub fn floor(self) -> Self {
         if !self.is_finite() || self.is_zero() {
             return self;
@@ -53,7 +53,7 @@ impl F128 {
         }
     }
 
-    /// [STABLE] Round up.
+    /// `[STABLE]` Round up.
     pub fn ceil(self) -> Self {
         if !self.is_finite() || self.is_zero() {
             return self;

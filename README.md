@@ -250,7 +250,7 @@ target/release/interpreter-cli examples/test_integration.kum
 | [shared](shared/src) | Лексер, парсер, типы данных и общие операции. |
 | [interpreter](interpreter/src) | Выполнение выражений, область видимости и вызовы алгоритмов. |
 | [compiler](compiler/src) | Перевод дерева программы в IR, оптимизации и генерация Rust. |
-| [tools](tools) | Сборка документации, проверка HTTP и измерение производительности. |
+| [tools](tools) | Сборка документации, проверка HTTP и [замеры производительности](tools/bench/README.md). |
 
 Если меняешь библиотеку, загляни в [общий реестр](shared/src/libraries/registry.rs). Если пишешь собственную, начни с [руководства по пользовательским библиотекам](docs/USER_LIBRARIES.md).
 

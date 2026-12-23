@@ -41,7 +41,7 @@ pub fn read_text_or_fn() -> LibFunctionDef {
         })
 }
 
-/// чтение_строк(путь) → [лит]
+/// чтение_строк(путь) → `[лит]`
 pub fn read_lines_fn() -> LibFunctionDef {
     LibFunctionDef::new("чтение_строк")
         .with_aliases(vec![Arc::from("read_lines"), Arc::from("прочитать_строки")])
@@ -115,7 +115,7 @@ pub fn append_text_fn() -> LibFunctionDef {
         })
 }
 
-/// чтение_байтов(путь) → [цел]
+/// чтение_байтов(путь) → `[цел]`
 pub fn read_bytes_fn() -> LibFunctionDef {
     LibFunctionDef::new("чтение_байтов")
         .with_aliases(vec![Arc::from("read_bytes"), Arc::from("прочитать_байты")])

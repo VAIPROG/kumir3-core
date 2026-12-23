@@ -8,43 +8,43 @@ use std::num::FpCategory;
 // =============================================================================
 
 impl F128 {
-    /// [STABLE] Creates F128 from raw bits.
+    /// `[STABLE]` Creates F128 from raw bits.
     #[inline]
     pub const fn from_bits(high: u64, low: u64) -> Self {
         F128 { high, low }
     }
 
-    /// [STABLE] Returns the raw bits of the number.
+    /// `[STABLE]` Returns the raw bits of the number.
     #[inline]
     pub const fn to_bits(self) -> (u64, u64) {
         (self.high, self.low)
     }
 
-    /// [STABLE] Returns the sign bit.
+    /// `[STABLE]` Returns the sign bit.
     #[inline]
     pub const fn sign_bit(self) -> u8 {
         ((self.high >> 63) & 1) as u8
     }
 
-    /// [STABLE] Returns true if the sign is negative.
+    /// `[STABLE]` Returns true if the sign is negative.
     #[inline]
     pub const fn is_sign_negative(self) -> bool {
         (self.high & Self::SIGN_MASK) != 0
     }
 
-    /// [STABLE] Returns true if the sign is positive.
+    /// `[STABLE]` Returns true if the sign is positive.
     #[inline]
     pub const fn is_sign_positive(self) -> bool {
         !self.is_sign_negative() && !self.is_nan()
     }
 
-    /// [STABLE] Returns the raw exponent bits.
+    /// `[STABLE]` Returns the raw exponent bits.
     #[inline]
     pub const fn raw_exponent(self) -> u16 {
         ((self.high & Self::EXP_MASK) >> 48) as u16
     }
 
-    /// [STABLE] Returns raw fraction bits (high 48 bits, low 64 bits).
+    /// `[STABLE]` Returns raw fraction bits (high 48 bits, low 64 bits).
     #[inline]
     pub const fn raw_fraction(self) -> (u64, u64) {
         (self.high & Self::FRAC_HIGH_MASK, self.low)
@@ -68,7 +68,7 @@ impl F128 {
 // =============================================================================
 
 impl F128 {
-    /// [STABLE] Returns true if the value is NaN.
+    /// `[STABLE]` Returns true if the value is NaN.
     #[inline]
     pub const fn is_nan(self) -> bool {
         let exp = self.raw_exponent();
@@ -76,7 +76,7 @@ impl F128 {
         exp == 0x7FFF && (fh != 0 || fl != 0)
     }
 
-    /// [STABLE] Returns true if the value is infinite.
+    /// `[STABLE]` Returns true if the value is infinite.
     #[inline]
     pub const fn is_infinite(self) -> bool {
         let exp = self.raw_exponent();
@@ -84,31 +84,31 @@ impl F128 {
         exp == 0x7FFF && fh == 0 && fl == 0
     }
 
-    /// [STABLE] Returns true if the value is finite.
+    /// `[STABLE]` Returns true if the value is finite.
     #[inline]
     pub const fn is_finite(self) -> bool {
         self.raw_exponent() != 0x7FFF
     }
 
-    /// [STABLE] Returns true if the value is zero.
+    /// `[STABLE]` Returns true if the value is zero.
     #[inline]
     pub const fn is_zero(self) -> bool {
         (self.high & !Self::SIGN_MASK) == 0 && self.low == 0
     }
 
-    /// [STABLE] Returns true if the value is exactly 1.0.
+    /// `[STABLE]` Returns true if the value is exactly 1.0.
     #[inline]
     pub const fn is_one(self) -> bool {
         self.high == 0x3FFF_0000_0000_0000 && self.low == 0
     }
 
-    /// [STABLE] Returns true if the value is exactly -1.0.
+    /// `[STABLE]` Returns true if the value is exactly -1.0.
     #[inline]
     pub const fn is_neg_one(self) -> bool {
         self.high == 0xBFFF_0000_0000_0000 && self.low == 0
     }
 
-    /// [STABLE] Returns true if the value is subnormal.
+    /// `[STABLE]` Returns true if the value is subnormal.
     #[inline]
     pub const fn is_subnormal(self) -> bool {
         let exp = self.raw_exponent();
@@ -116,14 +116,14 @@ impl F128 {
         exp == 0 && (fh != 0 || fl != 0)
     }
 
-    /// [STABLE] Returns true if the value is normal.
+    /// `[STABLE]` Returns true if the value is normal.
     #[inline]
     pub const fn is_normal(self) -> bool {
         let exp = self.raw_exponent();
         exp != 0 && exp != 0x7FFF
     }
 
-    /// [STABLE] Classifies the number.
+    /// `[STABLE]` Classifies the number.
     pub fn classify(self) -> FpCategory {
         if self.is_nan() {
             FpCategory::Nan
@@ -138,7 +138,7 @@ impl F128 {
         }
     }
 
-    /// [STABLE] Returns the number of radix-2 digits in the mantissa.
+    /// `[STABLE]` Returns the number of radix-2 digits in the mantissa.
     pub fn mantissa_digits(self) -> u32 {
         if self.is_subnormal() {
             112 - (self.raw_fraction().0.leading_zeros() + self.raw_fraction().1.leading_zeros())
@@ -241,12 +241,12 @@ impl F128 {
 // =============================================================================
 
 impl F128 {
-    /// [STABLE] Absolute value.
+    /// `[STABLE]` Absolute value.
     pub fn abs(self) -> Self {
         Self::from_bits(self.high & !Self::SIGN_MASK, self.low)
     }
 
-    /// [STABLE] Copy sign from another value.
+    /// `[STABLE]` Copy sign from another value.
     pub fn copysign(self, sign_from: Self) -> Self {
         Self::from_bits(
             (self.high & !Self::SIGN_MASK) | (sign_from.high & Self::SIGN_MASK),
@@ -254,7 +254,7 @@ impl F128 {
         )
     }
 
-    /// [STABLE] Returns the sign of the number (-1.0, 0.0, or 1.0).
+    /// `[STABLE]` Returns the sign of the number (-1.0, 0.0, or 1.0).
     pub fn signum(self) -> Self {
         if self.is_nan() {
             Self::NAN

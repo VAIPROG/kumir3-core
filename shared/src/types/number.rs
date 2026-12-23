@@ -25,7 +25,7 @@ use std::cmp::Ordering;
 use crate::f128::F128;
 use crate::types::value::{FitError, TypeKind};
 
-/// [STABLE] Universal representation of numbers in Value.
+/// `[STABLE]` Universal representation of numbers in Value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Number {
     // -------------------------------------------------------------------------

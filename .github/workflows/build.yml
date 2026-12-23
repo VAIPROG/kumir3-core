@@ -56,6 +56,19 @@ jobs:
           cargo fmt --all -- --check
           echo "::endgroup::"
 
+      - name: Install cargo-machete
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete@0.10.1
+
+      - name: Check direct dependencies
+        run: cargo machete --with-metadata
+
+      - name: Check Rust API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --locked --no-deps
+
       - name: cargo clippy
         run: |
           echo "::group::cargo clippy"
@@ -187,6 +200,31 @@ jobs:
           echo "::group::cargo build --release"
           cargo build --release --workspace --locked --target ${{ matrix.target }}
           echo "::endgroup::"
+
+      # Reuse the staged CLI and existing Rust caches. Always measure fresh samples.
+      - name: Cache Rust benchmark dependencies
+        if: runner.os == 'Linux' && !inputs.force_clean
+        uses: actions/cache@v5
+        with:
+          path: tools/target/release
+          key: kumir-bench-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Benchmark CLI, HTTP and local TLS termination
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --manifest-path tools/Cargo.toml -- --check
+          cargo clippy --release --manifest-path tools/Cargo.toml --locked -- -D warnings
+          cargo run --release --locked --manifest-path tools/Cargo.toml -- \
+            "target/${{ matrix.target }}/release/interpreter-cli" | tee "$RUNNER_TEMP/bench.txt"
+          {
+            echo '### Kumir CLI · Linux x86_64'
+            echo '```text'
+            cat "$RUNNER_TEMP/bench.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage and test portable runtime
         shell: bash

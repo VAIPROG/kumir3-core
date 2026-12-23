@@ -46,7 +46,7 @@ pub struct MatchArm {
     pub body: Vec<Stmt>,
 }
 
-/// [EXPERIMENTAL] Variable modifier for ownership semantics.
+/// `[EXPERIMENTAL]` Variable modifier for ownership semantics.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VarModifiers {
     /// Mutability: mutable or not
@@ -83,7 +83,7 @@ pub struct ChannelOp {
 //         SECTION: STATEMENT ENUM
 // =============================================================================
 
-/// [STABLE] Statement (operator) of the Kumir language.
+/// `[STABLE]` Statement (operator) of the Kumir language.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
     // =========================================================================
@@ -185,7 +185,7 @@ pub enum Stmt {
         modifiers: VarModifiers,
     },
 
-    /// [EXPERIMENTAL] Destructuring: let (a, b) := pair
+    /// `[EXPERIMENTAL]` Destructuring: let (a, b) := pair
     Destructure {
         pattern: Pattern,
         value: Expr,
@@ -250,7 +250,7 @@ pub enum Stmt {
     /// Memory deallocation: delete x
     PointerDelete { name: String },
 
-    /// [EXPERIMENTAL] Pointer assignment: *ptr := value
+    /// `[EXPERIMENTAL]` Pointer assignment: *ptr := value
     PointerAssign { pointer: Expr, value: Expr },
 
     // -------------------------------------------------------------------------
@@ -268,7 +268,7 @@ pub enum Stmt {
     /// Exception throwing: throw expression
     Throw(Expr),
 
-    /// [EXPERIMENTAL] Error propagation: expression?
+    /// `[EXPERIMENTAL]` Error propagation: expression?
     Propagate(Expr),
 
     // -------------------------------------------------------------------------
@@ -292,38 +292,38 @@ pub enum Stmt {
     /// Await asynchronous result: await expression
     Await(Expr),
 
-    /// [EXPERIMENTAL] Spawn parallel task: task { ... }
+    /// `[EXPERIMENTAL]` Spawn parallel task: task { ... }
     SpawnTask {
         body: Vec<Stmt>,
         /// Name for result
         result_var: Option<String>,
     },
 
-    /// [EXPERIMENTAL] Await multiple Promises: await_all [p1, p2, p3]
+    /// `[EXPERIMENTAL]` Await multiple Promises: await_all [p1, p2, p3]
     AwaitAll(Vec<Expr>),
 
-    /// [EXPERIMENTAL] Await first of Promises: await_any [p1, p2, p3]
+    /// `[EXPERIMENTAL]` Await first of Promises: await_any [p1, p2, p3]
     AwaitAny(Vec<Expr>),
 
     // -------------------------------------------------------------------------
     // Generators
     // -------------------------------------------------------------------------
-    /// [EXPERIMENTAL] Yield value from generator
+    /// `[EXPERIMENTAL]` Yield value from generator
     Yield(YieldParam),
 
     // -------------------------------------------------------------------------
     // Channels (concurrency)
     // -------------------------------------------------------------------------
-    /// [EXPERIMENTAL] Send to channel: channel <- value
+    /// `[EXPERIMENTAL]` Send to channel: channel <- value
     ChannelSend(ChannelOp),
 
-    /// [EXPERIMENTAL] Receive from channel: value := <- channel
+    /// `[EXPERIMENTAL]` Receive from channel: value := <- channel
     ChannelReceive {
         variable: String,
         channel: ChannelOp,
     },
 
-    /// [EXPERIMENTAL] Select from multiple channels
+    /// `[EXPERIMENTAL]` Select from multiple channels
     ChannelSelect {
         cases: Vec<(ChannelOp, Vec<Stmt>)>,
         default: Option<Vec<Stmt>>,
@@ -332,17 +332,17 @@ pub enum Stmt {
     // -------------------------------------------------------------------------
     // Ownership / Borrowing
     // -------------------------------------------------------------------------
-    /// [EXPERIMENTAL] Move: move x to y
+    /// `[EXPERIMENTAL]` Move: move x to y
     Move { from: String, to: String },
 
-    /// [EXPERIMENTAL] Borrow: borrow x as y
+    /// `[EXPERIMENTAL]` Borrow: borrow x as y
     Borrow {
         source: String,
         target: String,
         mutable: bool,
     },
 
-    /// [EXPERIMENTAL] Clone: clone x to y
+    /// `[EXPERIMENTAL]` Clone: clone x to y
     Clone { source: String, target: String },
 
     // -------------------------------------------------------------------------
@@ -371,7 +371,7 @@ pub enum Stmt {
         value: Expr,
     },
 
-    /// [EXPERIMENTAL] Method call as statement
+    /// `[EXPERIMENTAL]` Method call as statement
     MethodCall {
         object: Expr,
         method: String,
@@ -381,10 +381,10 @@ pub enum Stmt {
     // -------------------------------------------------------------------------
     // Debugging and metaprogramming
     // -------------------------------------------------------------------------
-    /// [EXPERIMENTAL] Debug output: debug expression
+    /// `[EXPERIMENTAL]` Debug output: debug expression
     Debug(Expr),
 
-    /// [EXPERIMENTAL] Static assertion (compile-time)
+    /// `[EXPERIMENTAL]` Static assertion (compile-time)
     StaticAssert { condition: Expr, message: String },
 
     /// Pause execution until user presses Enter (debugger break)

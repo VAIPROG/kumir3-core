@@ -67,10 +67,10 @@ pub struct Environment {
     /// Debug mode
     debug_mode: bool,
 
-    /// [W0] Strict mode: assignment to undeclared variables is an error (disabled by default).
+    /// `[W0]` Strict mode: assignment to undeclared variables is an error (disabled by default).
     strict: bool,
 
-    /// [W0] Collected warnings (e.g., undeclared variables).
+    /// `[W0]` Collected warnings (e.g., undeclared variables).
     /// Not included in program output buffer.
     warnings: Vec<String>,
 
@@ -350,7 +350,7 @@ impl Environment {
         self.classes.insert(name.to_string(), class);
     }
 
-    /// [W0][KITE-0011] Деструкторы разбираются, но НЕ исполняются.
+    /// `[W0]` `[KITE-0011]` Деструкторы разбираются, но НЕ исполняются.
     ///
     /// В текущей объектной модели значение-объект (`Value::Object`) —
     /// обычное значение с семантикой копирования: нет ни идентичности
@@ -674,22 +674,22 @@ impl Environment {
         self.debug_mode
     }
 
-    /// [W0] Включает/выключает строгий режим (необъявленная переменная — ошибка).
+    /// `[W0]` Включает/выключает строгий режим (необъявленная переменная — ошибка).
     pub fn set_strict(&mut self, enabled: bool) {
         self.strict = enabled;
     }
 
-    /// [W0] Проверяет, включён ли строгий режим.
+    /// `[W0]` Проверяет, включён ли строгий режим.
     pub fn is_strict(&self) -> bool {
         self.strict
     }
 
-    /// [W0] Возвращает собранные предупреждения (не попадают в вывод программы).
+    /// `[W0]` Возвращает собранные предупреждения (не попадают в вывод программы).
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
 
-    /// [W0] Очищает собранные предупреждения.
+    /// `[W0]` Очищает собранные предупреждения.
     pub fn clear_warnings(&mut self) {
         self.warnings.clear();
     }

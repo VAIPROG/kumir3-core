@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 // =============================================================================
 
 impl PartialEq for F128 {
-    /// [STABLE] Equality comparison.
+    /// `[STABLE]` Equality comparison.
     fn eq(&self, other: &Self) -> bool {
         if self.is_nan() || other.is_nan() {
             return false;
@@ -21,7 +21,7 @@ impl PartialEq for F128 {
 }
 
 impl PartialOrd for F128 {
-    /// [STABLE] Partial comparison. Returns None if either is NaN.
+    /// `[STABLE]` Partial comparison. Returns None if either is NaN.
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         if self.is_nan() || other.is_nan() {
             return None;
@@ -54,7 +54,7 @@ impl PartialOrd for F128 {
 }
 
 impl F128 {
-    /// [STABLE] IEEE 754 totalOrder comparison.
+    /// `[STABLE]` IEEE 754 totalOrder comparison.
     ///
     /// # Behavior
     /// - NaN > all non-NaN (ordered by payload)

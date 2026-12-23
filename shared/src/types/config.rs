@@ -1,6 +1,6 @@
 //! Kumir 3 project configuration (kumir.toml).
 //!
-//! [STABLE] Modern, extensible configuration model for projects, workspaces,
+//! `[STABLE]` Modern, extensible configuration model for projects, workspaces,
 //! dependencies, registries, and build profiles. Replaces legacy RTC-style
 //! config with richer metadata, safer parsing, and lockfile support.
 

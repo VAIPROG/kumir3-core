@@ -27,7 +27,7 @@ use super::value::{TypeKind, Value};
 //         SECTION: EXPRESSION ENUM
 // =============================================================================
 
-/// [STABLE] Expression in the Kumir language.
+/// `[STABLE]` Expression in the Kumir language.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     // =========================================================================
@@ -194,37 +194,37 @@ pub enum Expr {
     // =========================================================================
     //         KUMIR 3+: ASYNC & CONCURRENCY
     // =========================================================================
-    /// [EXPERIMENTAL] Await async expression: await promise
+    /// `[EXPERIMENTAL]` Await async expression: await promise
     Await(Box<Expr>),
 
-    /// [EXPERIMENTAL] Spawn async task: spawn { expr }
+    /// `[EXPERIMENTAL]` Spawn async task: spawn { expr }
     Spawn(Box<Expr>),
 
-    /// [EXPERIMENTAL] Generator yield expression
+    /// `[EXPERIMENTAL]` Generator yield expression
     YieldExpr(Box<Expr>),
 
-    /// [EXPERIMENTAL] Channel send: channel <- value
+    /// `[EXPERIMENTAL]` Channel send: channel <- value
     ChannelSend {
         channel: Box<Expr>,
         value: Box<Expr>,
     },
 
-    /// [EXPERIMENTAL] Channel receive: <- channel
+    /// `[EXPERIMENTAL]` Channel receive: <- channel
     ChannelReceive(Box<Expr>),
 
     // =========================================================================
     //         KUMIR 3+: OWNERSHIP EXPRESSIONS
     // =========================================================================
-    /// [EXPERIMENTAL] Move value: move x
+    /// `[EXPERIMENTAL]` Move value: move x
     Move(Box<Expr>),
 
-    /// [EXPERIMENTAL] Borrow value: borrow x or borrow mut x
+    /// `[EXPERIMENTAL]` Borrow value: borrow x or borrow mut x
     Borrow { expr: Box<Expr>, mutable: bool },
 
-    /// [EXPERIMENTAL] Clone value: clone x
+    /// `[EXPERIMENTAL]` Clone value: clone x
     Clone(Box<Expr>),
 
-    /// [EXPERIMENTAL] Copy value: copy x
+    /// `[EXPERIMENTAL]` Copy value: copy x
     Copy(Box<Expr>),
 
     // =========================================================================

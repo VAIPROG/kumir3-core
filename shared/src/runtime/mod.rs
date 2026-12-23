@@ -26,7 +26,7 @@ use tokio::sync::RwLock;
 //         SECTION: GLOBAL RUNTIME
 // =============================================================================
 
-/// [STABLE] Global async runtime for Kumir 3.
+/// `[STABLE]` Global async runtime for Kumir 3.
 ///
 /// Provides unified access to:
 /// - Tokio runtime for async tasks

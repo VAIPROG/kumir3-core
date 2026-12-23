@@ -1,0 +1,166 @@
+//! Real Kumir API on loopback. TLS termination is in this runner, not in Kumir.
+use rustls::{
+    ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection, StreamOwned,
+    pki_types::PrivatePkcs8KeyDer,
+};
+use std::{
+    io::{Read, Write},
+    net::{SocketAddr, TcpListener, TcpStream},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
+
+struct Server(Child);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+const LIMIT: Duration = Duration::from_secs(5);
+fn socket(s: TcpStream) -> TcpStream {
+    s.set_read_timeout(Some(LIMIT)).unwrap();
+    s.set_write_timeout(Some(LIMIT)).unwrap();
+    s.set_nodelay(true).unwrap();
+    s
+}
+fn direct(addr: SocketAddr, request: &[u8]) -> Vec<u8> {
+    let mut connection = socket(TcpStream::connect_timeout(&addr, LIMIT).unwrap());
+    connection.write_all(request).unwrap();
+    let mut bytes = Vec::new();
+    connection.read_to_end(&mut bytes).unwrap();
+    bytes
+}
+
+// Fixed request size for a single case. No public listener or proxy routes.
+fn tls(
+    addr: SocketAddr,
+    size: usize,
+    n: usize,
+) -> (SocketAddr, Arc<ClientConfig>, thread::JoinHandle<()>) {
+    let key = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let cert = key.cert.der().clone();
+    let mut roots = RootCertStore::empty();
+    roots.add(cert.clone()).unwrap();
+    let mut client = ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    client.resumption = rustls::client::Resumption::disabled();
+    let private = PrivatePkcs8KeyDer::from(key.signing_key.serialize_der());
+    let server = Arc::new(
+        ServerConfig::builder_with_provider(
+            Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+        )
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], private.into())
+        .unwrap(),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = listener.local_addr().unwrap();
+    let worker = thread::spawn(move || {
+        for _ in 0..n {
+            let tcp = socket(listener.accept().unwrap().0);
+            let mut stream = StreamOwned::new(ServerConnection::new(server.clone()).unwrap(), tcp);
+            let mut request = vec![0; size];
+            stream.read_exact(&mut request).unwrap();
+            stream.write_all(&direct(addr, &request)).unwrap();
+            stream.conn.send_close_notify();
+            stream.flush().unwrap();
+        }
+    });
+    (local, Arc::new(client), worker)
+}
+
+pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: bool) {
+    let addr = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let start = Instant::now();
+    let mut process = Server(
+        Command::new(bin)
+            .arg(source)
+            .env("KUMIR_BIND", addr.to_string())
+            .env_remove("KUMIR_WEB")
+            .env_remove("KUMIR_DATA")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let health = b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    loop {
+        assert!(
+            process.0.try_wait().unwrap().is_none() && start.elapsed() < LIMIT,
+            "API startup failed"
+        );
+        if let Ok(s) = TcpStream::connect(addr) {
+            let mut s = socket(s);
+            s.write_all(health).unwrap();
+            let mut answer = String::new();
+            s.read_to_string(&mut answer).unwrap();
+            assert!(answer.ends_with(r#"{"ok":true}"#));
+            break;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    println!(
+        "[{index}] HTTP first success {:.3}ms",
+        start.elapsed().as_secs_f64() * 1000.
+    );
+    let json = format!(r#"{{"message":"{}"}}"#, "ёж".repeat(1024));
+    let echo = format!(
+        "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",
+        json.len()
+    );
+    for (path, req, expected) in [
+        ("health", health.as_slice(), r#"{"ok":true}"#),
+        ("echo", echo.as_bytes(), json.as_str()),
+    ] {
+        for secure in [false, true] {
+            if only_tls && !secure {
+                continue;
+            }
+            let proxy = secure.then(|| tls(addr, req.len(), runs + 1));
+            let mut times = Vec::new();
+            for i in 0..=runs {
+                let start = Instant::now();
+                let bytes = if let Some((endpoint, conf, _)) = &proxy {
+                    let tcp = socket(TcpStream::connect_timeout(endpoint, LIMIT).unwrap());
+                    let conn = ClientConnection::new(conf.clone(), "localhost".try_into().unwrap())
+                        .unwrap();
+                    let mut stream = StreamOwned::new(conn, tcp);
+                    stream.write_all(req).unwrap();
+                    let mut bytes = Vec::new();
+                    stream.read_to_end(&mut bytes).unwrap();
+                    bytes
+                } else {
+                    direct(addr, req)
+                };
+                let elapsed = start.elapsed();
+                let (headers, body) = std::str::from_utf8(&bytes)
+                    .unwrap()
+                    .split_once("\r\n\r\n")
+                    .unwrap();
+                assert!(headers.starts_with("HTTP/1.1 200 "), "{headers}");
+                assert_eq!(body, expected);
+                if i > 0 {
+                    times.push(elapsed);
+                }
+            }
+            if let Some((_, _, worker)) = proxy {
+                worker.join().unwrap();
+            }
+            let protocol = if secure { "TLS-proxy" } else { "HTTP" };
+            super::report(&format!("[{index}] {protocol}/{path}"), times, vec![]);
+        }
+    }
+}

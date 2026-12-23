@@ -17,7 +17,7 @@ pub use self::fmt::ParseF128Error;
 //         SECTION: TYPES
 // =============================================================================
 
-/// [STABLE] IEEE 754-2008 binary128 (quadruple-precision) floating-point number.
+/// `[STABLE]` IEEE 754-2008 binary128 (quadruple-precision) floating-point number.
 ///
 /// Layout: 1-bit sign, 15-bit exponent (bias=16383), 112-bit mantissa.
 /// Precision: ~34 decimal digits.

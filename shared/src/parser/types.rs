@@ -101,7 +101,7 @@ impl Parser {
     ///
     /// Returns `None` if the current token is not a type keyword.
     /// Does **not** recognise identifiers as types — use
-    /// [`try_parse_type_with_custom`] for that.
+    /// [`Self::try_parse_type_with_custom`] for that.
     pub fn try_parse_type(&mut self) -> Option<TypeKind> {
         // Размерные числовые типы идут первыми: они записываются как обычные
         // имена (`цел_8`), и без этой проверки они достались бы

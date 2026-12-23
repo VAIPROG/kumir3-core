@@ -834,15 +834,10 @@ version = "0.2.0-alpha.6"
 dependencies = [
  "clap",
  "crossterm",
- "dirs",
- "once_cell",
  "ratatui",
  "regex",
- "serde",
  "shared",
  "tempfile",
- "tokio",
- "toml",
 ]
 
 [[package]]
