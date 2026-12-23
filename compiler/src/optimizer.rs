@@ -59,10 +59,7 @@ impl IrOptimizer {
         // Уровень 1: свёртка констант
         if self.level >= 1 {
             self.constant_folding(func);
-        }
-
-        // Уровень 2: удаление мёртвого кода
-        if self.level >= 2 {
+            // Folding can leave unused operands even at -O1.
             self.dead_code_elimination(func);
         }
 
@@ -306,10 +303,36 @@ impl IrOptimizer {
                         used_vars.extend([*array, *value]);
                         used_vars.extend(indices);
                     }
-                    IrInstruction::Call { args, .. } => {
-                        for arg in args {
-                            used_vars.insert(*arg);
-                        }
+                    IrInstruction::Call {
+                        args, write_back, ..
+                    } => {
+                        used_vars.extend(args);
+                        used_vars.extend(write_back);
+                    }
+                    IrInstruction::MethodCall { object, args, .. } => {
+                        used_vars.insert(*object);
+                        used_vars.extend(args);
+                    }
+                    IrInstruction::Phi { incoming, .. } => {
+                        used_vars.extend(incoming.iter().map(|(v, _)| *v))
+                    }
+                    IrInstruction::ArraySet {
+                        array,
+                        index,
+                        value,
+                    } => used_vars.extend([*array, *index, *value]),
+                    IrInstruction::FieldSet { object, value, .. } => {
+                        used_vars.extend([*object, *value])
+                    }
+                    IrInstruction::AllocArray { size, .. }
+                    | IrInstruction::Cast { src: size, .. } => {
+                        used_vars.insert(*size);
+                    }
+                    IrInstruction::InlineRust {
+                        inputs, outputs, ..
+                    } => {
+                        used_vars.extend(inputs);
+                        used_vars.extend(outputs);
                     }
                     IrInstruction::Return { value: Some(v) } => {
                         used_vars.insert(*v);
@@ -326,15 +349,33 @@ impl IrOptimizer {
             collect_uses(&block.instructions, &mut used_vars);
         }
 
-        // Удаляем неиспользуемые Alloc инструкции
-        for block in &mut func.blocks {
-            block.instructions.retain(|instr| {
-                if let IrInstruction::Alloc { dest, .. } = instr {
-                    used_vars.contains(dest)
-                } else {
-                    true
+        fn prune(body: &mut Vec<IrInstruction>, used: &HashSet<VarId>, level: u8) {
+            body.retain_mut(|instruction| {
+                match instruction {
+                    IrInstruction::LoadConst { dest, .. } => return used.contains(dest),
+                    IrInstruction::Alloc { dest, .. } if level >= 2 => return used.contains(dest),
+                    IrInstruction::Loop { kind, body } => {
+                        if let LoopKind::Condition { test, .. } = kind {
+                            prune(test, used, level);
+                        }
+                        prune(body, used, level);
+                    }
+                    IrInstruction::If {
+                        then_body,
+                        else_body,
+                        ..
+                    } => {
+                        prune(then_body, used, level);
+                        prune(else_body, used, level);
+                    }
+                    IrInstruction::ShortCircuit { rhs, .. } => prune(rhs, used, level),
+                    _ => {}
                 }
+                true
             });
+        }
+        for block in &mut func.blocks {
+            prune(&mut block.instructions, &used_vars, self.level);
         }
     }
 
@@ -356,6 +397,41 @@ impl Default for IrOptimizer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folding_removes_only_unreferenced_operands() {
+        use shared::codegen::ir::IrType;
+        for level in 1..=3 {
+            let mut f = IrFunction::new("neg", vec![], IrType::Int);
+            f.blocks[0].instructions = vec![
+                IrInstruction::LoadConst {
+                    dest: VarId(0),
+                    value: IrValue::Int(3),
+                },
+                IrInstruction::UnaryOp {
+                    dest: VarId(1),
+                    op: UnaryOp::Neg,
+                    operand: VarId(0),
+                },
+                IrInstruction::Return {
+                    value: Some(VarId(1)),
+                },
+            ];
+            IrOptimizer::new(level).optimize_function(&mut f);
+            assert!(matches!(
+                f.blocks[0].instructions.as_slice(),
+                [
+                    IrInstruction::LoadConst {
+                        dest: VarId(1),
+                        value: IrValue::Int(-3)
+                    },
+                    IrInstruction::Return {
+                        value: Some(VarId(1))
+                    },
+                ]
+            ));
+        }
+    }
 
     #[test]
     fn folding_skips_unrepresentable_integers() {
