@@ -42,6 +42,12 @@ fn test_constant_folding_addition() {
         },
     );
 
+    func.push_to_block(
+        entry,
+        IrInstruction::Return {
+            value: Some(VarId(2)),
+        },
+    );
     module.add_function(func);
 
     // Оптимизируем
@@ -51,11 +57,15 @@ fn test_constant_folding_addition() {
     // Проверяем что v2 = 15 (константа)
     let func = optimized.functions.get("test").unwrap();
     let block = &func.blocks[0];
+    assert_eq!(block.instructions.len(), 2);
+    assert!(matches!(
+        block.instructions[1],
+        IrInstruction::Return {
+            value: Some(VarId(2))
+        }
+    ));
 
-    // Должно быть 3 инструкции: LoadConst(5), LoadConst(10), LoadConst(15)
-    assert_eq!(block.instructions.len(), 3);
-
-    if let IrInstruction::LoadConst { dest, value } = &block.instructions[2] {
+    if let IrInstruction::LoadConst { dest, value } = &block.instructions[0] {
         assert_eq!(*dest, VarId(2));
         assert_eq!(*value, IrValue::Int(15));
     } else {
@@ -96,6 +106,12 @@ fn test_constant_folding_multiplication() {
         },
     );
 
+    func.push_to_block(
+        entry,
+        IrInstruction::Return {
+            value: Some(VarId(2)),
+        },
+    );
     module.add_function(func);
 
     let optimizer = IrOptimizer::new(1);
@@ -103,8 +119,15 @@ fn test_constant_folding_multiplication() {
 
     let func = optimized.functions.get("test").unwrap();
     let block = &func.blocks[0];
+    assert_eq!(block.instructions.len(), 2);
+    assert!(matches!(
+        block.instructions[1],
+        IrInstruction::Return {
+            value: Some(VarId(2))
+        }
+    ));
 
-    if let IrInstruction::LoadConst { value, .. } = &block.instructions[2] {
+    if let IrInstruction::LoadConst { value, .. } = &block.instructions[0] {
         assert_eq!(*value, IrValue::Int(42));
     } else {
         panic!("Ожидалась LoadConst инструкция с результатом 42");
@@ -144,6 +167,12 @@ fn test_constant_folding_comparison() {
         },
     );
 
+    func.push_to_block(
+        entry,
+        IrInstruction::Return {
+            value: Some(VarId(2)),
+        },
+    );
     module.add_function(func);
 
     let optimizer = IrOptimizer::new(1);
@@ -151,8 +180,15 @@ fn test_constant_folding_comparison() {
 
     let func = optimized.functions.get("test").unwrap();
     let block = &func.blocks[0];
+    assert_eq!(block.instructions.len(), 2);
+    assert!(matches!(
+        block.instructions[1],
+        IrInstruction::Return {
+            value: Some(VarId(2))
+        }
+    ));
 
-    if let IrInstruction::LoadConst { value, .. } = &block.instructions[2] {
+    if let IrInstruction::LoadConst { value, .. } = &block.instructions[0] {
         assert_eq!(*value, IrValue::Bool(true));
     } else {
         panic!("Ожидалась LoadConst инструкция с результатом true");
