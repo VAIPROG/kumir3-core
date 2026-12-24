@@ -577,6 +577,13 @@ fn arithmetic_errors_are_checked_at_execution() {
         ("(-9223372036854775807 - 1) - 1", "Переполнение числа"),
         ("9223372036854775807 * 2", "Переполнение числа"),
         ("-(-9223372036854775807 - 1)", "Переполнение числа"),
+        ("first(\"\")", "Строка пуста"),
+        ("last(\"\")", "Строка пуста"),
+        ("asin(2)", "диапазоне [-1, 1]"),
+        ("arcsin(-2)", "диапазоне [-1, 1]"),
+        ("acos(1.01)", "диапазоне [-1, 1]"),
+        ("arccos(-1.01)", "диапазоне [-1, 1]"),
+        ("asin(1 + 1 / 9007199254740992)", "диапазоне [-1, 1]"),
         ("7 / 0", "Деление на ноль"),
         ("7 див 0", "Деление на ноль"),
         ("7 мод 0", "Деление на ноль"),
@@ -609,5 +616,32 @@ fn native_cascading_string_subtraction() {
         "string-sub",
         include_str!("../../examples/corpus/2-tipy/stroki/vychitanie.kum"),
         "[] 1 aabb\nbna\nёж 3\n/api 2\nкот 0\n",
+    );
+}
+
+#[test]
+fn native_inverse_trig() {
+    assert_native_output(
+        "inverse-trig",
+        include_str!("../../examples/corpus/4-biblioteki/matematika/obratnye.kum"),
+        "0 0 да да\nда да да да\n",
+    );
+}
+
+#[test]
+fn native_kite16_collection_aliases() {
+    assert_native_output(
+        "collection-aliases",
+        include_str!("../../examples/corpus/2-tipy/tablicy/kite16.kum"),
+        "a🚀я a🚀я[]\n4,2,1,2 4,2,1,2 2\n5 6 7 4\nя a я a\nда да да да да да да\n",
+    );
+}
+
+#[test]
+fn native_powers_keep_the_fractional_part() {
+    assert_native_output(
+        "real-powers",
+        "алг главный\nнач\nвывод 2 ** (-1), \" \", 2 ** 3, \" \", pow(-2, 3), \" \", степень(4, 0.5)\nвывод (-2) ** 0.5, \" \", pow(-2, 0.5)\nкон\n",
+        "0.5 8 -8 2\nNaN NaN\n",
     );
 }

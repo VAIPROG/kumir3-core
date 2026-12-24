@@ -43,7 +43,7 @@ impl ExprEvaluator {
                 })
             }
             "empty" => Ok(Value::Boolean(s.is_empty())),
-            "reverse" => Ok(Value::String(s.chars().rev().collect())),
+            "reverse" => Ok(Value::String(shared::strings::StringOperations::reverse(s))),
             "длина" | "length" | "len" => {
                 Ok(Value::Number(Number::I64(s.chars().count() as i64)))
             }

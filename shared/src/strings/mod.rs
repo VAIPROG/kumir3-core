@@ -716,7 +716,9 @@ impl StringOperations {
     /// assert_eq!(StringOperations::reverse("Привет"), "тевирП");
     /// ```
     pub fn reverse(s: &str) -> String {
-        s.chars().rev().collect()
+        let mut output = String::with_capacity(s.len());
+        output.extend(s.chars().rev());
+        output
     }
 
     // ========================================================================

@@ -86,13 +86,9 @@ impl Builtins {
             },
 
             "reverse" => match Self::read_one(name, args, env)?.as_ref() {
-                Value::Array(a) => {
-                    let mut reversed = a.clone();
-                    reversed.reverse();
-                    Ok(Some(Value::Array(reversed)))
-                }
+                Value::Array(a) => Ok(Some(Value::Array(a.iter().rev().cloned().collect()))),
                 Value::String(s) => {
-                    let reversed: String = s.chars().rev().collect();
+                    let reversed = shared::strings::StringOperations::reverse(s);
                     Ok(Some(Value::String(reversed)))
                 }
                 _ => Err(RuntimeError::type_mismatch(

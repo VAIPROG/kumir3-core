@@ -29,6 +29,11 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
         }
     }
     for (symbol, aliases) in [
+        ("@core::push", &["добавить", "push", "append"][..]),
+        ("@core::pop", &["удалить_последний", "pop"][..]),
+        ("@core::asin", &["asin", "arcsin"][..]),
+        ("@core::acos", &["acos", "arccos"][..]),
+        ("@core::pow", &["pow", "степень"][..]),
         ("@core::chr", &["символ", "chr"][..]),
         ("@core::ord", &["код", "ord", "code"][..]),
         (
@@ -112,15 +117,20 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
     if let Some(builtin) = symbol.strip_prefix("@core::") {
         use IrType::{Array, Char, Int, String as Text};
         return match (builtin, args) {
+            ("asin" | "acos", [x]) if x.is_numeric() => Ok(IrType::Float),
+            ("pow", [base, exp]) if base.is_numeric() && exp.is_numeric() => Ok(IrType::Float128),
             ("contains", [Text, Text]) | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
             ("contains", [Array(elem), item]) if **elem == *item => Ok(IrType::Bool),
             ("occurrences" | "index_of", [Text, Text]) => Ok(Int),
             ("occurrences" | "index_of", [Array(elem), item]) if **elem == *item => Ok(Int),
+            ("push", [arg @ Array(elem), item]) if **elem == *item => Ok(arg.clone()),
             ("unique" | "sort", [arg @ Array(_)]) => Ok(arg.clone()),
             ("reverse", [arg @ (Array(_) | Text)]) => Ok(arg.clone()),
             ("first" | "last", [Text]) => Ok(Char),
             ("array_len", [Array(_)]) => Ok(Int),
-            ("first" | "last", [Array(elem)]) if **elem != IrType::Unknown => Ok((**elem).clone()),
+            ("first" | "last" | "pop", [Array(elem)]) if **elem != IrType::Unknown => {
+                Ok((**elem).clone())
+            }
             ("sum" | "avg", [Array(elem)]) if matches!(**elem, Int | IrType::Float) => {
                 Ok(IrType::Float)
             }
@@ -217,5 +227,118 @@ pub fn field_type(object: &IrType, field: &str) -> Result<IrType, String> {
         },
         IrType::Struct(name) if name == HEADERS => Ok(IrType::String),
         _ => Err("Индексация пока поддерживается только для HTTP-ответов".into()),
+    }
+}
+
+#[cfg(test)]
+mod kite16 {
+    use super::*;
+    use std::collections::HashSet;
+    const CATALOG: &str = include_str!("../../arch/kite/KITE-0016-stdlib.html");
+
+    fn rows(id: &str) -> impl Iterator<Item = (&'static str, bool)> {
+        CATALOG
+            .split_once(&format!("id=\"{id}\""))
+            .unwrap()
+            .1
+            .split_once("</section>")
+            .unwrap()
+            .0
+            .lines()
+            .filter(|line| line.contains("><td><code>") && line.trim_start().starts_with("<tr"))
+            .map(|line| {
+                let cell = line
+                    .split_once("<td>")
+                    .unwrap()
+                    .1
+                    .split_once("</td>")
+                    .unwrap()
+                    .0;
+                let mode = line.rsplit_once("<td>").unwrap().1;
+                assert!(
+                    matches!(mode, "Оба</td></tr>" | "Интерпретатор</td></tr>"),
+                    "{cell}"
+                );
+                (cell, mode.starts_with("Оба"))
+            })
+    }
+
+    #[test]
+    fn builtin_modes_match_compiler_aliases() {
+        let program = shared::parser::parse("алг главный\nнач\nвывод 1\nкон\n").unwrap();
+        let mut available = imports(&program).unwrap();
+        for id in [
+            "builtins-math",
+            "builtins-string",
+            "builtins-io",
+            "builtins-other",
+        ] {
+            for (cell, native) in rows(id) {
+                for alias in cell
+                    .split("<code>")
+                    .skip(1)
+                    .map(|s| s.split_once("</code>").unwrap().0)
+                {
+                    assert!(
+                        matches!(shared::parser::parse_expression(&format!("{alias}()")),Ok(shared::types::Expr::Call(n,_)) if n==alias),
+                        "{alias}"
+                    );
+                    assert_eq!(available.remove(alias).is_some(), native, "{alias}");
+                }
+            }
+        }
+        assert!(available.is_empty(), "{available:?}");
+    }
+
+    #[test]
+    fn library_modes_match_registered_signatures() {
+        for lib in BUILTINS.iter() {
+            let section = match lib.id.as_ref() {
+                "time" => "biblioteka-vremya",
+                "syscall" => "biblioteka-sistema",
+                "files" => "biblioteka-fajly",
+                "net" => "biblioteka-set",
+                "extensions" => "biblioteka-extensions",
+                name => panic!("Нет раздела KITE 16 для {name}"),
+            };
+            let mut seen = HashSet::new();
+            for (cell, native) in rows(section) {
+                let name = cell
+                    .strip_prefix("<code>")
+                    .unwrap()
+                    .split_once("</code>")
+                    .unwrap()
+                    .0;
+                let f = lib.find_function(name).unwrap_or_else(|| panic!("{name}"));
+                assert!(seen.insert(&f.name) && f.handler.is_some(), "{name}");
+                if let Some((_, aliases)) = cell.split_once("<span>(") {
+                    for alias in aliases.strip_suffix(")</span>").unwrap().split(", ") {
+                        assert!(f.matches_name(alias), "{name}: {alias}");
+                        assert!(
+                            matches!(shared::parser::parse_expression(&format!("{alias}()")),Ok(shared::types::Expr::Call(n,_)) if n==alias),
+                            "{alias}"
+                        );
+                    }
+                }
+                let symbol = format!("@{}::{}", lib.id, f.name);
+                let args = f
+                    .params
+                    .iter()
+                    .map(|p| {
+                        if symbol == "@net::json_строка" {
+                            Ok(IrType::String)
+                        } else {
+                            library_type(&p.type_kind)
+                        }
+                    })
+                    .collect::<Result<Vec<_>, _>>();
+                assert_eq!(
+                    args.and_then(|args| signature(&symbol, &args)).is_ok(),
+                    native,
+                    "{symbol}"
+                );
+            }
+            assert_eq!(seen.len(), lib.functions.len(), "{}", lib.id);
+        }
     }
 }
