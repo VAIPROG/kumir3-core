@@ -130,8 +130,13 @@ fn breaks_current_loop(body: &[IrInstruction]) -> bool {
     })
 }
 
-fn uses_runtime(body: &[IrInstruction]) -> bool {
+fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
     body.iter().any(|i| match i {
+        IrInstruction::BinaryOp {
+            op: BinaryOp::Sub,
+            left,
+            ..
+        } if types.get(left) == Some(&IrType::String) => true,
         IrInstruction::BinaryOp {
             op: BinaryOp::Div, ..
         }
@@ -144,14 +149,15 @@ fn uses_runtime(body: &[IrInstruction]) -> bool {
         } => true,
         IrInstruction::Call { func, .. } => func.0.starts_with('@'),
         IrInstruction::Loop { kind, body } => {
-            uses_runtime(body) || matches!(kind,LoopKind::Condition{test,..} if uses_runtime(test))
+            uses_runtime(body, types)
+                || matches!(kind,LoopKind::Condition{test,..} if uses_runtime(test, types))
         }
         IrInstruction::If {
             then_body,
             else_body,
             ..
-        } => uses_runtime(then_body) || uses_runtime(else_body),
-        IrInstruction::ShortCircuit { rhs, .. } => uses_runtime(rhs),
+        } => uses_runtime(then_body, types) || uses_runtime(else_body, types),
+        IrInstruction::ShortCircuit { rhs, .. } => uses_runtime(rhs, types),
         _ => false,
     })
 }
@@ -259,8 +265,18 @@ impl RustBackend {
 
         // Генерируем функции
         let checker = TypeChecker::new();
+        let mut needs_runtime = false;
         for func in module.functions.values() {
             let types = checker.value_types(module, func)?;
+            needs_runtime |= matches!(func.return_type, IrType::Array(_) | IrType::Float128)
+                || func
+                    .params
+                    .iter()
+                    .any(|(_, t)| matches!(t, IrType::Array(_) | IrType::Float128))
+                || func
+                    .blocks
+                    .iter()
+                    .any(|b| uses_runtime(&b.instructions, &types));
             self.generate_function(func, &types, &mut code)?;
             code.push('\n');
         }
@@ -272,13 +288,7 @@ impl RustBackend {
             code.push_str(&format!("fn main() {{ kumir_{entry}(); }}\n"));
         }
 
-        if module.functions.values().any(|f| {
-            matches!(f.return_type, IrType::Array(_) | IrType::Float128)
-                || f.params
-                    .iter()
-                    .any(|(_, t)| matches!(t, IrType::Array(_) | IrType::Float128))
-                || f.blocks.iter().any(|b| uses_runtime(&b.instructions))
-        }) {
+        if needs_runtime {
             code.insert_str(
                 0,
                 concat!("// kumir: shared\n", include_str!("runtime.inc"), "\n"),
@@ -554,6 +564,13 @@ impl RustBackend {
                         return Ok(());
                     }
                     BinaryOp::Add => "+",
+                    BinaryOp::Sub
+                        if types.get(left) == Some(&IrType::String)
+                            && types.get(right) == Some(&IrType::String) =>
+                    {
+                        code.push_str(&format!("    let v{} = shared::math::MathOperators::remove_all_substring_bytes(v{}, &v{});\n",dest.0,left.0,right.0));
+                        return Ok(());
+                    }
                     BinaryOp::Sub => "-",
                     BinaryOp::Mul => "*",
                     BinaryOp::Div => {

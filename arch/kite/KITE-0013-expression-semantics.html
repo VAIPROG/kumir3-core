@@ -25,9 +25,9 @@
       <dt>Тип</dt>              <dd>Спецификация</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-draft">Draft</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>0.5.0</dd>
+      <dt>Версия документа</dt> <dd>0.6.0</dd>
       <dt>Создан</dt>           <dd>2026-07-22</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-24</dd>
     </dl>
     </details>
   </header>
@@ -150,7 +150,7 @@
           <tr><td><code>+</code></td><td>строка + строка</td><td>Конкатенация. <code>"ab"+"cd" → "abcd"</code>.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>+</code></td><td>массив + массив</td><td>Конкатенация массивов.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>−</code></td><td>число − число</td><td>Число в общем типе. <code>10−4 → 6</code>.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td><code>−</code></td><td>строка − строка</td><td>Удаление <em>всех</em> вхождений подстроки.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
+          <tr><td><code>−</code></td><td>строка − строка</td><td>Последовательное удаление крайнего левого совпадения (§&nbsp;3.13).</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>−</code></td><td>массив − массив</td><td>Удаление элементов правого из левого (мультимножественно).</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>*</code></td><td>число * число</td><td>Число в общем типе. <code>3*4 → 12</code>.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>*</code></td><td>строка * цел / цел * строка</td><td>Повтор строки N раз (N&nbsp;≥&nbsp;0).</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
@@ -407,7 +407,7 @@
         <thead><tr><th>Выражение</th><th>Результат</th></tr></thead>
         <tbody>
           <tr><td><code>"ab" + "cd"</code></td><td><code>"abcd"</code> — конкатенация</td></tr>
-          <tr><td><code>"ababa" − "ba"</code></td><td>удаление всех вхождений подстроки</td></tr>
+          <tr><td><code>"ababa" − "ba"</code></td><td><code>"a"</code></td></tr>
           <tr><td><code>"ab" * 3</code></td><td><code>"ababab"</code> — повтор</td></tr>
           <tr><td><code>"abcdef" / 3</code></td><td>массив из примерно равных частей</td></tr>
           <tr><td><code>"a,b,c" / ","</code></td><td>пара <code>(["a","b","c"], 2)</code></td></tr>
@@ -416,6 +416,14 @@
         </tbody>
       </table>
     </div>
+    <p>
+      При вычитании строк пустой правый операнд оставляет строку без изменений.
+      Иначе оператор ДОЛЖЕН удалять первое слева совпадение, пока их не останется.
+      Учитываются и совпадения на стыке. Так, <code>"aabb" - "ab"</code> даёт
+      сначала <code>"ab"</code>, затем <code>""</code>. Исходная переменная сохраняет значение.
+      Функция <a href="./KITE-0016-stdlib.html#occurrences">вхождений</a>
+      считает совпадения в исходном тексте, поэтому для этой пары возвращает 1.
+    </p>
     <p>
       Выражение «строка + число» ДОЛЖНО давать ошибку несовместимости типов: строки и числа не
       складываются. Это правило распространяется и на интерполяцию (§&nbsp;3.22).
@@ -708,7 +716,7 @@
     <a href="./index.html">Все документы</a>
 
     <span>KITE 13 · Семантика выражений и модель вычисления</span>
-    <span>Kumir3 House · 2026-12-21</span>
+    <span>Kumir3 House · 2026-12-24</span>
   </footer>
 
 </article>

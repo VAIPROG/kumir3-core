@@ -154,7 +154,11 @@ pub fn occurrences(items: &[Value], needle: &Value) -> i64 {
 /// Non-overlapping matches. The empty pattern matches every Unicode scalar
 /// boundary, including the positions before and after the string.
 pub fn text_occurrences(text: &str, needle: &str) -> i64 {
-    text.matches(needle).count() as i64
+    match needle.as_bytes() {
+        [] => text.chars().count() as i64 + 1,
+        [byte] => text.as_bytes().iter().filter(|b| *b == byte).count() as i64,
+        _ => text.matches(needle).count() as i64,
+    }
 }
 
 #[cfg(test)]
