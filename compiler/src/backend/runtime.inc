@@ -18,11 +18,13 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
         return match (name, args) {
             ("asin" | "acos", [Value::Number(x)]) => shared::math::MathOperators::inverse_trig(name, x.to_f128())
                 .unwrap_or_else(|e| library_error(symbol, &e.msg())),
+            ("pow", [a, b]) => shared::math::MathOperators::pow(a.clone(), b.clone(), false)
+                .unwrap_or_else(|e| library_error(symbol, &e.msg())),
             ("contains", [Text(s), Text(part)]) => Value::from(s.contains(part)),
             ("contains", [Array(items), value]) => Value::from(items.contains(value)),
             ("array_len", [Array(items)]) => Value::from(items.len() as i64),
             ("empty", [Text(s)]) => Value::from(s.is_empty()),
-            ("reverse", [Text(s)]) => Text(s.chars().rev().collect()),
+            ("reverse", [Text(s)]) => Text(Strings::reverse(s)),
             ("unique", [Array(items)]) => shared::collections::unique(items),
             ("occurrences", [Array(items), value]) => Value::from(shared::collections::occurrences(items, value)),
             ("occurrences", [Text(s), Text(t)]) => Value::from(shared::collections::text_occurrences(s, t)),
@@ -34,7 +36,13 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
                 Char(ch.unwrap_or_else(|| library_error(symbol, "Строка пуста")))
             }
             ("empty", [Array(items)]) => Value::from(items.is_empty()),
-            ("first" | "last", [Array(items)]) => {
+            ("push", [Array(items), item]) => {
+                let mut result = Vec::with_capacity(items.len()+1);
+                result.extend_from_slice(items);
+                result.push(item.clone());
+                Array(result)
+            }
+            ("first" | "last" | "pop", [Array(items)]) => {
                 let item = if name == "first" { items.first() } else { items.last() };
                 item.cloned().unwrap_or_else(|| library_error(symbol, "Массив пуст"))
             }

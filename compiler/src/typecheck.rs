@@ -351,7 +351,8 @@ impl TypeChecker {
                         {
                             IrType::Float128
                         }
-                        BinaryOp::Pow => IrType::Int,
+                        BinaryOp::Pow if a.is_numeric() && b.is_numeric() => IrType::Float128,
+                        BinaryOp::Pow => return Err("Степень требует числовых операндов".into()),
                         _ if a == b => a,
                         _ => IrType::Unknown,
                     };
