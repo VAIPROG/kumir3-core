@@ -483,3 +483,28 @@ fn negative_operands_truncate_toward_zero() {
     assert_eq!(q, Value::from(-3i64));
     assert_eq!(r, Value::from(1i64));
 }
+
+#[test]
+fn division_uses_common_integer_width_without_rounding() {
+    use Number::*;
+    for (a, b, q, r) in [
+        (I128(-17), I64(5), I128(-3), I128(-2)),
+        (I8(-17), I32(-5), I32(3), I32(-2)),
+        (U128(u128::MAX), U8(2), U128(u128::MAX / 2), U128(1)),
+        (U16(7), I64(-3), I64(-2), I64(1)),
+    ] {
+        assert_eq!(
+            MathOperators::num_int_div(a.clone(), b.clone(), false).unwrap(),
+            q
+        );
+        assert_eq!(MathOperators::num_mod(a, b, false).unwrap(), r);
+    }
+    assert!(matches!(
+        MathOperators::num_int_div(I128(i128::MIN), I8(-1), false),
+        Err(MathErr::Overflow)
+    ));
+    assert!(matches!(
+        MathOperators::num_mod(I8(-1), U64(0), false),
+        Err(MathErr::DivisionByZero)
+    ));
+}
