@@ -566,13 +566,17 @@ fn native_kite13_division() {
 }
 
 #[test]
-fn division_errors_are_checked_at_execution() {
+fn arithmetic_errors_are_checked_at_execution() {
     let dir = std::env::temp_dir().join(format!("kumir-div-errors-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
     let mut compiler = Compiler::new();
     compiler.set_opt_level(3);
     for (expr, expected) in [
+        ("9223372036854775807 + 1", "Переполнение числа"),
+        ("(-9223372036854775807 - 1) - 1", "Переполнение числа"),
+        ("9223372036854775807 * 2", "Переполнение числа"),
+        ("-(-9223372036854775807 - 1)", "Переполнение числа"),
         ("7 / 0", "Деление на ноль"),
         ("7 див 0", "Деление на ноль"),
         ("7 мод 0", "Деление на ноль"),

@@ -15,6 +15,10 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+fn checked_integer(code: &mut String, dest: VarId, expr: &str) {
+    code.push_str(&format!("    let v{} = {expr}.unwrap_or_else(|| {{ eprintln!(\"Переполнение числа\"); std::process::exit(1) }});\n", dest.0));
+}
+
 /// Представление скаляра и его начальное значение в нативном коде.
 fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
     Ok(match typ {
@@ -522,6 +526,22 @@ impl RustBackend {
                 left,
                 right,
             } => {
+                if types.get(left) == Some(&IrType::Int) && types.get(right) == Some(&IrType::Int) {
+                    let method = match op {
+                        BinaryOp::Add => Some("checked_add"),
+                        BinaryOp::Sub => Some("checked_sub"),
+                        BinaryOp::Mul => Some("checked_mul"),
+                        _ => None,
+                    };
+                    if let Some(method) = method {
+                        checked_integer(
+                            code,
+                            *dest,
+                            &format!("v{}.{method}(v{})", left.0, right.0),
+                        );
+                        return Ok(());
+                    }
+                }
                 let op_str = match op {
                     BinaryOp::Add
                         if types.get(left) == Some(&IrType::String)
@@ -595,6 +615,10 @@ impl RustBackend {
             }
             IrInstruction::UnaryOp { dest, op, operand } => {
                 let op_str = match op {
+                    UnaryOp::Neg if types.get(operand) == Some(&IrType::Int) => {
+                        checked_integer(code, *dest, &format!("v{}.checked_neg()", operand.0));
+                        return Ok(());
+                    }
                     UnaryOp::Neg => "-",
                     UnaryOp::Not => "!",
                     _ => return Err(format!("Неизвестная унарная операция: {:?}", op)),

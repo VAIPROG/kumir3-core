@@ -230,7 +230,9 @@ impl MathOperators {
     /// # Returns
     /// * `Result<Number, MathErr>` - Result of addition or error message
     pub(super) fn num_add(a: Number, b: Number, fo_e: bool) -> Result<Number, MathErr> {
-        Self::int_or_float(a, b, fo_e, |x, y| x.wrapping_add(y), |x, y| x + y)
+        Self::int_or_float(a, b, fo_e, i128::checked_add, u128::checked_add, |x, y| {
+            x + y
+        })
     }
 
     /// Internal numeric subtraction with overflow control.
@@ -243,7 +245,9 @@ impl MathOperators {
     /// # Returns
     /// * `Result<Number, MathErr>` - Result of subtraction or error message
     pub(super) fn num_sub(a: Number, b: Number, fo_e: bool) -> Result<Number, MathErr> {
-        Self::int_or_float(a, b, fo_e, |x, y| x.wrapping_sub(y), |x, y| x - y)
+        Self::int_or_float(a, b, fo_e, i128::checked_sub, u128::checked_sub, |x, y| {
+            x - y
+        })
     }
 
     /// Internal numeric multiplication with overflow control.
@@ -256,7 +260,9 @@ impl MathOperators {
     /// # Returns
     /// * `Result<Number, MathErr>` - Result of multiplication or error message
     pub(super) fn num_mul(a: Number, b: Number, fo_e: bool) -> Result<Number, MathErr> {
-        Self::int_or_float(a, b, fo_e, |x, y| x.wrapping_mul(y), |x, y| x * y)
+        Self::int_or_float(a, b, fo_e, i128::checked_mul, u128::checked_mul, |x, y| {
+            x * y
+        })
     }
 
     /// Internal numeric division with overflow control.

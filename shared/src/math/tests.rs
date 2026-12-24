@@ -508,3 +508,28 @@ fn division_uses_common_integer_width_without_rounding() {
         Err(MathErr::DivisionByZero)
     ));
 }
+
+#[test]
+fn integer_arithmetic_checks_the_widest_type() {
+    use Number::*;
+    for result in [
+        MathOperators::num_add(I128(i128::MAX), I64(1), false),
+        MathOperators::num_sub(I128(i128::MIN), I64(1), false),
+        MathOperators::num_mul(I128(i128::MIN), I64(-1), false),
+        MathOperators::num_add(U128(u128::MAX), U8(1), false),
+        MathOperators::num_sub(U128(0), U8(1), false),
+        MathOperators::num_mul(U128(u128::MAX), U8(2), false),
+        MathOperators::num_add(I8(127), I8(1), true),
+    ] {
+        assert!(matches!(result, Err(MathErr::Overflow)));
+    }
+    let max = u64::MAX;
+    assert_eq!(
+        MathOperators::num_mul(U64(max), U64(max), false).unwrap(),
+        U128(u128::from(max).pow(2))
+    );
+    assert_eq!(
+        MathOperators::num_sub(U128(u128::MAX), U8(1), false).unwrap(),
+        U128(u128::MAX - 1)
+    );
+}
