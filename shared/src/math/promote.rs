@@ -194,38 +194,42 @@ impl MathOperators {
         a: Number,
         b: Number,
         fo_e: bool,
-        int_op: fn(i128, i128) -> i128,
+        int_op: fn(i128, i128) -> Option<i128>,
+        unsigned_op: fn(u128, u128) -> Option<u128>,
         float_op: fn(tF128, tF128) -> tF128,
     ) -> Result<Number, MathErr> {
         if let (Some((sa, ra)), Some((sb, rb))) = (Self::int_info(&a), Self::int_info(&b)) {
             let signed = sa || sb;
             let rank = ra.max(rb);
-            if let (Some(x), Some(y)) = (Self::to_i128(&a), Self::to_i128(&b)) {
-                let res = int_op(x, y);
-
-                if let Some(n) = Self::from_i128_in_type(res, signed, rank) {
+            // Keep the full unsigned range, including values above i128::MAX.
+            let widened = if signed {
+                let x = Self::to_i128(&a).ok_or(MathErr::Overflow)?;
+                let y = Self::to_i128(&b).ok_or(MathErr::Overflow)?;
+                let res = int_op(x, y).ok_or(MathErr::Overflow)?;
+                if let Some(n) = Self::from_i128_in_type(res, true, rank) {
                     return Ok(n);
                 }
-
-                if fo_e {
-                    return Err(MathErr::Overflow);
+                Number::I128(res)
+            } else {
+                let x = a.to_u128().ok_or(MathErr::Overflow)?;
+                let y = b.to_u128().ok_or(MathErr::Overflow)?;
+                let res = unsigned_op(x, y).ok_or(MathErr::Overflow)?;
+                if rank == 5 {
+                    return Ok(Number::U128(res));
                 }
-
-                let widened = if signed {
-                    if (i128::MIN..=i128::MAX).contains(&res) {
-                        Number::I128(res)
-                    } else {
-                        return Err(MathErr::Overflow);
-                    }
-                } else if res >= 0 {
-                    Number::U128(res as u128)
-                } else {
-                    return Err(MathErr::Overflow);
-                };
-
-                let _ = warn_auto_widen();
-                return Ok(widened);
+                if let Some(n) = i128::try_from(res)
+                    .ok()
+                    .and_then(|v| Self::from_i128_in_type(v, false, rank))
+                {
+                    return Ok(n);
+                }
+                Number::U128(res)
+            };
+            if fo_e {
+                return Err(MathErr::Overflow);
             }
+            let _ = warn_auto_widen();
+            return Ok(widened);
         }
 
         let fa = Self::to_f128_full(&a);
