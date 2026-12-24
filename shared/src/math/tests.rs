@@ -533,3 +533,31 @@ fn integer_arithmetic_checks_the_widest_type() {
         U128(u128::MAX - 1)
     );
 }
+
+#[test]
+fn cascading_subtraction_matches_repeated_leftmost_removal() {
+    for len in 0..=9 {
+        for bits in 0..(1 << len) {
+            let text: String = (0..len)
+                .map(|i| if bits & (1 << i) == 0 { 'ё' } else { 'a' })
+                .collect();
+            for pat in ["", "ё", "a", "aё", "ёa", "ёё", "ёaё", "aaё", "aёa", "ёaёa"] {
+                let mut expected = text.clone();
+                if !pat.is_empty() {
+                    while let Some(i) = expected.find(pat) {
+                        expected.replace_range(i..i + pat.len(), "");
+                    }
+                }
+                assert_eq!(
+                    MathOperators::remove_all_substring_bytes(text.clone(), pat),
+                    expected,
+                    "{text:?} - {pat:?}"
+                );
+                assert_eq!(
+                    crate::collections::text_occurrences(&text, pat),
+                    text.matches(pat).count() as i64
+                );
+            }
+        }
+    }
+}

@@ -24,14 +24,25 @@ impl MathOperators {
     ///
     /// # Returns
     /// * `String` - The string with all occurrences of the pattern removed
-    pub(super) fn remove_all_substring_bytes(s: String, pat: &str) -> String {
-        let s_bytes = s.into_bytes();
+    pub fn remove_all_substring_bytes(mut s: String, pat: &str) -> String {
+        if pat.is_empty() || pat.len() > s.len() {
+            return s;
+        }
+        if let [byte] = pat.as_bytes() {
+            let mut bytes = s.into_bytes();
+            bytes.retain(|b| b != byte);
+            return String::from_utf8(bytes).expect("ASCII removal preserves UTF-8");
+        }
+        if let Some(ch) = pat.chars().next().filter(|ch| ch.len_utf8() == pat.len()) {
+            s.retain(|c| c != ch);
+            return s;
+        }
+        let Some(first) = s.find(pat) else {
+            return s;
+        };
+        let mut bytes = s.into_bytes();
         let p = pat.as_bytes();
         let m = p.len();
-        if m == 0 {
-            return String::from_utf8(s_bytes).unwrap_or_default();
-        }
-        let n = s_bytes.len();
         let mut lps = vec![0usize; m];
         {
             let mut len = 0usize;
@@ -50,26 +61,35 @@ impl MathOperators {
             }
         }
 
-        let mut out: Vec<u8> = Vec::with_capacity(n);
-        let mut history: Vec<usize> = Vec::with_capacity(n);
-        for &b in s_bytes.iter() {
-            let mut j = *history.last().unwrap_or(&0);
-            while j > 0 && p[j] != b {
-                j = lps[j - 1];
+        let advance = |mut matched: usize, b: u8| {
+            while matched > 0 && p[matched] != b {
+                matched = lps[matched - 1];
             }
-            if p[j] == b {
-                j += 1;
-            }
-            out.push(b);
-            history.push(j);
-            if j == m {
-                for _ in 0..m {
-                    out.pop();
-                }
-                history.truncate(history.len() - m);
+            matched + usize::from(p[matched] == b)
+        };
+        // The prefix before the first match is already reduced. Each deletion
+        // pays for replaying at most m-1 surviving bytes to recover the KMP
+        // state. This keeps cascading removals linear without a per-byte stack.
+        let mut written = first;
+        let recover = |bytes: &[u8], end: usize| {
+            bytes[end.saturating_sub(m - 1)..end]
+                .iter()
+                .copied()
+                .fold(0, advance)
+        };
+        let mut matched = recover(&bytes, written);
+        for read in first + m..bytes.len() {
+            let b = bytes[read];
+            bytes[written] = b;
+            written += 1;
+            matched = advance(matched, b);
+            if matched == m {
+                written -= m;
+                matched = recover(&bytes, written);
             }
         }
-        String::from_utf8(out).unwrap_or_default()
+        bytes.truncate(written);
+        String::from_utf8(bytes).expect("removing complete UTF-8 matches preserves UTF-8")
     }
 
     /// Generates a string key representation for a Value for hashing purposes.

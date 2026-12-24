@@ -602,3 +602,12 @@ fn arithmetic_errors_are_checked_at_execution() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn native_cascading_string_subtraction() {
+    assert_native_output(
+        "string-sub",
+        include_str!("../../examples/corpus/2-tipy/stroki/vychitanie.kum"),
+        "[] 1 aabb\nbna\nёж 3\n/api 2\nкот 0\n",
+    );
+}

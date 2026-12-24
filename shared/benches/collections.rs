@@ -28,6 +28,26 @@ fn run(label: &str, values: Vec<Value>) {
 }
 
 fn main() {
+    subtraction(
+        "ascii",
+        "abcde".repeat(200_000),
+        "b",
+        &"acde".repeat(200_000),
+    );
+    subtraction(
+        "unicode",
+        "ёжик".repeat(125_000),
+        "ёж",
+        &"ик".repeat(125_000),
+    );
+    subtraction(
+        "cascade",
+        "a".repeat(500_000) + &"b".repeat(500_000),
+        "ab",
+        "",
+    );
+    let absent = "0123456789".repeat(100_000);
+    subtraction("absent", absent.clone(), "xyz", &absent);
     run(
         "repeated",
         "ёж,"
@@ -53,5 +73,26 @@ fn main() {
     run(
         "shuffled-integers",
         indices.into_iter().map(Value::from).collect(),
+    );
+}
+
+fn subtraction(label: &str, text: String, pattern: &str, expected: &str) {
+    let mut times = Vec::new();
+    for _ in 0..31 {
+        let input = text.clone();
+        let start = Instant::now();
+        let output = black_box(shared::math::MathOperators::remove_all_substring_bytes(
+            input,
+            black_box(pattern),
+        ));
+        times.push(start.elapsed());
+        assert_eq!(output, expected);
+    }
+    times.sort_unstable();
+    println!(
+        "subtract/{label} bytes={} p50={:.3}ms p95={:.3}ms",
+        text.len(),
+        times[15].as_secs_f64() * 1000.,
+        times[29].as_secs_f64() * 1000.
     );
 }
