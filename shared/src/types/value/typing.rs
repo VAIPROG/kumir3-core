@@ -7,25 +7,31 @@ use super::{TypeKind, Value};
 //         SECTION: TYPE INTROSPECTION
 // =============================================================================
 
+impl Number {
+    pub(crate) fn type_kind(&self) -> TypeKind {
+        match self {
+            Number::I8(_) => TypeKind::Int8,
+            Number::I16(_) => TypeKind::Int16,
+            Number::I32(_) => TypeKind::Int32,
+            Number::I64(_) => TypeKind::Int64,
+            Number::I128(_) => TypeKind::Int128,
+            Number::U8(_) => TypeKind::UInt8,
+            Number::U16(_) => TypeKind::UInt16,
+            Number::U32(_) => TypeKind::UInt32,
+            Number::U64(_) => TypeKind::UInt64,
+            Number::U128(_) => TypeKind::UInt128,
+            Number::F32(_) => TypeKind::Float32,
+            Number::F64(_) => TypeKind::Float64,
+            Number::F128(_) => TypeKind::Float128,
+        }
+    }
+}
+
 impl Value {
     /// Returns the static type descriptor for this value.
     pub fn type_kind(&self) -> TypeKind {
         match self {
-            Value::Number(n) => match n {
-                Number::I8(_) => TypeKind::Int8,
-                Number::I16(_) => TypeKind::Int16,
-                Number::I32(_) => TypeKind::Int32,
-                Number::I64(_) => TypeKind::Int64,
-                Number::I128(_) => TypeKind::Int128,
-                Number::U8(_) => TypeKind::UInt8,
-                Number::U16(_) => TypeKind::UInt16,
-                Number::U32(_) => TypeKind::UInt32,
-                Number::U64(_) => TypeKind::UInt64,
-                Number::U128(_) => TypeKind::UInt128,
-                Number::F32(_) => TypeKind::Float32,
-                Number::F64(_) => TypeKind::Float64,
-                Number::F128(_) => TypeKind::Float128,
-            },
+            Value::Number(n) => n.type_kind(),
             Value::String(_) => TypeKind::String,
             Value::Boolean(_) => TypeKind::Bool,
             Value::Char(_) => TypeKind::Char,

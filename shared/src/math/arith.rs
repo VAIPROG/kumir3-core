@@ -17,6 +17,27 @@ use std::collections::HashMap;
 // =============================================================================
 
 impl MathOperators {
+    // KITE 13 §§ 3.5–3.6. Keep the same-width path cheap. In particular,
+    // an auto-widened sum may be I128 while a literal divisor is still I64.
+    fn division_operands(a: Number, b: Number) -> Result<(Number, Number), MathErr> {
+        if std::mem::discriminant(&a) == std::mem::discriminant(&b)
+            || Self::int_info(&a).is_none()
+            || Self::int_info(&b).is_none()
+        {
+            return Ok((a, b));
+        }
+        let left = a.type_kind();
+        let right = b.type_kind();
+        let common = crate::typesys::default_engine()
+            .unify(&left, &right)
+            .ok_or(MathErr::TypeMismatch("нет общего целого типа"))?;
+        if common == left {
+            Ok((a, b.fit_into(&common).map_err(|_| MathErr::Overflow)?))
+        } else {
+            Ok((a.fit_into(&common).map_err(|_| MathErr::Overflow)?, b))
+        }
+    }
+
     /// `[STABLE]` Performs addition with overflow control.
     ///
     /// # Arguments
@@ -280,7 +301,7 @@ impl MathOperators {
         // [`num_int_div`]), а `wrapping_rem` этот ноль и возвращает. Взять
         // `checked_rem` было бы неверно: он на той же паре отдаёт `None`,
         // и правильный ответ превратился бы в ошибку переполнения.
-        match (a, b) {
+        match Self::division_operands(a, b)? {
             (I8(x), I8(y)) => Ok(I8(x.wrapping_rem(y))),
             (I16(x), I16(y)) => Ok(I16(x.wrapping_rem(y))),
             (I32(x), I32(y)) => Ok(I32(x.wrapping_rem(y))),
@@ -314,7 +335,7 @@ impl MathOperators {
         }
         // `checked_div` — по той же причине, что и в [`num_mod`]: частное
         // MIN / -1 не представимо в знаковом типе, и без проверки это паника.
-        match (a, b) {
+        match Self::division_operands(a, b)? {
             (I8(x), I8(y)) => x.checked_div(y).map(I8).ok_or(MathErr::Overflow),
             (I16(x), I16(y)) => x.checked_div(y).map(I16).ok_or(MathErr::Overflow),
             (I32(x), I32(y)) => x.checked_div(y).map(I32).ok_or(MathErr::Overflow),
