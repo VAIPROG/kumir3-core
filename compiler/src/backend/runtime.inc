@@ -16,6 +16,8 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
         let integer = |v: &Value| v.as_int().unwrap_or_else(|| library_error(symbol, "Ожидается целое"));
         let checked = |r: shared::strings::StringResult<String>| Text(r.unwrap_or_else(|e| library_error(symbol, &e.msg())));
         return match (name, args) {
+            ("asin" | "acos", [Value::Number(x)]) => shared::math::MathOperators::inverse_trig(name, x.to_f128())
+                .unwrap_or_else(|e| library_error(symbol, &e.msg())),
             ("contains", [Text(s), Text(part)]) => Value::from(s.contains(part)),
             ("contains", [Array(items), value]) => Value::from(items.contains(value)),
             ("array_len", [Array(items)]) => Value::from(items.len() as i64),

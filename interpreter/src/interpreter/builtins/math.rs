@@ -44,14 +44,15 @@ impl Builtins {
                 Ok(Some(Self::trig_func(&vals[0], f64::tan)?))
             }
 
-            "asin" | "arcsin" => {
+            "asin" | "arcsin" | "acos" | "arccos" => {
                 let vals = Self::eval_fixed(name, args, env, 1)?;
-                Ok(Some(Self::trig_func(&vals[0], f64::asin)?))
-            }
-
-            "acos" | "arccos" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                Ok(Some(Self::trig_func(&vals[0], f64::acos)?))
+                let x = match &vals[0] {
+                    Value::Number(n) => n.to_f128(),
+                    value => Self::to_f64(value)?.into(),
+                };
+                MathOperators::inverse_trig(name, x)
+                    .map(Some)
+                    .map_err(RuntimeError::from)
             }
 
             "atan" | "arctg" | "arctan" => {

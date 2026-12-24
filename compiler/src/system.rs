@@ -29,6 +29,8 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
         }
     }
     for (symbol, aliases) in [
+        ("@core::asin", &["asin", "arcsin"][..]),
+        ("@core::acos", &["acos", "arccos"][..]),
         ("@core::chr", &["символ", "chr"][..]),
         ("@core::ord", &["код", "ord", "code"][..]),
         (
@@ -112,6 +114,7 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
     if let Some(builtin) = symbol.strip_prefix("@core::") {
         use IrType::{Array, Char, Int, String as Text};
         return match (builtin, args) {
+            ("asin" | "acos", [x]) if x.is_numeric() => Ok(IrType::Float),
             ("contains", [Text, Text]) | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
             ("contains", [Array(elem), item]) if **elem == *item => Ok(IrType::Bool),
             ("occurrences" | "index_of", [Text, Text]) => Ok(Int),

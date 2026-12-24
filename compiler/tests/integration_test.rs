@@ -577,6 +577,11 @@ fn arithmetic_errors_are_checked_at_execution() {
         ("(-9223372036854775807 - 1) - 1", "Переполнение числа"),
         ("9223372036854775807 * 2", "Переполнение числа"),
         ("-(-9223372036854775807 - 1)", "Переполнение числа"),
+        ("asin(2)", "диапазоне [-1, 1]"),
+        ("arcsin(-2)", "диапазоне [-1, 1]"),
+        ("acos(1.01)", "диапазоне [-1, 1]"),
+        ("arccos(-1.01)", "диапазоне [-1, 1]"),
+        ("asin(1 + 1 / 9007199254740992)", "диапазоне [-1, 1]"),
         ("7 / 0", "Деление на ноль"),
         ("7 див 0", "Деление на ноль"),
         ("7 мод 0", "Деление на ноль"),
@@ -609,5 +614,14 @@ fn native_cascading_string_subtraction() {
         "string-sub",
         include_str!("../../examples/corpus/2-tipy/stroki/vychitanie.kum"),
         "[] 1 aabb\nbna\nёж 3\n/api 2\nкот 0\n",
+    );
+}
+
+#[test]
+fn native_inverse_trig() {
+    assert_native_output(
+        "inverse-trig",
+        include_str!("../../examples/corpus/4-biblioteki/matematika/obratnye.kum"),
+        "0 0 да да\nда да да да\n",
     );
 }

@@ -17,6 +17,21 @@ use crate::types::{Number, Value};
 // =============================================================================
 
 impl MathOperators {
+    /// Check the domain before narrowing the argument to the f64 trig backend.
+    pub fn inverse_trig(name: &str, x: tF128) -> Result<Value, MathErr> {
+        if x.is_nan() || x.abs() > tF128::ONE {
+            return Err(MathErr::DomainError(
+                "аргумент asin/acos должен быть в диапазоне [-1, 1]",
+            ));
+        }
+        let result = match name {
+            "asin" | "arcsin" => x.to_f64().asin(),
+            "acos" | "arccos" => x.to_f64().acos(),
+            _ => return Err(MathErr::TypeMismatch("ожидалось asin или acos")),
+        };
+        Ok(Value::from(result))
+    }
+
     /// `[STABLE]` Computes square root.
     ///
     /// # Arguments
