@@ -65,6 +65,8 @@ fn accept_with_limit(listener: &TcpListener, limit: Option<Duration>) -> Result<
 }
 
 enum Socket {
+    HttpServer(super::concurrent::Server),
+    HttpRequest(TcpStream, Mutex<Option<super::server::Request>>),
     Stream(TcpStream),
     Listener(TcpListener),
     Datagram(UdpSocket, Mutex<Option<SocketAddr>>),
@@ -189,12 +191,31 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
     let buffer = ("буфер", byte_type.clone());
     vec![
         define(
+            "http_сервер",
+            "http_bind",
+            vec![addr.clone(), ("лимит", I)],
+            Some(I),
+            |s, a| {
+                s.insert(Socket::HttpServer(super::concurrent::Server::bind(
+                    text(a, 0)?,
+                    int(a, 1)?,
+                )?))
+            },
+        ),
+        define(
             "http_принять",
             "http_accept",
             vec![id.clone()],
             Some(I),
             |s, a| {
                 let sock = s.get(int(a, 0)?)?;
+                if let Socket::HttpServer(server) = &*sock {
+                    let (stream, request) = server.next()?;
+                    return s.insert(Socket::HttpRequest(
+                        configure(stream)?,
+                        Mutex::new(Some(request)),
+                    ));
+                }
                 let Socket::Listener(listener) = &*sock else {
                     return Err("Ожидается TCP-сервер".into());
                 };
@@ -208,6 +229,14 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             Some(TypeKind::Array(Box::new(S))),
             |s, a| {
                 let sock = s.get(int(a, 0)?)?;
+                if let Socket::HttpRequest(stream, slot) = &*sock {
+                    let request = slot
+                        .lock()
+                        .map_err(|_| "Запрос недоступен")?
+                        .take()
+                        .ok_or("Запрос уже прочитан")?;
+                    return Ok(super::server::deliver(stream, request));
+                }
                 let Socket::Stream(stream) = &*sock else {
                     return Err("Ожидается TCP-соединение".into());
                 };
@@ -221,7 +250,7 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             Some(TypeKind::Bool),
             |s, a| {
                 let sock = s.get(int(a, 0)?)?;
-                let Socket::Stream(stream) = &*sock else {
+                let (Socket::Stream(stream) | Socket::HttpRequest(stream, _)) = &*sock else {
                     return Err("Ожидается TCP-соединение".into());
                 };
                 let code = int(a, 1)?;
@@ -343,7 +372,9 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             |s, a| {
                 let sock = s.get(int(a, 0)?)?;
                 let peer = match &*sock {
-                    Socket::Stream(stream) => stream.peer_addr().map_err(|e| e.to_string())?,
+                    Socket::Stream(stream) | Socket::HttpRequest(stream, _) => {
+                        stream.peer_addr().map_err(|e| e.to_string())?
+                    }
                     Socket::Datagram(_, last) => last
                         .lock()
                         .map_err(|_| "Адрес недоступен")?
@@ -360,7 +391,8 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             Some(S),
             |s, a| {
                 let addr = match &*s.get(int(a, 0)?)? {
-                    Socket::Stream(stream) => stream.local_addr(),
+                    Socket::HttpServer(server) => Ok(server.address),
+                    Socket::Stream(stream) | Socket::HttpRequest(stream, _) => stream.local_addr(),
                     Socket::Listener(listener) => listener.local_addr(),
                     Socket::Datagram(udp, _) => udp.local_addr(),
                 }
@@ -375,11 +407,15 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             None,
             |s, a| {
                 let id = int(a, 0)?;
-                s.0.lock()
-                    .map_err(|_| "Таблица сокетов недоступна")?
-                    .sockets
-                    .remove(&id)
-                    .ok_or_else(|| format!("Нет открытого сокета {id}"))?;
+                let socket =
+                    s.0.lock()
+                        .map_err(|_| "Таблица сокетов недоступна")?
+                        .sockets
+                        .remove(&id)
+                        .ok_or_else(|| format!("Нет открытого сокета {id}"))?;
+                if let Socket::HttpServer(server) = &*socket {
+                    server.stop();
+                }
                 Ok(Value::Null)
             },
         ),

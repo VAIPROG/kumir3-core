@@ -118,7 +118,7 @@ curl http://127.0.0.1:8080/health
 curl -H 'Content-Type: application/json' -d '{"message":"Hello, Astolfo!"}' http://127.0.0.1:8080/echo
 ```
 
-Expect `{"ok":true}` from the first request. Keep the demo on loopback. It handles one connection at a time and has no inbound TLS. See the [API checks](tools/check_api.py) and [Docker guide](docs/PROD.md).
+Expect `{"ok":true}` from the first request. Keep the demo on loopback. The demo reads up to 32 requests concurrently and runs Kumir handlers one at a time. It has no inbound TLS. See the [API checks](tools/check_api.py) and [Docker guide](docs/PROD.md).
 
 ## <img src=".github/assets/emoji/kite.png" width="42" alt=""> Read the language proposals
 
