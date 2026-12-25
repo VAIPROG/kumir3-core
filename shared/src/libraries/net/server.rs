@@ -22,27 +22,54 @@ fn read_chunk(mut stream: &TcpStream, start: Instant, buf: &mut [u8]) -> Result<
     }
 }
 
-fn parse(stream: &TcpStream) -> Result<Value, u16> {
-    let start = Instant::now();
-    let mut bytes = Vec::new();
-    let mut buf = [0; 4096];
-    let end = loop {
-        let offset = bytes.len().saturating_sub(3);
-        let n = read_chunk(stream, start, &mut buf)?;
-        bytes.extend_from_slice(&buf[..n]);
-        if let Some(pos) = bytes[offset..].windows(4).position(|w| w == b"\r\n\r\n") {
-            break offset + pos + 4;
+pub(super) type Request = Result<[String; 3], u16>;
+
+/// Shared incremental framing for synchronous TCP and concurrent HTTP.
+#[derive(Default)]
+pub(super) struct Frame {
+    bytes: Vec<u8>,
+    head: Option<(String, String, usize)>,
+}
+
+impl Frame {
+    pub(super) fn feed(&mut self, chunk: &[u8]) -> Result<Option<[String; 3]>, u16> {
+        if self.head.is_none() {
+            let offset = self.bytes.len().saturating_sub(3);
+            self.bytes.extend_from_slice(chunk);
+            let Some(pos) = self.bytes[offset..]
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+            else {
+                return if self.bytes.len() >= HEADER_LIMIT {
+                    Err(431)
+                } else {
+                    Ok(None)
+                };
+            };
+            let end = offset + pos + 4;
+            if end > HEADER_LIMIT {
+                return Err(431);
+            }
+            self.head = Some(parse_head(&self.bytes[..end])?);
+            self.bytes.drain(..end);
+        } else {
+            self.bytes.extend_from_slice(chunk);
         }
-        if bytes.len() >= HEADER_LIMIT {
-            return Err(431);
+        let (_, _, size) = self.head.as_ref().unwrap();
+        if self.bytes.len() < *size {
+            return Ok(None);
         }
-    };
-    if end > HEADER_LIMIT {
-        return Err(431);
+        self.bytes.truncate(*size);
+        let body = String::from_utf8(std::mem::take(&mut self.bytes)).map_err(|_| 400u16)?;
+        let (method, target, _) = self.head.take().unwrap();
+        Ok(Some([method, target, body]))
     }
+}
+
+fn parse_head(bytes: &[u8]) -> Result<(String, String, usize), u16> {
     let mut headers = [httparse::EMPTY_HEADER; 64];
     let mut req = httparse::Request::new(&mut headers);
-    if req.parse(&bytes[..end]).map_err(|_| 400u16)? != httparse::Status::Complete(end) {
+    if req.parse(bytes).map_err(|_| 400u16)? != httparse::Status::Complete(bytes.len()) {
         return Err(400);
     }
     let method = req.method.ok_or(400u16)?;
@@ -81,23 +108,28 @@ fn parse(stream: &TcpStream) -> Result<Value, u16> {
     if size > BODY_LIMIT {
         return Err(413);
     }
-    let mut body = bytes[end..].to_vec();
-    let mut used = body.len();
-    body.resize(size, 0);
-    while used < size {
-        used += read_chunk(stream, start, &mut body[used..])?;
+    Ok((method.to_owned(), target.to_owned(), size))
+}
+
+fn parse(stream: &TcpStream) -> Request {
+    let start = Instant::now();
+    let mut frame = Frame::default();
+    let mut buf = [0; 4096];
+    loop {
+        let n = read_chunk(stream, start, &mut buf)?;
+        if let Some(request) = frame.feed(&buf[..n])? {
+            return Ok(request);
+        }
     }
-    let text = String::from_utf8(body).map_err(|_| 400u16)?;
-    Ok(Value::Array(vec![
-        method.into(),
-        target.into(),
-        text.into(),
-    ]))
 }
 
 pub(super) fn request(stream: &TcpStream) -> Value {
-    match parse(stream) {
-        Ok(v) => v,
+    deliver(stream, parse(stream))
+}
+
+pub(super) fn deliver(stream: &TcpStream, result: Request) -> Value {
+    match result {
+        Ok(fields) => Value::Array(fields.into_iter().map(Value::String).collect()),
         Err(code) => {
             let _ = respond(stream, code, "text/plain", "");
             Value::Array(Vec::new())
@@ -132,4 +164,37 @@ pub(super) fn respond(mut stream: &TcpStream, code: u16, mime: &str, body: &str)
         && (matches!(code, 204 | 304) || stream.write_all(body.as_bytes()).is_ok());
     let _ = stream.shutdown(Shutdown::Both);
     ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_split_preserves_the_utf8_body_and_header_boundary() {
+        let request =
+            "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\nёж".as_bytes();
+        for i in 0..request.len() {
+            let mut frame = Frame::default();
+            assert!(frame.feed(&request[..i]).unwrap().is_none());
+            assert_eq!(
+                frame.feed(&request[i..]).unwrap().unwrap(),
+                ["POST", "/echo", "ёж"]
+            );
+        }
+    }
+
+    #[test]
+    fn reject_oversize_or_ambiguous_framing() {
+        assert_eq!(Frame::default().feed(&vec![b'a'; HEADER_LIMIT]), Err(431));
+        for (header, code) in [
+            ("Content-Length: 1048577", 413),
+            ("Content-Length: 1\r\nContent-Length: 1", 400),
+            ("Transfer-Encoding: chunked", 400),
+            ("Expect: 100-continue", 417),
+        ] {
+            let bytes = format!("POST / HTTP/1.1\r\nHost: local\r\n{header}\r\n\r\n");
+            assert_eq!(Frame::default().feed(bytes.as_bytes()), Err(code));
+        }
+    }
 }

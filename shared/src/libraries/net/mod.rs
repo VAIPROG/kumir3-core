@@ -1,6 +1,6 @@
 //! Network library for Kumir 3.
 //!
-//! A simplified synchronous networking library based on std::net.
+//! TCP/UDP handles and bounded concurrent HTTP reads.
 //! Provides:
 //! - TCP sockets (client/server)
 //! - UDP sockets
@@ -10,6 +10,7 @@
 //! Encryption is provided by rustls with webpki-roots certificates;
 //! HTTP framing and redirects use ureq.
 
+mod concurrent;
 mod http;
 mod server;
 mod sockets;

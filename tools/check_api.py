@@ -26,6 +26,22 @@ def check(port):
         request("GET", "/health", None, 200, {"ok": True})
 
     health()
+    # A complete request must finish before we release the other clients.
+    with socket.create_connection(("127.0.0.1", port), timeout=4) as headers, \
+         socket.create_connection(("127.0.0.1", port), timeout=4) as body:
+        headers.sendall(b"GET /health HTTP/1.1\r\nHost: local")
+        body.sendall(b"POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 15\r\n\r\n{")
+        health()
+        body.sendall(b'"message":"x"}')
+        response = http.client.HTTPResponse(body)
+        response.begin()
+        if response.status != 200 or json.loads(response.read()) != {"message": "x"}:
+            raise RuntimeError("delayed body was not routed to its own connection")
+        headers.sendall(b"host\r\n\r\n")
+        response = http.client.HTTPResponse(headers)
+        response.begin()
+        if response.status != 200 or json.loads(response.read()) != {"ok": True}:
+            raise RuntimeError("delayed headers failed")
     request("GET", "/other", None, 404, {"error": "not found"})
     for message in ["", "привет 🦀", None, [1, True, {"x": 2}], '"\n\\']:
         obj = {"message": message}
