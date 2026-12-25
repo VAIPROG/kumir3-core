@@ -43,3 +43,22 @@ fn legacy_program_does_not_need_the_task_runtime() {
         include_str!("../../examples/tasks/queue.kum").replace("алг асинх главный", "алг главный");
     assert!(!generate(&source, 3).unwrap().contains("enqueue(move"));
 }
+
+#[test]
+fn check_isolation_before_generating_worker_calls() {
+    let source = include_str!("../../examples/tasks/parallel.kum");
+    for level in 0..=3 {
+        assert!(generate(source, level).unwrap().contains("compute(move ||"));
+    }
+    for effect in ["вывод итог", "итог := внешняя", "итог := другой(1)"]
+    {
+        let invalid = source.replace("знач := итог", &format!("{effect}\n    знач := итог"));
+        let err = generate(&invalid, 3).unwrap_err();
+        let expected = if effect == "итог := внешняя" {
+            "Неопределённая переменная: внешняя"
+        } else {
+            "изолированный"
+        };
+        assert!(err.contains(expected), "{err}");
+    }
+}

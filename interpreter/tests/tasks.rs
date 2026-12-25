@@ -74,3 +74,29 @@ fn rejects_write_back_and_non_calls() {
         );
     }
 }
+
+#[test]
+fn parallel_results_and_isolation() {
+    let source = include_str!("../../examples/tasks/parallel.kum");
+    assert_eq!(output(source), "50005000\n37502500");
+    for effect in ["вывод итог", "итог := внешняя", "итог := другой(1)"]
+    {
+        let invalid = source.replace("знач := итог", &format!("{effect}\n    знач := итог"));
+        let result = run(&invalid);
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("изолированный"),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
+fn rejects_excessive_wait_depth() {
+    let source = "алг асинх цел глубже(цел х)\nнач\nзнач := ждать глубже(х)\nкон\nалг асинх главный\nнач\nвывод ждать глубже(1)\nкон";
+    let result = run(source);
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("глубина ожидания"),
+        "{result:?}"
+    );
+}

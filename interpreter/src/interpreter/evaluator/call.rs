@@ -31,6 +31,9 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
+        if env.task_mode && shared::runtime::parallel::is_intrinsic(name) {
+            return Self::parallel(args, env);
+        }
         // Try builtins first.
         if let Some(result) = Builtins::try_call(name, args, env)? {
             return Ok(result);

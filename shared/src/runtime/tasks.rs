@@ -12,12 +12,43 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 #[derive(Debug, Clone)]
 pub struct Task<T> {
     pub id: u64,
-    result: Arc<OnceLock<T>>,
+    background: bool,
+    result: Arc<OnceLock<Result<T, String>>>,
 }
 
 impl<T> Task<T> {
-    pub fn result(&self) -> Option<&T> {
-        self.result.get()
+    /// A CPU job can finish independently. Only cooperative tasks require
+    /// the caller to drive the queue when no result is available.
+    pub fn result(&self) -> Result<Option<&T>, &str> {
+        let slot = if self.background {
+            Some(self.result.wait())
+        } else {
+            self.result.get()
+        };
+        slot.map(|value| value.as_ref().map_err(String::as_str))
+            .transpose()
+    }
+
+    pub(super) fn worker(
+        run: impl FnOnce() -> T + Send + 'static,
+    ) -> (Self, Box<dyn FnOnce() + Send>)
+    where
+        T: Send + Sync + 'static,
+    {
+        let result = Arc::new(OnceLock::new());
+        let slot = result.clone();
+        let work = Box::new(move || {
+            let value = capture(run);
+            let _ = slot.set(value);
+        });
+        (
+            Self {
+                id: NEXT.fetch_add(1, Ordering::Relaxed),
+                background: true,
+                result,
+            },
+            work,
+        )
     }
 }
 
@@ -58,6 +89,32 @@ impl Drop for Active {
     }
 }
 
+fn capture<T>(run: impl FnOnce() -> T) -> Result<T, String> {
+    DEPTH.set(DEPTH.get() + 1);
+    let _active = Active;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).map_err(|payload| {
+        if let Some(message) = payload.downcast_ref::<String>() {
+            message.clone()
+        } else {
+            payload
+                .downcast_ref::<&str>()
+                .copied()
+                .unwrap_or("Ошибка задачи")
+                .to_string()
+        }
+    })
+}
+
+/// The native backend normally terminates on a fatal runtime error. Inside
+/// a job, unwind only to its completion slot; the caller observes it at await.
+pub fn fail(message: String) -> ! {
+    if DEPTH.get() > 0 {
+        std::panic::resume_unwind(Box::new(message));
+    }
+    eprintln!("{message}");
+    std::process::exit(1)
+}
+
 type Job<C> = Box<dyn FnOnce(&mut C) + Send + Sync>;
 pub struct Queue<C>(VecDeque<Job<C>>);
 
@@ -78,11 +135,10 @@ impl<C> Queue<C> {
         let result = Arc::new(OnceLock::new());
         let slot = result.clone();
         self.0.push_back(Box::new(move |ctx| {
-            DEPTH.set(DEPTH.get() + 1);
-            let _active = Active;
-            let _ = slot.set(run(ctx));
+            let _ = slot.set(capture(|| run(ctx)));
         }));
         Ok(Task {
+            background: false,
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             result,
         })
@@ -115,10 +171,10 @@ mod tests {
             .unwrap();
         let copy = first.clone();
         let second = queue.submit(|ctx| ctx.push(2)).unwrap();
-        assert!(first.result().is_none());
+        assert!(first.result().unwrap().is_none());
         queue.pop().unwrap().unwrap()(&mut log);
-        assert_eq!(copy.result(), Some(&42));
-        assert!(second.result().is_none());
+        assert_eq!(copy.result().unwrap(), Some(&42));
+        assert!(second.result().unwrap().is_none());
         queue.pop().unwrap().unwrap()(&mut log);
         assert_eq!(log, [1, 2]);
         assert!(queue.pop().unwrap().is_none());
@@ -137,6 +193,6 @@ mod tests {
         let pending = queue.submit(move |_| drop(token)).unwrap();
         drop(queue);
         assert!(weak.upgrade().is_none());
-        assert!(pending.result().is_none());
+        assert!(pending.result().unwrap().is_none());
     }
 }

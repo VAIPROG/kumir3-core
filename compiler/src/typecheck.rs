@@ -391,7 +391,10 @@ impl TypeChecker {
                     {
                         return Err("Для получения значения задачи используйте ждать".into());
                     }
-                    let spawn = func.0.strip_prefix("$spawn:");
+                    let spawn = func
+                        .0
+                        .strip_prefix("$spawn:")
+                        .or_else(|| func.0.strip_prefix("$cpu:"));
                     let result = match spawn.unwrap_or(&func.0) {
                         "$yield" => IrType::Void,
                         "$await" => match lookup(&args[0]) {

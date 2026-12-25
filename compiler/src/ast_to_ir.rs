@@ -42,6 +42,7 @@ pub struct AstToIr {
     var_map: HashMap<String, VarId>,
     imports: HashMap<String, String>,
     task_mode: bool,
+    isolated: HashSet<String>,
     async_names: HashSet<String>,
     outputs: HashMap<String, Vec<usize>>,
     result_slot: Option<VarId>,
@@ -58,6 +59,7 @@ impl AstToIr {
             var_map: HashMap::new(),
             imports: HashMap::new(),
             task_mode: false,
+            isolated: HashSet::new(),
             async_names: HashSet::new(),
             outputs: HashMap::new(),
             result_slot: None,
@@ -73,8 +75,12 @@ impl AstToIr {
         // Resolve signatures before lowering forward and recursive calls.
         self.outputs.clear();
         self.task_mode = program.task_mode();
+        self.isolated.clear();
         self.async_names.clear();
         for alg in program.algorithms.iter().chain(program.main.iter()) {
+            if self.task_mode && shared::runtime::parallel::isolated(alg) {
+                self.isolated.insert(alg.name.to_string());
+            }
             if self.task_mode && alg.effects.is_async {
                 self.async_names.insert(alg.name.to_string());
             }
@@ -719,6 +725,7 @@ impl AstToIr {
 
     fn lower_spawn(
         &mut self,
+        operation: &str,
         name: &str,
         args: &[Expr],
         func: &mut IrFunction,
@@ -736,7 +743,7 @@ impl AstToIr {
             block_id,
             IrInstruction::Call {
                 dest: Some(dest),
-                func: FuncId(format!("$spawn:{name}")),
+                func: FuncId(format!("${operation}:{name}")),
                 args,
                 write_back: vec![],
             },
@@ -829,10 +836,21 @@ impl AstToIr {
                 let Expr::Call(name, args) = inner.as_ref() else {
                     return Err("запустить требует вызов алгоритма".into());
                 };
-                self.lower_spawn(name, args, func, block_id)
+                self.lower_spawn("spawn", name, args, func, block_id)
+            }
+            Expr::Call(name, args)
+                if self.task_mode && shared::runtime::parallel::is_intrinsic(name) =>
+            {
+                let [Expr::Call(target, params)] = args.as_slice() else {
+                    return Err(shared::runtime::parallel::ISOLATION_ERROR.into());
+                };
+                if !self.isolated.contains(target.as_str()) {
+                    return Err(shared::runtime::parallel::ISOLATION_ERROR.into());
+                }
+                self.lower_spawn("cpu", target, params, func, block_id)
             }
             Expr::Call(name, args) if self.async_names.contains(name.as_str()) => {
-                self.lower_spawn(name, args, func, block_id)
+                self.lower_spawn("spawn", name, args, func, block_id)
             }
             Expr::Call(name, args) => {
                 let mut arg_vars = Vec::new();

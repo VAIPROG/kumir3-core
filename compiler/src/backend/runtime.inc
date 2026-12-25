@@ -4,8 +4,7 @@ thread_local! {
 }
 
 fn library_error(symbol: &str, message: &str) -> ! {
-    eprintln!("{}: {}", symbol, message);
-    std::process::exit(1)
+    shared::runtime::tasks::fail(format!("{symbol}: {message}"))
 }
 
 pub fn library_call(symbol: &str, args: &[Value]) -> Value {
@@ -118,14 +117,16 @@ thread_local! {
     static TASKS: std::cell::RefCell<Queue<()>> = std::cell::RefCell::default();
 }
 
+#[allow(dead_code)]
 fn enqueue<T: Send + Sync + 'static>(run: impl FnOnce(&mut ()) -> T + Send + Sync + 'static) -> Task<T> {
     TASKS.with_borrow_mut(|queue| queue.submit(run))
         .unwrap_or_else(|err| library_error("запустить", err))
 }
 
+#[allow(dead_code)]
 fn wait_for<T: Clone>(task: &Task<T>) -> T {
     loop {
-        if let Some(value) = task.result() {
+        if let Some(value) = task.result().unwrap_or_else(|err| library_error("ждать",err)) {
             return value.clone();
         }
         let run = TASKS.with_borrow_mut(Queue::pop)
@@ -135,9 +136,15 @@ fn wait_for<T: Clone>(task: &Task<T>) -> T {
     }
 }
 
+#[allow(dead_code)]
 fn yield_now() {
     if let Some(run) = TASKS.with_borrow_mut(Queue::pop)
         .unwrap_or_else(|err| library_error("уступить", err)) {
         run(&mut ());
     }
+}
+
+#[allow(dead_code)]
+fn compute<T: Send+Sync+'static>(run: impl FnOnce()->T+Send+'static) -> Task<T> {
+    shared::runtime::parallel::submit(run).unwrap_or_else(|err| library_error("параллельно", err))
 }

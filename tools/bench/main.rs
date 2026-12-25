@@ -28,7 +28,26 @@ fn report(name: &str, mut samples: Vec<Duration>, mut rss: Vec<u64>) {
 }
 
 fn programs(root: &Path) -> Vec<(&'static str, String, &'static str)> {
+    let parallel = fs::read_to_string(root.join("examples/tasks/parallel.kum")).unwrap();
+    let serial = parallel.replace("параллельно(", "(").replace("ждать ", "");
+    let larger = |source: &str| {
+        source
+            .replace("1, 5000)", "1, 100000)")
+            .replace("5001, 10000)", "100001, 200000)")
+    };
     let mut cases = vec![
+        (
+            "tasks-large-serial",
+            larger(&serial),
+            "20000100000\n15000050000",
+        ),
+        (
+            "tasks-large-pool",
+            larger(&parallel),
+            "20000100000\n15000050000",
+        ),
+        ("tasks-serial", serial, "50005000\n37502500"),
+        ("tasks-pool", parallel, "50005000\n37502500"),
         (
             "calls",
             fs::read_to_string(root.join("examples/bench/calls.kum")).unwrap(),

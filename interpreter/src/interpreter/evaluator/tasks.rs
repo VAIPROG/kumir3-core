@@ -42,6 +42,40 @@ impl ExprEvaluator {
         })
     }
 
+    pub(super) fn parallel(args: &[Expr], env: &mut Environment) -> RuntimeResult<Value> {
+        use shared::runtime::parallel::{ISOLATION_ERROR, isolated, submit};
+        let [Expr::Call(name, params)] = args else {
+            return Err(RuntimeError::user_exception(ISOLATION_ERROR));
+        };
+        let alg = env.algorithm_handle(name)?.clone();
+        if !isolated(&alg) {
+            return Err(RuntimeError::user_exception(ISOLATION_ERROR));
+        }
+        if params.len() != alg.params.len() {
+            return Err(RuntimeError::argument_count(
+                name,
+                alg.params.len(),
+                params.len(),
+            ));
+        }
+        let mut values = Vec::with_capacity(params.len());
+        for expr in params {
+            let value = Self::evaluate(expr, env)?;
+            if !matches!(&value,Value::Number(n) if n.is_integer()) {
+                return Err(RuntimeError::user_exception(ISOLATION_ERROR));
+            }
+            let number = value
+                .as_int()
+                .ok_or_else(|| RuntimeError::user_exception(ISOLATION_ERROR))?;
+            values.push(Expr::Literal(Value::int(number)));
+        }
+        let task = submit(move || Self::call_algorithm(&alg, &values, &mut Environment::new()))
+            .map_err(RuntimeError::user_exception)?;
+        Ok(Value::Promise {
+            task: shared::runtime::tasks::TaskHandle::new(task),
+        })
+    }
+
     pub(crate) fn wait(inner: &Expr, env: &mut Environment) -> RuntimeResult<Value> {
         let value = Self::evaluate(inner, env)?;
         let Value::Promise { task } = value else {
@@ -51,7 +85,7 @@ impl ExprEvaluator {
             .task::<RuntimeResult<Value>>()
             .ok_or_else(|| RuntimeError::user_exception("Чужое обещание"))?;
         loop {
-            if let Some(value) = task.result() {
+            if let Some(value) = task.result().map_err(RuntimeError::user_exception)? {
                 return value.clone();
             }
             let run = env
