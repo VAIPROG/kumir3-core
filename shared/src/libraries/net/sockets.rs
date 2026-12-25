@@ -203,6 +203,20 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
             },
         ),
         define(
+            "http_статика",
+            "http_static",
+            vec![id.clone(), ("путь", S), ("тип", S), ("тело", S)],
+            Some(TypeKind::Bool),
+            |s, a| {
+                let sock = s.get(int(a, 0)?)?;
+                let Socket::HttpServer(server) = &*sock else {
+                    return Err("Ожидается HTTP-сервер".into());
+                };
+                server.register(text(a, 1)?, text(a, 2)?, text(a, 3)?)?;
+                Ok(true.into())
+            },
+        ),
+        define(
             "http_принять",
             "http_accept",
             vec![id.clone()],
@@ -255,10 +269,7 @@ pub(super) fn functions() -> Vec<LibFunctionDef> {
                 };
                 let code = int(a, 1)?;
                 let mime = text(a, 2)?;
-                if !(200..=599).contains(&code)
-                    || mime.is_empty()
-                    || !mime.bytes().all(|b| (32..=126).contains(&b))
-                {
+                if !(200..=599).contains(&code) || !super::server::valid_mime(mime) {
                     return Err("Неверный статус или тип HTTP-ответа".into());
                 }
                 Ok(super::server::respond(stream, code as u16, mime, text(a, 3)?).into())

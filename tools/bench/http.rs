@@ -125,6 +125,9 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
         ("health", health.as_slice(), r#"{"ok":true}"#),
         ("echo", echo.as_bytes(), json.as_str()),
     ] {
+        if !only_tls {
+            burst(index, addr, path, req, expected, runs);
+        }
         for secure in [false, true] {
             if only_tls && !secure {
                 continue;
@@ -163,4 +166,47 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
             super::report(&format!("[{index}] {protocol}/{path}"), times, vec![]);
         }
     }
+}
+
+// Each client has one outstanding request and opens a fresh connection.
+// Time the group from a shared barrier, not the sum of client latencies.
+fn burst(index: usize, addr: SocketAddr, path: &str, request: &[u8], expected: &str, runs: usize) {
+    const CLIENTS: usize = 32;
+    let gate = std::sync::Barrier::new(CLIENTS + 1);
+    thread::scope(|scope| {
+        let clients: Vec<_> = (0..CLIENTS)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut samples = Vec::with_capacity(runs);
+                    gate.wait();
+                    for _ in 0..runs {
+                        let start = Instant::now();
+                        let response = direct(addr, request);
+                        samples.push(start.elapsed());
+                        let (head, body) = std::str::from_utf8(&response)
+                            .unwrap()
+                            .split_once("\r\n\r\n")
+                            .unwrap();
+                        assert!(head.starts_with("HTTP/1.1 200 "));
+                        assert_eq!(body, expected);
+                    }
+                    (Instant::now(), samples)
+                })
+            })
+            .collect();
+        let start = Instant::now();
+        gate.wait();
+        let mut end = start;
+        let mut samples = Vec::with_capacity(CLIENTS * runs);
+        for client in clients {
+            let (finish, times) = client.join().unwrap();
+            end = end.max(finish);
+            samples.extend(times);
+        }
+        println!(
+            "[{index}] HTTP/{path} clients={CLIENTS} {:.0} req/s",
+            samples.len() as f64 / (end - start).as_secs_f64()
+        );
+        super::report(&format!("[{index}] HTTP/burst/{path}"), samples, vec![]);
+    });
 }

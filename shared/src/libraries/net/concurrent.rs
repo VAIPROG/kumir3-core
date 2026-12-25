@@ -2,13 +2,14 @@
 //! the thread boundary. User algorithms still run on the calling thread.
 use super::server::{Frame, Request};
 use std::{
+    collections::HashMap,
     net::{SocketAddr, TcpListener, TcpStream},
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex, RwLock, mpsc},
     thread,
     time::Duration,
 };
 use tokio::{
-    io::AsyncReadExt,
+    io::{AsyncReadExt, AsyncWriteExt},
     sync::{OwnedSemaphorePermit, Semaphore, oneshot},
     time::timeout,
 };
@@ -25,7 +26,10 @@ struct Worker {
     thread: thread::JoinHandle<()>,
 }
 
+type Routes = Arc<RwLock<HashMap<String, Arc<[u8]>>>>;
+
 pub(super) struct Server {
+    routes: Routes,
     pub address: SocketAddr,
     ready: Mutex<mpsc::Receiver<Result<Ready, String>>>,
     worker: Mutex<Option<Worker>>,
@@ -33,8 +37,8 @@ pub(super) struct Server {
 
 impl Server {
     pub fn bind(address: &str, limit: i64) -> Result<Self, String> {
-        if !(1..=128).contains(&limit) {
-            return Err("Лимит HTTP-сервера должен быть от 1 до 128".into());
+        if !(1..=256).contains(&limit) {
+            return Err("Лимит HTTP-сервера должен быть от 1 до 256".into());
         }
         let listener = TcpListener::bind(address).map_err(|e| e.to_string())?;
         let address = listener.local_addr().map_err(|e| e.to_string())?;
@@ -47,13 +51,15 @@ impl Server {
         // One additional entry for a terminal accept error. Never block the reactor.
         let (tx, rx) = mpsc::sync_channel(limit as usize + 1);
         let (stop, shutdown) = oneshot::channel();
+        let routes = Routes::default();
+        let registered = routes.clone();
         let thread = thread::Builder::new()
             .name("kumir-http".into())
             .spawn(move || {
                 runtime.block_on(async move {
                     tokio::select! {
                         _ = shutdown => {},
-                        result = serve(listener, limit as usize, tx.clone()) => {
+                        result = serve(listener, limit as usize, tx.clone(),registered) => {
                             if let Err(e) = result {
                                 let _ = tx.try_send(Err(e.to_string()));
                             }
@@ -64,10 +70,40 @@ impl Server {
             })
             .map_err(|e| e.to_string())?;
         Ok(Self {
+            routes,
             address,
             ready: Mutex::new(rx),
             worker: Mutex::new(Some(Worker { stop, thread })),
         })
+    }
+
+    // Exact public GET targets only. Keep one pre-encoded response per route,
+    // bounded separately from the per-connection request buffers.
+    pub fn register(&self, path: &str, mime: &str, body: &str) -> Result<(), String> {
+        if !path.starts_with('/')
+            || path.len() > 2048
+            || !path
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !matches!(b, b'?' | b'#'))
+        {
+            return Err("Нужен HTTP-путь без параметров и фрагмента".into());
+        }
+        if mime.len() > 256 || !super::server::valid_mime(mime) || body.len() > 65536 {
+            return Err("Неверный тип или размер статического ответа".into());
+        }
+        let mut routes = self
+            .routes
+            .write()
+            .map_err(|_| "Таблица маршрутов недоступна")?;
+        if routes.len() >= 64 && !routes.contains_key(path) {
+            return Err("Допускается до 64 статических маршрутов".into());
+        }
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        routes.insert(path.to_owned(), Arc::from(response.into_bytes()));
+        Ok(())
     }
 
     pub fn next(&self) -> Result<(TcpStream, Request), String> {
@@ -100,6 +136,7 @@ async fn serve(
     listener: TcpListener,
     limit: usize,
     tx: mpsc::SyncSender<Result<Ready, String>>,
+    routes: Routes,
 ) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let slots = Arc::new(Semaphore::new(limit));
@@ -111,10 +148,22 @@ async fn serve(
             .expect("private semaphore");
         let (mut stream, _) = listener.accept().await?;
         let tx = tx.clone();
+        let routes = routes.clone();
         tokio::spawn(async move {
             let request = timeout(Duration::from_secs(10), read(&mut stream))
                 .await
                 .unwrap_or(Err(408));
+            if let Ok([method, target, _]) = &request
+                && method == "GET"
+            {
+                // Drop the read guard before any socket operation. Keep the
+                // semaphore slot until completion, timeout or server shutdown.
+                let reply = routes.read().ok().and_then(|map| map.get(target).cloned());
+                if let Some(bytes) = reply {
+                    let _ = timeout(Duration::from_secs(10), stream.write_all(&bytes)).await;
+                    return;
+                }
+            }
             let ready = Ready {
                 stream: stream.into_std().map_err(|e| e.to_string()),
                 request,
@@ -145,8 +194,58 @@ mod tests {
     use std::io::Write;
 
     #[test]
+    fn public_get_is_served_without_driving_the_application_queue() {
+        let server = Server::bind("127.0.0.1:0", 2).unwrap();
+        let fetch = |target: &str| {
+            let mut client = TcpStream::connect(server.address).unwrap();
+            client
+                .set_read_timeout(Some(Duration::from_secs(4)))
+                .unwrap();
+            write!(client, "{target} HTTP/1.1\r\nHost: test\r\n\r\n").unwrap();
+            client
+        };
+        for body in ["ёж", "updated"] {
+            server.register("/ping", "text/plain", body).unwrap();
+            let mut response = String::new();
+            std::io::Read::read_to_string(&mut fetch("GET /ping"), &mut response).unwrap();
+            assert!(response.ends_with(&format!("Content-Length: {}\r\n\r\n{body}", body.len())));
+        }
+        for target in ["POST /ping", "GET /ping?q", "GET /ping/"] {
+            let _client = fetch(target);
+            let item = server
+                .ready
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(4))
+                .unwrap()
+                .unwrap();
+            let [method, path, _] = item.request.unwrap();
+            assert_eq!(format!("{method} {path}"), target);
+        }
+    }
+
+    #[test]
+    fn static_routes_bound_storage_and_reject_header_injection() {
+        let server = Server::bind("127.0.0.1:0", 256).unwrap();
+        assert!(server.register("/", "text/plain\r\nX: unsafe", "").is_err());
+        assert!(
+            server
+                .register("/", "text/plain", &"x".repeat(65537))
+                .is_err()
+        );
+        for path in ["", "relative", "/a b", "/a?x", "/a#b"] {
+            assert!(server.register(path, "text/plain", "").is_err());
+        }
+        for i in 0..64 {
+            server.register(&format!("/{i}"), "text/plain", "").unwrap();
+        }
+        assert!(server.register("/extra", "text/plain", "").is_err());
+        server.register("/0", "text/plain", "updated").unwrap();
+    }
+
+    #[test]
     fn reject_unbounded_capacity() {
-        for limit in [-1, 0, 129, i64::MAX] {
+        for limit in [-1, 0, 257, i64::MAX] {
             assert!(Server::bind("127.0.0.1:0", limit).is_err());
         }
     }
