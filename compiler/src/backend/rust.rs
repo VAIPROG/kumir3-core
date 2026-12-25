@@ -162,7 +162,7 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
             typ: IrType::Array(_) | IrType::Float128,
             ..
         } => true,
-        IrInstruction::Call { func, .. } => func.0.starts_with('@'),
+        IrInstruction::Call { func, .. } => func.0.starts_with(['@', '$']),
         IrInstruction::Loop { kind, body } => {
             uses_runtime(body, types)
                 || matches!(kind,LoopKind::Condition{test,..} if uses_runtime(test, types))
@@ -461,7 +461,11 @@ impl RustBackend {
                 code.push_str("    }\n");
             } else if let IrInstruction::Alloc { dest, typ } = instr {
                 let typ = types.get(dest).unwrap_or(typ);
-                let (rust_type, default) = scalar(typ)?;
+                let (rust_type, default) = if matches!(typ, IrType::Promise(_)) {
+                    ("_", "unreachable!()")
+                } else {
+                    scalar(typ)?
+                };
                 let assigned = initialized.contains(dest);
                 let mutable =
                     if writes.get(dest).copied().unwrap_or_default() > usize::from(assigned) {
@@ -469,7 +473,7 @@ impl RustBackend {
                     } else {
                         ""
                     };
-                if assigned {
+                if assigned || matches!(typ, IrType::Promise(_)) {
                     code.push_str(&format!("    let {mutable}v{}: {rust_type};\n", dest.0));
                 } else {
                     code.push_str(&format!("    let {mutable}v{} = {default};\n", dest.0));
@@ -706,7 +710,32 @@ impl RustBackend {
             } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
-                if let Some(symbol) = func_name.strip_prefix('@') {
+                if func_name == "$yield" {
+                    code.push_str("    yield_now();\n");
+                } else if let Some(name) = func_name.strip_prefix("$spawn:") {
+                    let params = args
+                        .iter()
+                        .enumerate()
+                        .map(|(i, _)| format!("capture{i}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let binding = dest.map_or_else(String::new, |d| format!("let v{} = ", d.0));
+                    code.push_str(&format!("    {binding}{{\n"));
+                    for (i, arg) in args.iter().enumerate() {
+                        code.push_str(&format!("        let capture{i} = v{}.clone();\n", arg.0));
+                    }
+                    code.push_str(&format!(
+                        "        enqueue(move |_| kumir_{name}({params}))\n    }};\n"
+                    ));
+                } else if func_name == "$await" {
+                    let arg = args[0];
+                    let binding = dest.map_or_else(String::new, |d| format!("let v{} = ", d.0));
+                    if matches!(types.get(&arg), Some(IrType::Promise(_))) {
+                        code.push_str(&format!("    {binding}wait_for(&v{});\n", arg.0));
+                    } else {
+                        code.push_str(&format!("    {binding}v{}.clone();\n", arg.0));
+                    }
+                } else if let Some(symbol) = func_name.strip_prefix('@') {
                     // Tables already use Value. A unary builtin can borrow its input
                     // without building a temporary copy of every element.
                     let expr = if let [arg] = args.as_slice()

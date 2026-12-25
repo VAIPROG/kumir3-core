@@ -67,6 +67,8 @@ def smoke_test(dist):
                        cwd=work, env=env, check=True, timeout=120)
         exercise([api])
         for example, expected in [
+            ("tasks/queue.kum", "обе в очереди\nстарт 3\nстарт 4\n16\n9"),
+            ("tasks/nested.kum", "начало\nотметка\nпосле уступки\nвнутри\n41"),
             ("corpus/2-tipy/tablicy/kub.kum", "77"),
             ("set/sockets.kum", "4\nёж\n2\nok\n8\nтест\n4\npong"),
         ]:

@@ -64,6 +64,10 @@ impl Parser {
     pub(super) fn parse_yield(&mut self) -> ParseResult<Stmt> {
         self.expect(&Token::Yield, "выдать")?;
 
+        if matches!(self.peek(), Token::Newline | Token::EOF | Token::Comment(_)) {
+            self.expect_eol()?;
+            return Ok(Stmt::YieldNow);
+        }
         let delegate = self.match_token(&Token::Star);
         let value = self.parse_expr()?;
         self.expect_eol()?;

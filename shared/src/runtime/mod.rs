@@ -12,6 +12,7 @@ pub mod channel;
 pub mod events;
 pub mod executor;
 pub mod handle;
+pub mod tasks;
 
 pub use callback::*;
 pub use channel::*;

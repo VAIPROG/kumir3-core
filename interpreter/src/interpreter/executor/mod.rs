@@ -179,9 +179,14 @@ impl Executor {
             } => Self::execute_rust_block(code, captured_vars, env),
 
             // Async operations
+            Stmt::YieldNow if env.task_mode => {
+                if let Some(run) = env.tasks.pop().map_err(RuntimeError::user_exception)? {
+                    run(env);
+                }
+                Ok(ControlFlow::None)
+            }
             Stmt::Await(expr) => {
-                // In sync mode, just evaluate the expression.
-                ExprEvaluator::evaluate(expr, env)?;
+                ExprEvaluator::wait(expr, env)?;
                 Ok(ControlFlow::None)
             }
 

@@ -93,6 +93,9 @@ impl ExprEvaluator {
             ));
         }
 
+        if env.task_mode && algorithm.effects.is_async {
+            return Self::schedule(name, args, env);
+        }
         Self::call_algorithm(&algorithm, args, env)
     }
 
@@ -357,7 +360,7 @@ impl ExprEvaluator {
 /// algorithm that swaps two values has nowhere else to put its result. `Out` and
 /// `InOut` are their direct spelling; `BorrowMut` is the modern form of the same
 /// intent.
-fn writes_back(mode: &ParamMode) -> bool {
+pub(super) fn writes_back(mode: &ParamMode) -> bool {
     matches!(
         mode,
         ParamMode::Out | ParamMode::InOut | ParamMode::BorrowMut

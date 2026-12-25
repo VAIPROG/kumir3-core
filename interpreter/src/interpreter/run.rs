@@ -71,6 +71,12 @@ impl Interpreter {
 
     /// Runs a parsed program.
     pub fn run_program(&mut self, program: &Program) -> RuntimeResult<Value> {
+        let result = self.execute_program(program);
+        self.env.tasks = Default::default();
+        result
+    }
+
+    fn execute_program(&mut self, program: &Program) -> RuntimeResult<Value> {
         self.load_program(program)?;
 
         // [KITE 11] OOP checks: final override, abstract methods.
@@ -109,6 +115,8 @@ impl Interpreter {
 
     /// Loads program definitions into the environment.
     fn load_program(&mut self, program: &Program) -> RuntimeResult<()> {
+        self.env.task_mode = program.task_mode();
+        self.env.tasks = Default::default();
         for import in &program.imports {
             self.process_import(import)?;
         }

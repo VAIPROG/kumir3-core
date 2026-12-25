@@ -291,6 +291,8 @@ pub enum Stmt {
     // -------------------------------------------------------------------------
     /// Await asynchronous result: await expression
     Await(Expr),
+    /// Run at most one queued task.
+    YieldNow,
 
     /// `[EXPERIMENTAL]` Spawn parallel task: task { ... }
     SpawnTask {

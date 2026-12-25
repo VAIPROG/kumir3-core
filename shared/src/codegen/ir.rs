@@ -43,6 +43,7 @@ pub enum IrType {
     Struct(String),
     /// Указатель на тип
     Ptr(Box<IrType>),
+    Promise(Box<IrType>),
     /// Функция (аргументы, возврат)
     Function(Vec<IrType>, Box<IrType>),
     /// Пустой тип (void)
@@ -66,6 +67,7 @@ impl IrType {
             IrType::Ptr(_) => 8,
             IrType::Function(_, _) => 8, // указатель на функцию
             IrType::Void => 0,
+            IrType::Promise(_) => std::mem::size_of::<usize>() * 2,
             IrType::Unknown => 0,
         }
     }
