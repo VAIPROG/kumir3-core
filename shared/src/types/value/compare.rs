@@ -95,18 +95,7 @@ impl PartialEq for Value {
                 },
             ) => t1 == t2 && Arc::ptr_eq(o1, o2),
             (Value::Lambda(a), Value::Lambda(b)) => a == b,
-            (
-                Value::Promise {
-                    task_id: t1,
-                    status: s1,
-                    ..
-                },
-                Value::Promise {
-                    task_id: t2,
-                    status: s2,
-                    ..
-                },
-            ) => t1 == t2 && s1 == s2,
+            (Value::Promise { task: a }, Value::Promise { task: b }) => a.id == b.id,
             (
                 Value::Generator {
                     id: i1, state: s1, ..

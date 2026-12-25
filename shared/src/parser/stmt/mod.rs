@@ -225,6 +225,11 @@ impl Parser {
             }
 
             // ── Await (statement form): ждать expr ──────────────────
+            Token::Spawn => {
+                let expr = self.parse_expr()?;
+                self.expect_eol()?;
+                Ok(Stmt::ExprStmt(expr))
+            }
             Token::Await => {
                 self.advance();
                 let expr = self.parse_expr()?;

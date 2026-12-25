@@ -412,10 +412,7 @@ pub enum Value {
     // Async Values
     // -------------------------------------------------------------------------
     Promise {
-        task_id: u64,
-        status: PromiseStatus,
-        result: Option<Box<Value>>,
-        error: Option<String>,
+        task: crate::runtime::tasks::TaskHandle,
     },
     /// `[EXPERIMENTAL]` Generator / iterator
     Generator {

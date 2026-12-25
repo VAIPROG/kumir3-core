@@ -111,6 +111,14 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
 
 impl TypeChecker {
     fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if target != source
+            && matches!(
+                (target, source),
+                (IrType::Promise(_), _) | (_, IrType::Promise(_))
+            )
+        {
+            return Err("Для получения значения задачи используйте ждать".into());
+        }
         if target == &IrType::Int && matches!(source, IrType::Float | IrType::Float128) {
             return Err(
                 "Для присваивания вещественного значения целому требуется явное приведение".into(),
@@ -378,7 +386,26 @@ impl TypeChecker {
                     if args.iter().any(|v| lookup(v) == IrType::Void) {
                         return Err("У процедуры нет результата".into());
                     }
-                    let result = match func.0.as_str() {
+                    if func.0 != "$await"
+                        && args.iter().any(|v| matches!(lookup(v), IrType::Promise(_)))
+                    {
+                        return Err("Для получения значения задачи используйте ждать".into());
+                    }
+                    let spawn = func
+                        .0
+                        .strip_prefix("$spawn:")
+                        .or_else(|| func.0.strip_prefix("$cpu:"));
+                    let result = match spawn.unwrap_or(&func.0) {
+                        "$yield" => IrType::Void,
+                        "$await" => match lookup(&args[0]) {
+                            IrType::Promise(inner) => *inner,
+                            other => other,
+                        },
+                        name if spawn.is_some() && !module.functions.contains_key(name) => {
+                            return Err(
+                                "запустить требует вызов пользовательского алгоритма".into()
+                            );
+                        }
                         "input" | "ввод" => IrType::Int,
                         "print" | "вывод" | "assert" => IrType::Void,
                         name if name.starts_with('@') => crate::system::signature(
@@ -418,6 +445,11 @@ impl TypeChecker {
                             }
                             callee.return_type.clone()
                         }
+                    };
+                    let result = if spawn.is_some() {
+                        IrType::Promise(Box::new(result))
+                    } else {
+                        result
                     };
                     let Some(id) = dest else { continue };
                     (id, result)

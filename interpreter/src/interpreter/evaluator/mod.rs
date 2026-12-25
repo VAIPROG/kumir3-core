@@ -15,6 +15,7 @@ mod module;
 mod pipe;
 mod range;
 mod string;
+mod tasks;
 mod unary;
 
 use std::collections::{BTreeMap, HashSet};
@@ -215,12 +216,9 @@ impl ExprEvaluator {
                     .collect::<RuntimeResult<Vec<_>>>()?;
                 Ok(Value::Tuple(values))
             }
-            // [KITE-0003] Async in expression position—synchronous passthrough.
-            // Kumir's asynchrony model is currently simplified/cooperative: `await`
-            // and `spawn` simply evaluate the inner expression synchronously and
-            // return its value.
-            Expr::Await(inner) => Self::evaluate(inner, env),
-            Expr::Spawn(inner) => Self::evaluate(inner, env),
+            Expr::Await(inner) => Self::wait(inner, env),
+            Expr::Spawn(inner) if !env.task_mode => Self::evaluate(inner, env),
+            Expr::Spawn(inner) => Self::spawn(inner, env),
             _ => Err(RuntimeError::not_implemented("данное выражение")),
         }
     }

@@ -195,9 +195,7 @@ impl MathOperators {
             Value::NativeObject { type_name, .. } => format!("Native:{}", type_name),
             Value::Lambda(_) => "Lambda".to_string(),
             Value::PartialApp { .. } => "PartialApp".to_string(),
-            Value::Promise {
-                task_id, status, ..
-            } => format!("Promise:{}:{:?}", task_id, status),
+            Value::Promise { task } => format!("Promise:{}", task.id),
             Value::Generator { .. } => "Generator".to_string(),
             Value::Channel { .. } => "Channel".to_string(),
             Value::Error { .. } => "Error".to_string(),

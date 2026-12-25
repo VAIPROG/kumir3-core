@@ -41,6 +41,9 @@ pub struct AstToIr {
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
     imports: HashMap<String, String>,
+    task_mode: bool,
+    isolated: HashSet<String>,
+    async_names: HashSet<String>,
     outputs: HashMap<String, Vec<usize>>,
     result_slot: Option<VarId>,
     constants: HashSet<VarId>,
@@ -55,6 +58,9 @@ impl AstToIr {
             block_counter: 0,
             var_map: HashMap::new(),
             imports: HashMap::new(),
+            task_mode: false,
+            isolated: HashSet::new(),
+            async_names: HashSet::new(),
             outputs: HashMap::new(),
             result_slot: None,
             constants: HashSet::new(),
@@ -68,7 +74,16 @@ impl AstToIr {
 
         // Resolve signatures before lowering forward and recursive calls.
         self.outputs.clear();
+        self.task_mode = program.task_mode();
+        self.isolated.clear();
+        self.async_names.clear();
         for alg in program.algorithms.iter().chain(program.main.iter()) {
+            if self.task_mode && shared::runtime::parallel::isolated(alg) {
+                self.isolated.insert(alg.name.to_string());
+            }
+            if self.task_mode && alg.effects.is_async {
+                self.async_names.insert(alg.name.to_string());
+            }
             if shared::constants::builtin_category(&alg.name).is_some()
                 || matches!(alg.name.as_ref(), "print" | "input" | "assert")
             {
@@ -529,6 +544,18 @@ impl AstToIr {
                 }
             }
 
+            Stmt::YieldNow if self.task_mode => func.push_to_block(
+                block_id,
+                IrInstruction::Call {
+                    dest: None,
+                    func: FuncId("$yield".into()),
+                    args: vec![],
+                    write_back: vec![],
+                },
+            ),
+            Stmt::Await(inner) => {
+                self.lower_wait(inner, func, block_id, true)?;
+            }
             Stmt::ExprStmt(expr) => {
                 // A call used as a statement still has effects and output parameters.
                 let result = self.convert_expr(expr, func, block_id)?;
@@ -671,6 +698,59 @@ impl AstToIr {
     }
 
     /// Конвертирует выражение в IR.
+    // Reserved IR calls retain the optimizer's normal call effects.
+    fn lower_wait(
+        &mut self,
+        inner: &Expr,
+        func: &mut IrFunction,
+        block: BlockId,
+        discard: bool,
+    ) -> Result<VarId, String> {
+        let input = self.convert_expr(inner, func, block)?;
+        if !self.task_mode {
+            return Ok(input);
+        }
+        let dest = self.alloc_var();
+        func.push_to_block(
+            block,
+            IrInstruction::Call {
+                dest: (!discard).then_some(dest),
+                func: FuncId("$await".into()),
+                args: vec![input],
+                write_back: vec![],
+            },
+        );
+        Ok(dest)
+    }
+
+    fn lower_spawn(
+        &mut self,
+        operation: &str,
+        name: &str,
+        args: &[Expr],
+        func: &mut IrFunction,
+        block_id: BlockId,
+    ) -> Result<VarId, String> {
+        if self.outputs.get(name).is_some_and(|out| !out.is_empty()) {
+            return Err("Задача не принимает выходные параметры".into());
+        }
+        let args = args
+            .iter()
+            .map(|arg| self.convert_expr(arg, func, block_id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let dest = self.alloc_var();
+        func.push_to_block(
+            block_id,
+            IrInstruction::Call {
+                dest: Some(dest),
+                func: FuncId(format!("${operation}:{name}")),
+                args,
+                write_back: vec![],
+            },
+        );
+        Ok(dest)
+    }
+
     fn convert_expr(
         &mut self,
         expr: &Expr,
@@ -750,6 +830,28 @@ impl AstToIr {
                 Ok(dest)
             }
 
+            Expr::Await(inner) => self.lower_wait(inner, func, block_id, false),
+            Expr::Spawn(inner) if !self.task_mode => self.convert_expr(inner, func, block_id),
+            Expr::Spawn(inner) => {
+                let Expr::Call(name, args) = inner.as_ref() else {
+                    return Err("запустить требует вызов алгоритма".into());
+                };
+                self.lower_spawn("spawn", name, args, func, block_id)
+            }
+            Expr::Call(name, args)
+                if self.task_mode && shared::runtime::parallel::is_intrinsic(name) =>
+            {
+                let [Expr::Call(target, params)] = args.as_slice() else {
+                    return Err(shared::runtime::parallel::ISOLATION_ERROR.into());
+                };
+                if !self.isolated.contains(target.as_str()) {
+                    return Err(shared::runtime::parallel::ISOLATION_ERROR.into());
+                }
+                self.lower_spawn("cpu", target, params, func, block_id)
+            }
+            Expr::Call(name, args) if self.async_names.contains(name.as_str()) => {
+                self.lower_spawn("spawn", name, args, func, block_id)
+            }
             Expr::Call(name, args) => {
                 let mut arg_vars = Vec::new();
                 for arg in args {

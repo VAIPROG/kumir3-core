@@ -612,6 +612,7 @@ fn stmt_free_vars(stmt: &Stmt, bound: &HashSet<String>) -> HashSet<String> {
         Stmt::StaticAssert { condition, .. } => result.extend(condition.free_vars(bound)),
         Stmt::ExprStmt(expr) => result.extend(expr.free_vars(bound)),
         Stmt::Return
+        | Stmt::YieldNow
         | Stmt::Break
         | Stmt::Continue
         | Stmt::Pause

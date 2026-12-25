@@ -84,6 +84,8 @@ pub struct Environment {
     file_importer: Option<Arc<RwLock<FileImporter>>>,
 
     /// Async runtime
+    pub(crate) task_mode: bool,
+    pub(crate) tasks: shared::runtime::tasks::Queue<Environment>,
     kumir_runtime: Arc<KumirRuntime>,
 }
 
@@ -109,6 +111,8 @@ impl Environment {
             max_call_depth: 1000,
             library_manager: None,
             file_importer: None,
+            task_mode: false,
+            tasks: Default::default(),
             kumir_runtime: Arc::new(KumirRuntime::new()),
         }
     }
@@ -116,6 +120,7 @@ impl Environment {
     /// Initializes an environment from a program (loads algorithms, classes, etc).
     pub fn from_program(program: &Program) -> RuntimeResult<Self> {
         let mut env = Self::new();
+        env.task_mode = program.task_mode();
 
         // Load algorithms
         for alg in &program.algorithms {
@@ -895,6 +900,8 @@ impl Clone for Environment {
             max_call_depth: self.max_call_depth,
             library_manager: self.library_manager.clone(),
             file_importer: self.file_importer.clone(),
+            tasks: Default::default(),
+            task_mode: self.task_mode,
             kumir_runtime: Arc::clone(&self.kumir_runtime),
         }
     }

@@ -628,6 +628,8 @@ impl Parser {
                 | Token::Throw
                 | Token::Delete
                 | Token::Defer
+                | Token::Spawn
+                | Token::Yield
                 | Token::Await
                 | Token::Match
                 | Token::IntType

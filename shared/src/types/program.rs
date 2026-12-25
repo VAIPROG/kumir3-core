@@ -38,3 +38,10 @@ pub struct Program {
     /// are executed in the global scope, so variables declared above remain visible below.
     pub auto_wrapped: bool,
 }
+
+impl Program {
+    /// KITE 3 §5.1. Keep the Alpha 7 behavior unless opted in at the entry point.
+    pub fn task_mode(&self) -> bool {
+        self.main.as_ref().is_some_and(|main| main.effects.is_async)
+    }
+}

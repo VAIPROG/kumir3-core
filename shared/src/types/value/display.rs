@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{PromiseStatus, Value};
+use super::Value;
 
 // =============================================================================
 //         SECTION: DISPLAY IMPLEMENTATION
@@ -135,28 +135,7 @@ impl fmt::Display for Value {
                     applied_args.len()
                 )
             }
-            Value::Promise {
-                task_id,
-                status,
-                result,
-                error,
-            } => match status {
-                PromiseStatus::Pending => write!(f, "<Promise #{} ожидает>", task_id),
-                PromiseStatus::Resolved => {
-                    if let Some(v) = result {
-                        write!(f, "<Promise #{} выполнен: {}>", task_id, v)
-                    } else {
-                        write!(f, "<Promise #{} выполнен>", task_id)
-                    }
-                }
-                PromiseStatus::Rejected => {
-                    if let Some(e) = error {
-                        write!(f, "<Promise #{} отклонён: {}>", task_id, e)
-                    } else {
-                        write!(f, "<Promise #{} отклонён>", task_id)
-                    }
-                }
-            },
+            Value::Promise { task } => write!(f, "<Promise #{}>", task.id),
             Value::Generator { id, state, .. } => {
                 write!(f, "<Генератор #{} {:?}>", id, state)
             }
