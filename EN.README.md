@@ -118,7 +118,7 @@ curl http://127.0.0.1:8080/health
 curl -H 'Content-Type: application/json' -d '{"message":"Hello, Astolfo!"}' http://127.0.0.1:8080/echo
 ```
 
-Expect `{"ok":true}` from the first request. Keep the demo on loopback. The demo reads up to 32 requests concurrently and runs Kumir handlers one at a time. It has no inbound TLS. See the [API checks](tools/check_api.py) and [Docker guide](docs/PROD.md).
+Expect `{"ok":true}` from the first request. The network worker serves this public response directly. Use `POST /echo` to check the Kumir handler. Never register private data with `http_static`, which bypasses application authorization. Keep the demo on loopback. The demo reads up to 128 requests concurrently and runs Kumir handlers one at a time. It has no inbound TLS. See the [API checks](tools/check_api.py) and [Docker guide](docs/PROD.md).
 
 ### Tasks on the dev branch
 
