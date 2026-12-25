@@ -141,6 +141,39 @@ fn mixed_comparison(op: &BinaryOp, left: &VarId, right: &VarId, types: &ValueTyp
     )
 }
 
+// Search borrows the receiver, including for a multi-megabyte table.
+fn borrowed_search(symbol: &str, args: &[VarId], types: &ValueTypes) -> Option<String> {
+    let [source, needle] = args else { return None };
+    let op = symbol.strip_prefix("core::")?;
+    let (s, n) = (source.0, needle.0);
+    let expr = match (types.get(source)?, op) {
+        (IrType::String, "contains" | "starts_with" | "ends_with") => {
+            format!("v{s}.{op}(v{n}.as_str())")
+        }
+        (IrType::String, "position" | "index_of") => {
+            format!("shared::collections::position(&v{s}, &v{n})")
+        }
+        (IrType::String, "occurrences") => {
+            format!("shared::collections::text_occurrences(&v{s}, &v{n})")
+        }
+        (IrType::Array(_), "contains" | "index_of" | "occurrences") => {
+            let item = if matches!(types.get(needle), Some(IrType::Array(_))) {
+                format!("&v{n}")
+            } else {
+                format!("&Value::from(v{n}.clone())")
+            };
+            let call = if op == "contains" {
+                format!("items.contains({item})")
+            } else {
+                format!("shared::collections::{op}(items, {item})")
+            };
+            format!("match &v{s} {{ Value::Array(items) => {call}, _ => unreachable!() }}")
+        }
+        _ => return None,
+    };
+    Some(format!("Value::from({expr})"))
+}
+
 fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
     body.iter().any(|i| match i {
         IrInstruction::BinaryOp {
@@ -756,7 +789,9 @@ impl RustBackend {
                 } else if let Some(symbol) = func_name.strip_prefix('@') {
                     // Tables already use Value. A unary builtin can borrow its input
                     // without building a temporary copy of every element.
-                    let expr = if let [arg] = args.as_slice()
+                    let expr = if let Some(expr) = borrowed_search(symbol, args, types) {
+                        expr
+                    } else if let [arg] = args.as_slice()
                         && matches!(types.get(arg), Some(IrType::Array(_)))
                         && symbol.starts_with("core::")
                     {

@@ -200,41 +200,6 @@ impl Builtins {
         }
     }
 
-    fn type_name(value: &Value) -> String {
-        match value {
-            Value::Number(Number::I64(_)) => "цел".to_string(),
-            Value::Number(Number::F64(_)) => "вещ".to_string(),
-            Value::Number(_) => "число".to_string(),
-            Value::String(_) => "лит".to_string(),
-            Value::Boolean(_) => "лог".to_string(),
-            Value::Char(_) => "сим".to_string(),
-            Value::Array(_) => "таб".to_string(),
-            Value::Range { .. } => "диапазон".to_string(),
-            Value::Bytes(_) => "байты".to_string(),
-            Value::Pair(_, _) => "пара".to_string(),
-            Value::Triple(_, _, _) => "тройка".to_string(),
-            Value::Tuple(_) => "кортеж".to_string(),
-            Value::Set(_) => "множество".to_string(),
-            Value::Map(_) => "словарь".to_string(),
-            Value::Option(_) => "опция".to_string(),
-            Value::Result(_) => "результат".to_string(),
-            Value::Pointer(_) => "указатель".to_string(),
-            Value::Enum { .. } => "перечисление".to_string(),
-            Value::Object { .. } => "объект".to_string(),
-            Value::NativeObject { type_name, .. } => type_name.clone(),
-            Value::Promise { .. } => "промис".to_string(),
-            Value::Reference { .. } => "ссылка".to_string(),
-            Value::Lambda(_) => "лямбда".to_string(),
-            Value::PartialApp { .. } => "частичное_применение".to_string(),
-            Value::Generator { .. } => "генератор".to_string(),
-            Value::Channel { .. } => "канал".to_string(),
-            Value::Error { .. } => "ошибка".to_string(),
-            Value::Type(_) => "тип".to_string(),
-            Value::Null => "пусто".to_string(),
-            Value::Undefined => "неопределено".to_string(),
-        }
-    }
-
     /// Simple pseudo-random number generator (thread-local PRNG).
     fn simple_random() -> f64 {
         use std::cell::Cell;

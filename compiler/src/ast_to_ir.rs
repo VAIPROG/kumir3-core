@@ -751,6 +751,26 @@ impl AstToIr {
         Ok(dest)
     }
 
+    // A later call may mutate the receiver through an output parameter.
+    // Reuse the slot only if all remaining operands are side-effect free.
+    fn builtin_operand(
+        &mut self,
+        expr: &Expr,
+        remaining: &[Expr],
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<VarId, String> {
+        if let Expr::Variable(name) = expr
+            && remaining
+                .iter()
+                .all(|e| matches!(e, Expr::Variable(_) | Expr::Literal(_)))
+            && let Some(&slot) = self.var_map.get(name)
+        {
+            return Ok(slot);
+        }
+        self.convert_expr(expr, func, block)
+    }
+
     fn convert_expr(
         &mut self,
         expr: &Expr,
@@ -853,17 +873,20 @@ impl AstToIr {
                 self.lower_spawn("spawn", name, args, func, block_id)
             }
             Expr::Call(name, args) => {
-                let mut arg_vars = Vec::new();
-                for arg in args {
-                    let arg_var = self.convert_expr(arg, func, block_id)?;
-                    arg_vars.push(arg_var);
-                }
-
                 let target = self
                     .imports
                     .get(name.as_str())
                     .cloned()
                     .unwrap_or_else(|| name.to_string());
+                let mut arg_vars = Vec::with_capacity(args.len());
+                for (i, arg) in args.iter().enumerate() {
+                    let id = if target.starts_with("@core::") {
+                        self.builtin_operand(arg, &args[i + 1..], func, block_id)?
+                    } else {
+                        self.convert_expr(arg, func, block_id)?
+                    };
+                    arg_vars.push(id);
+                }
                 let mut write_back = Vec::new();
                 for &index in self.outputs.get(&target).into_iter().flatten() {
                     let Some(Expr::Variable(var)) = args.get(index) else {
@@ -1000,14 +1023,13 @@ impl AstToIr {
                 method,
                 args,
             } => {
-                let object_var = self.convert_expr(object, func, block_id)?;
-
                 if method == "__index__" {
+                    let object_var = self.convert_expr(object, func, block_id)?;
                     return self.lower_keys(object_var, args, func, block_id);
                 }
-                let mut arg_vars = vec![object_var]; // self как первый аргумент
-                for arg in args {
-                    let arg_var = self.convert_expr(arg, func, block_id)?;
+                let mut arg_vars = vec![self.builtin_operand(object, args, func, block_id)?];
+                for (i, arg) in args.iter().enumerate() {
+                    let arg_var = self.builtin_operand(arg, &args[i + 1..], func, block_id)?;
                     arg_vars.push(arg_var);
                 }
 
@@ -1030,6 +1052,8 @@ impl AstToIr {
                                 "обрезать" | "trim" => "@core::trim",
                                 "заменить" | "replace" => "@core::replace",
                                 "разделить" | "split" => "@core::split",
+                                "starts_with" => "@core::starts_with",
+                                "ends_with" => "@core::ends_with",
                                 "contains" => "@core::contains",
                                 "empty" => "@core::empty",
                                 "first" => "@core::first",

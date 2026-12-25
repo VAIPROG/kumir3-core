@@ -21,6 +21,8 @@ pub const OPERATIONS: &[(&str, &[&str])] = &[
     ("sort", &["сортировать", "sort"]),
     ("reverse", &["обратить", "перевернуть", "reverse"]),
     ("index_of", &["индекс", "index_of"]),
+    ("starts_with", &["начинается_с", "starts_with"]),
+    ("ends_with", &["заканчивается_на", "ends_with"]),
     ("contains", &["содержит", "contains"]),
     ("avg", &["среднее", "avg", "average"]),
     ("sum", &["сумма", "sum"]),

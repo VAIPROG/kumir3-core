@@ -19,17 +19,16 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
                 .unwrap_or_else(|e| library_error(symbol, &e.msg())),
             ("pow", [a, b]) => shared::math::MathOperators::pow(a.clone(), b.clone(), false)
                 .unwrap_or_else(|e| library_error(symbol, &e.msg())),
-            ("contains", [Text(s), Text(part)]) => Value::from(s.contains(part)),
-            ("contains", [Array(items), value]) => Value::from(items.contains(value)),
+            ("is_number", [x]) => Value::Boolean(x.is_number()),
+            ("is_string", [x]) => Value::Boolean(x.is_string()),
+            ("is_array", [x]) => Value::Boolean(x.is_array()),
+            ("type_of", [x]) => Text(x.builtin_type_name().to_owned()),
             ("array_len", [Array(items)]) => Value::from(items.len() as i64),
             ("empty", [Text(s)]) => Value::from(s.is_empty()),
             ("reverse", [Text(s)]) => Text(Strings::reverse(s)),
             ("unique", [Array(items)]) => shared::collections::unique(items),
-            ("occurrences", [Array(items), value]) => Value::from(shared::collections::occurrences(items, value)),
-            ("occurrences", [Text(s), Text(t)]) => Value::from(shared::collections::text_occurrences(s, t)),
             ("sort", [Array(items)]) => shared::collections::sorted(items),
             ("reverse", [Array(items)]) => Array(items.iter().rev().cloned().collect()),
-            ("index_of", [Array(items), value]) => Value::from(shared::collections::index_of(items, value)),
             ("first" | "last", [Text(s)]) => {
                 let ch = if name == "first" { s.chars().next() } else { s.chars().next_back() };
                 Char(ch.unwrap_or_else(|| library_error(symbol, "Строка пуста")))
@@ -58,7 +57,6 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
             ("ord", [Text(s)]) if s.chars().count() == 1 => Value::from(s.chars().next().unwrap() as i64),
             ("substring", [Text(s), i]) => checked(Strings::substring(s, integer(i), i64::MAX)),
             ("substring", [Text(s), i, n]) => checked(Strings::substring(s, integer(i), integer(n))),
-            ("position" | "index_of", [Text(s), Text(t)]) => Value::from(shared::collections::position(s, t)),
             ("upper", [Text(s)]) => Text(s.to_uppercase()),
             ("lower", [Text(s)]) => Text(s.to_lowercase()),
             ("trim", [Text(s)]) => Text(s.trim().to_owned()),

@@ -23,6 +23,8 @@ CASES = {
     "обрезать": ('" ёж "', "ёж"),
     "заменить": ('"ёж", "ж", "л"', "ёл"),
     "разделить": ('"ё,ж", ","', "[ё, ж]"),
+    "начинается_с": ('"ёж", "ё"', "да"),
+    "заканчивается_на": ('"ёж", "ё"', "нет"),
     "соединить": ('["ё", "ж"], "-"', "ё-ж"),
 }
 
@@ -45,7 +47,7 @@ def check(interpreter, compiler):
                 call = f"длина({call})"
             lines.append(f"    вывод {call}")
             expected.append(result)
-    if not seen.issuperset(CASES) or len(seen) != 51:
+    if not seen.issuperset(CASES) or len(seen) != 55:
         raise ValueError("Check the spelling count and cases against KITE 16 §4")
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "aliases.kum"

@@ -34,6 +34,10 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
         ("@core::asin", &["asin", "arcsin"][..]),
         ("@core::acos", &["acos", "arccos"][..]),
         ("@core::pow", &["pow", "степень"][..]),
+        ("@core::is_number", &["это_число", "is_number"][..]),
+        ("@core::is_string", &["это_строка", "is_string"][..]),
+        ("@core::is_array", &["это_массив", "is_array"][..]),
+        ("@core::type_of", &["тип", "typeof", "type_of"][..]),
         ("@core::chr", &["символ", "chr"][..]),
         ("@core::ord", &["код", "ord", "code"][..]),
         (
@@ -119,10 +123,17 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         return match (builtin, args) {
             ("asin" | "acos", [x]) if x.is_numeric() => Ok(IrType::Float),
             ("pow", [base, exp]) if base.is_numeric() && exp.is_numeric() => Ok(IrType::Float128),
-            ("contains", [Text, Text]) | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
-            ("contains", [Array(elem), item]) if **elem == *item => Ok(IrType::Bool),
+            ("contains" | "starts_with" | "ends_with", [Text, Text])
+            | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
+            ("contains", [Array(elem), item]) if **elem == *item || **elem == IrType::Unknown => {
+                Ok(IrType::Bool)
+            }
             ("occurrences" | "index_of", [Text, Text]) => Ok(Int),
-            ("occurrences" | "index_of", [Array(elem), item]) if **elem == *item => Ok(Int),
+            ("occurrences" | "index_of", [Array(elem), item])
+                if **elem == *item || **elem == IrType::Unknown =>
+            {
+                Ok(Int)
+            }
             ("push", [arg @ Array(elem), item]) if **elem == *item => Ok(arg.clone()),
             ("unique" | "sort", [arg @ Array(_)]) => Ok(arg.clone()),
             ("reverse", [arg @ (Array(_) | Text)]) => Ok(arg.clone()),
@@ -133,6 +144,17 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
             }
             ("sum" | "avg", [Array(elem)]) if matches!(**elem, Int | IrType::Float) => {
                 Ok(IrType::Float)
+            }
+            ("is_number" | "is_string" | "is_array" | "type_of", [arg])
+                if arg.is_numeric()
+                    || matches!(arg, IrType::Bool | Char | Text | Array(_))
+                    || *arg == buffer() =>
+            {
+                Ok(if builtin == "type_of" {
+                    Text
+                } else {
+                    IrType::Bool
+                })
             }
             ("chr", [Int]) => Ok(Char),
             ("ord", [Char | Text]) | ("position", [Text, Text]) => Ok(Int),

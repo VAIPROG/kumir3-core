@@ -103,7 +103,7 @@ impl Builtins {
                 _ => Err(RuntimeError::type_mismatch("массив", "не массив")),
             },
 
-            "contains" | "index_of" | "occurrences" => {
+            "contains" | "index_of" | "occurrences" | "starts_with" | "ends_with" => {
                 // Complex arguments can change the collection while they run.
                 // Evaluate those left-to-right with the usual snapshot semantics.
                 let evaluated;
@@ -119,6 +119,16 @@ impl Builtins {
                         (&evaluated[0], &evaluated[1])
                     }
                 };
+                if matches!(op, "starts_with" | "ends_with") {
+                    let (Value::String(text), Value::String(part)) = (collection, needle) else {
+                        return Err(RuntimeError::type_mismatch("две строки", "другой тип"));
+                    };
+                    return Ok(Some(Value::Boolean(if op == "starts_with" {
+                        text.starts_with(part)
+                    } else {
+                        text.ends_with(part)
+                    })));
+                }
                 let result = match collection {
                     Value::Array(items) if op == "occurrences" => {
                         Value::from(shared::collections::occurrences(items, needle))
