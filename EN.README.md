@@ -120,6 +120,12 @@ curl -H 'Content-Type: application/json' -d '{"message":"Hello, Astolfo!"}' http
 
 Expect `{"ok":true}` from the first request. Keep the demo on loopback. The demo reads up to 32 requests concurrently and runs Kumir handlers one at a time. It has no inbound TLS. See the [API checks](tools/check_api.py) and [Docker guide](docs/PROD.md).
 
+### Tasks on the dev branch
+
+Use `алг асинх главный` to opt in. The [FIFO example](examples/tasks/queue.kum) captures arguments at launch and waits for the second task first. The [parallel example](examples/tasks/parallel.kum) splits a sum between isolated integer algorithms. Set `KUMIR_WORKERS=2` before starting either the interpreter or the compiled binary.
+
+Both modes are experimental. Blocking I/O and waiting for a worker pause the cooperative queue. [Examples and limits](examples/tasks/README.md).
+
 ## <img src=".github/assets/emoji/kite.png" width="42" alt=""> Read the language proposals
 
 [KITE](https://vai-rice.space/kumir3-core/) documents the language in Russian. Start with the [standard library](https://vai-rice.space/kumir3-core/KITE-0016-stdlib.html#builtins-other). APPROVED means the project has accepted the design. Check individual features against your build before relying on them.

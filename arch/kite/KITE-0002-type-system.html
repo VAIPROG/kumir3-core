@@ -25,9 +25,9 @@
       <dt>Тип</dt>              <dd>Спецификация</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-stable">Active</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>1.3.0</dd>
+      <dt>Версия документа</dt> <dd>1.3.1</dd>
       <dt>Создан</dt>           <dd>2026-05-30</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-25</dd>
     </dl>
     </details>
   </header>
@@ -261,6 +261,7 @@
       <table>
         <thead><tr><th>Имя</th><th>En</th><th>Что это</th><th>Стабильность</th></tr></thead>
         <tbody>
+          <tr><td><code>авто p := запустить f()</code></td><td>Promise</td><td>В режиме задач тип выводится из вызова. Выражение <code>ждать p</code> даёт результат алгоритма.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>обещание T</code></td><td>Promise</td><td>Результат асинхронной задачи: ожидает, выполнен либо отклонён.</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
           <tr><td><code>генератор&lt;Y, R&gt;</code></td><td>Generator</td><td>Корутина, отдающая значения оператором <code>уступить</code>.</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
           <tr><td><code>канал T</code></td><td>Channel</td><td>Канал обмена значениями между задачами.</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
