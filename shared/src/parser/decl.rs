@@ -110,6 +110,7 @@ impl Parser {
             });
         }
 
+        let mut routes = std::collections::HashSet::new();
         // ── standard structured program ────────────────────────────────
         while !self.is_eof() {
             match self.peek() {
@@ -117,8 +118,32 @@ impl Parser {
                 Token::Import | Token::Use => imports.push(self.parse_import()?),
 
                 // Algorithm
-                Token::Alg => {
-                    let alg = self.parse_algorithm()?;
+                Token::Alg | Token::At => {
+                    let span = self.span();
+                    let attr = if self.match_token(&Token::At) {
+                        let name = self.expect_ident("имя декоратора")?;
+                        self.expect(&Token::LParen, "(")?;
+                        let args = self.parse_args()?;
+                        self.expect(&Token::RParen, ")")?;
+                        self.expect_eol()?;
+                        self.skip_newlines();
+                        Some(crate::types::Attribute {
+                            name: name.into(),
+                            args,
+                            span: None,
+                        })
+                    } else {
+                        None
+                    };
+                    let mut alg = self.parse_algorithm()?;
+                    if let Some(attr) = attr {
+                        alg.attributes.push(attr);
+                        let route = crate::libraries::net::web::Route::parse(&alg)
+                            .map_err(|e| ParseError::custom(e, span))?;
+                        if !routes.insert((route.method, route.path, route.parameter)) {
+                            return Err(ParseError::custom("Повторный маршрут HTTP", span).into());
+                        }
+                    }
                     if alg.name.is_empty() || alg.name.as_ref() == "главный" {
                         main = Some(alg);
                     } else {
@@ -176,6 +201,26 @@ impl Parser {
             }
         }
 
+        if !routes.is_empty() {
+            let mut names = std::collections::HashMap::new();
+            for alg in &algorithms {
+                let decorated = !alg.attributes.is_empty();
+                if let Some(previous) = names.insert(&alg.name, decorated)
+                    && (previous || decorated)
+                {
+                    return Err(ParseError::custom(
+                        "Имя обработчика HTTP должно быть уникальным",
+                        self.span(),
+                    )
+                    .into());
+                }
+            }
+        }
+        if !routes.is_empty() && !main.as_ref().is_some_and(|alg| alg.effects.is_async) {
+            return Err(
+                ParseError::custom("Для маршрутов нужен алг асинх главный", self.span()).into(),
+            );
+        }
         Ok(Program {
             imports,
             globals,

@@ -146,3 +146,24 @@ fn yield_now() {
 fn compute<T: Send+Sync+'static>(run: impl FnOnce()->T+Send+'static) -> Task<T> {
     shared::runtime::parallel::submit(run).unwrap_or_else(|err| library_error("параллельно", err))
 }
+
+#[allow(dead_code)]
+fn wait_ms<T>(task: &Task<T>, ms:i64)->bool {
+    task.wait_for::<&str>(ms,||{
+        let Some(run)=TASKS.with_borrow_mut(Queue::pop)? else {return Ok(false)};
+        run(&mut ());
+        Ok(true)
+    }).unwrap_or_else(|err|library_error("ждать_до",err))
+}
+
+#[allow(dead_code)]
+fn receive_int(id:i64)->i64{
+    loop {
+        if let Some(value)=TASKS.with_borrow_mut(|q|q.channels.receive(id))
+            .unwrap_or_else(|err|library_error("канал",err)){return value;}
+        let run=TASKS.with_borrow_mut(Queue::pop)
+            .unwrap_or_else(|err|library_error("канал",err))
+            .unwrap_or_else(||library_error("канал","Нет отправителя для пустого канала"));
+        run(&mut ());
+    }
+}

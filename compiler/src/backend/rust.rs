@@ -313,7 +313,23 @@ impl RustBackend {
 
         // Генерируем функции
         let checker = TypeChecker::new();
-        let mut needs_runtime = false;
+        let mut needs_runtime = !module.routes.is_empty();
+        if !module.routes.is_empty() {
+            code.push_str("fn make_router()->shared::libraries::net::web::Router{\n    let mut router=shared::libraries::net::web::Router::default();\n");
+            for route in &module.routes {
+                let params = match (route.parameter, route.body) {
+                    (true, true) => "_param,_body",
+                    (true, false) => "_param",
+                    (false, true) => "_body",
+                    _ => "",
+                };
+                code.push_str(&format!(
+                    "    router.add({:?},{:?},{},|_param,_body|Ok(kumir_{}({params})));\n",
+                    route.method, route.path, route.parameter, route.algorithm
+                ));
+            }
+            code.push_str("    router\n}\n");
+        }
         for func in module.functions.values() {
             let types = checker.value_types(module, func)?;
             needs_runtime |= matches!(func.return_type, IrType::Array(_) | IrType::Float128)
@@ -753,7 +769,39 @@ impl RustBackend {
             } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
-                if func_name == "$yield" {
+                if func_name == "$web" {
+                    code.push_str(&format!("    make_router().run(&v{},v{}).unwrap_or_else(|e|library_error(\"http_запуск\",&e));\n",args[0].0,args[1].0));
+                } else if matches!(
+                    func_name.as_str(),
+                    "$timed"
+                        | "$cancel"
+                        | "$ready"
+                        | "$channel"
+                        | "$send"
+                        | "$receive"
+                        | "$size"
+                        | "$close"
+                ) {
+                    let id = args[0].0;
+                    let expr = match func_name.as_str() {
+                        "$ready" => format!("v{id}.ready()"),
+                        "$cancel" => format!("TASKS.with_borrow_mut(|q|q.cancel(&v{id}))"),
+                        "$timed" => format!("wait_ms(&v{id},v{})", args[1].0),
+                        "$channel" => format!(
+                            "TASKS.with_borrow_mut(|q|q.channels.create(v{id})).unwrap_or_else(|err|library_error(\"канал\",err))"
+                        ),
+                        "$send" => format!(
+                            "TASKS.with_borrow_mut(|q|q.channels.send(v{id},v{}))",
+                            args[1].0
+                        ),
+                        "$receive" => format!("receive_int(v{id})"),
+                        "$size" => format!("TASKS.with_borrow(|q|q.channels.len_of(v{id}))"),
+                        "$close" => format!("TASKS.with_borrow_mut(|q|q.channels.close(v{id}))"),
+                        _ => unreachable!(),
+                    };
+                    let binding = dest.map_or_else(String::new, |d| format!("let v{} = ", d.0));
+                    code.push_str(&format!("    {binding}{expr};\n"));
+                } else if func_name == "$yield" {
                     code.push_str("    yield_now();\n");
                 } else if let Some(name) = func_name
                     .strip_prefix("$spawn:")

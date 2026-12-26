@@ -15,6 +15,7 @@ fn preserve_task_calls_at_every_optimization_level() {
         for source in [
             include_str!("../../examples/tasks/queue.kum"),
             include_str!("../../examples/tasks/nested.kum"),
+            include_str!("../../examples/tasks/channels.kum"),
         ] {
             let code = generate(source, level).unwrap();
             assert!(code.contains("enqueue(move"));
@@ -60,5 +61,13 @@ fn check_isolation_before_generating_worker_calls() {
             "изолированный"
         };
         assert!(err.contains(expected), "{err}");
+    }
+}
+
+#[test]
+fn preserve_routes_at_every_optimization_level() {
+    for level in 0..=3 {
+        let code = generate(include_str!("../../examples/backend/routes.kum"), level).unwrap();
+        assert_eq!(code.matches("router.add(").count(), 4);
     }
 }

@@ -66,6 +66,23 @@ pub fn submit<T: Send + Sync + 'static>(
     WORKERS.as_ref().map_err(|e| *e)?.submit(run)
 }
 
+// Return the result to the I/O loop without blocking a reactor thread or
+// copying the response out of a multi-reader promise.
+pub(crate) fn dispatch<T: Send + 'static>(
+    run: impl FnOnce() -> T + Send + 'static,
+) -> Result<tokio::sync::oneshot::Receiver<Result<T, String>>, &'static str> {
+    let pool = WORKERS.as_ref().map_err(|e| *e)?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    pool.0
+        .try_send(Box::new(move || {
+            if !tx.is_closed() {
+                let _ = tx.send(super::tasks::capture(run));
+            }
+        }))
+        .map_err(|_| "Очередь вычислений заполнена")?;
+    Ok(rx)
+}
+
 pub fn is_intrinsic(name: &str) -> bool {
     matches!(name, "параллельно" | "parallel")
 }

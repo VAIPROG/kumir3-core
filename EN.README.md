@@ -122,6 +122,8 @@ Expect `{"ok":true}` from the first request. The network worker serves this publ
 
 ### Tasks on the dev branch
 
+Try the experimental [HTTP routes](examples/backend/routes.kum) with `@get("/hello/{имя}")`. Run the example and open `http://127.0.0.1:8080/hello/Astolfo`. Handlers accept strings and return a single isolated string expression. The [channel example](examples/tasks/channels.kum) covers cancellation, polling and bounded integer queues.
+
 Use `алг асинх главный` to opt in. The [FIFO example](examples/tasks/queue.kum) captures arguments at launch and waits for the second task first. The [parallel example](examples/tasks/parallel.kum) splits a sum between isolated integer algorithms. Set `KUMIR_WORKERS=2` before starting either the interpreter or the compiled binary.
 
 Both modes are experimental. Blocking I/O and waiting for a worker pause the cooperative queue. [Examples and limits](examples/tasks/README.md).

@@ -386,7 +386,7 @@ impl TypeChecker {
                     if args.iter().any(|v| lookup(v) == IrType::Void) {
                         return Err("У процедуры нет результата".into());
                     }
-                    if func.0 != "$await"
+                    if !matches!(func.0.as_str(), "$await" | "$timed" | "$cancel" | "$ready")
                         && args.iter().any(|v| matches!(lookup(v), IrType::Promise(_)))
                     {
                         return Err("Для получения значения задачи используйте ждать".into());
@@ -396,6 +396,29 @@ impl TypeChecker {
                         .strip_prefix("$spawn:")
                         .or_else(|| func.0.strip_prefix("$cpu:"));
                     let result = match spawn.unwrap_or(&func.0) {
+                        "$web" => {
+                            if module.routes.is_empty() {
+                                return Err("Нет маршрутов HTTP".into());
+                            }
+                            if !matches!(args.as_slice(),[addr,limit] if lookup(addr)==IrType::String && lookup(limit)==IrType::Int)
+                            {
+                                return Err("http_запуск требует адрес и лимит".into());
+                            }
+                            IrType::Void
+                        }
+                        op @ ("$timed" | "$cancel" | "$ready" | "$channel" | "$send"
+                        | "$receive" | "$size" | "$close") => {
+                            let params = args.iter().map(lookup).collect::<Vec<_>>();
+                            use IrType::{Bool, Int, Promise};
+                            match (op, params.as_slice()) {
+                                ("$timed", [Promise(_), Int])
+                                | ("$cancel" | "$ready", [Promise(_)])
+                                | ("$send", [Int, Int])
+                                | ("$close", [Int]) => Bool,
+                                ("$channel" | "$size" | "$receive", [Int]) => Int,
+                                _ => return Err(format!("Неверные аргументы операции задач {op}")),
+                            }
+                        }
                         "$yield" => IrType::Void,
                         "$await" => match lookup(&args[0]) {
                             IrType::Promise(inner) => *inner,

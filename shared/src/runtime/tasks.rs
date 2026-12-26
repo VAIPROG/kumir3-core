@@ -2,17 +2,23 @@
 //! user code so nested waits can drive the same queue without holding a lock.
 use std::collections::VecDeque;
 use std::sync::{
-    Arc, OnceLock,
+    Arc, Condvar, Mutex, OnceLock,
     atomic::{AtomicU64, Ordering},
 };
 
 pub const MAX_PENDING: usize = 1024;
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Debug, Default)]
+struct Control {
+    started: Mutex<bool>,
+    done: Condvar,
+}
+
 #[derive(Debug, Clone)]
 pub struct Task<T> {
     pub id: u64,
-    background: bool,
+    control: Option<Arc<Control>>,
     result: Arc<OnceLock<Result<T, String>>>,
 }
 
@@ -20,13 +26,48 @@ impl<T> Task<T> {
     /// A CPU job can finish independently. Only cooperative tasks require
     /// the caller to drive the queue when no result is available.
     pub fn result(&self) -> Result<Option<&T>, &str> {
-        let slot = if self.background {
+        let slot = if self.control.is_some() {
             Some(self.result.wait())
         } else {
             self.result.get()
         };
         slot.map(|value| value.as_ref().map_err(String::as_str))
             .transpose()
+    }
+
+    pub fn ready(&self) -> bool {
+        self.result.get().is_some()
+    }
+
+    // Worker start and cancellation are serialized by the same mutex.
+    fn cancel(&self) -> bool {
+        let control = self.control.as_ref().unwrap();
+        let started = control.started.lock().unwrap();
+        if *started || self.result.set(Err("Задача отменена".into())).is_err() {
+            return false;
+        }
+        control.done.notify_all();
+        true
+    }
+
+    pub fn wait_for<E>(&self, ms: i64, mut pump: impl FnMut() -> Result<bool, E>) -> Result<bool, E>
+    where
+        E: From<&'static str>,
+    {
+        use std::time::{Duration, Instant};
+        let duration =
+            Duration::from_millis(u64::try_from(ms).map_err(|_| "Отрицательный тайм-аут")?);
+        let start = Instant::now();
+        if let Some(control) = &self.control {
+            let guard = control.started.lock().unwrap();
+            let _wait = control
+                .done
+                .wait_timeout_while(guard, duration, |_| !self.ready())
+                .unwrap();
+        } else {
+            while !self.ready() && start.elapsed() < duration && pump()? {}
+        }
+        Ok(self.ready())
     }
 
     pub(super) fn worker(
@@ -37,14 +78,25 @@ impl<T> Task<T> {
     {
         let result = Arc::new(OnceLock::new());
         let slot = result.clone();
+        let control = Arc::new(Control::default());
+        let state = control.clone();
         let work = Box::new(move || {
+            {
+                let mut started = state.started.lock().unwrap();
+                if slot.get().is_some() {
+                    return;
+                }
+                *started = true;
+            }
             let value = capture(run);
+            let _guard = state.started.lock().unwrap();
             let _ = slot.set(value);
+            state.done.notify_all();
         });
         (
             Self {
                 id: NEXT.fetch_add(1, Ordering::Relaxed),
-                background: true,
+                control: Some(control),
                 result,
             },
             work,
@@ -89,7 +141,7 @@ impl Drop for Active {
     }
 }
 
-fn capture<T>(run: impl FnOnce() -> T) -> Result<T, String> {
+pub(super) fn capture<T>(run: impl FnOnce() -> T) -> Result<T, String> {
     DEPTH.set(DEPTH.get() + 1);
     let _active = Active;
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).map_err(|payload| {
@@ -116,11 +168,17 @@ pub fn fail(message: String) -> ! {
 }
 
 type Job<C> = Box<dyn FnOnce(&mut C) + Send + Sync>;
-pub struct Queue<C>(VecDeque<Job<C>>);
+pub struct Queue<C> {
+    jobs: VecDeque<(u64, Job<C>)>,
+    pub channels: super::mailbox::Channels,
+}
 
 impl<C> Default for Queue<C> {
     fn default() -> Self {
-        Self(VecDeque::new())
+        Self {
+            jobs: VecDeque::new(),
+            channels: Default::default(),
+        }
     }
 }
 
@@ -129,29 +187,44 @@ impl<C> Queue<C> {
         &mut self,
         run: impl FnOnce(&mut C) -> T + Send + Sync + 'static,
     ) -> Result<Task<T>, &'static str> {
-        if self.0.len() >= MAX_PENDING {
+        if self.jobs.len() >= MAX_PENDING {
             return Err("Очередь задач заполнена");
         }
         let result = Arc::new(OnceLock::new());
         let slot = result.clone();
-        self.0.push_back(Box::new(move |ctx| {
-            let _ = slot.set(capture(|| run(ctx)));
-        }));
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.jobs.push_back((
+            id,
+            Box::new(move |ctx| {
+                let _ = slot.set(capture(|| run(ctx)));
+            }),
+        ));
         Ok(Task {
-            background: false,
-            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            control: None,
+            id,
             result,
         })
     }
 
+    pub fn cancel<T>(&mut self, task: &Task<T>) -> bool {
+        if task.control.is_some() {
+            return task.cancel();
+        }
+        if let Some(index) = self.jobs.iter().position(|(id, _)| *id == task.id) {
+            self.jobs.remove(index);
+            return task.result.set(Err("Задача отменена".into())).is_ok();
+        }
+        false
+    }
+
     pub fn pop(&mut self) -> Result<Option<Job<C>>, &'static str> {
-        if self.0.is_empty() {
+        if self.jobs.is_empty() {
             return Ok(None);
         }
         if DEPTH.get() >= 16 {
             return Err("Превышена глубина ожидания задач");
         }
-        Ok(self.0.pop_front())
+        Ok(self.jobs.pop_front().map(|(_, job)| job))
     }
 }
 
@@ -194,5 +267,37 @@ mod tests {
         drop(queue);
         assert!(weak.upgrade().is_none());
         assert!(pending.result().unwrap().is_none());
+    }
+
+    #[test]
+    fn cancel_before_start_and_poll() {
+        let mut queue = Queue::<()>::default();
+        let task = queue.submit(|_| 7).unwrap();
+        assert_eq!(task.wait_for::<&str>(0, || unreachable!()), Ok(false));
+        assert!(queue.cancel(&task));
+        assert!(queue.pop().unwrap().is_none());
+        assert!(!queue.cancel(&task));
+        assert!(task.result().is_err());
+        let (task, run) = Task::<i32>::worker(|| 42);
+        assert!(queue.cancel(&task));
+        run();
+        assert_eq!(task.result(), Err("Задача отменена"));
+    }
+
+    #[test]
+    fn running_worker_survives_timeout() {
+        let (started, ready) = std::sync::mpsc::channel();
+        let (release, gate) = std::sync::mpsc::channel();
+        let (task, run) = Task::worker(move || {
+            started.send(()).unwrap();
+            gate.recv().unwrap()
+        });
+        let handle = std::thread::spawn(run);
+        ready.recv().unwrap();
+        assert!(!Queue::<()>::default().cancel(&task));
+        assert_eq!(task.wait_for::<&str>(1, || unreachable!()), Ok(false));
+        release.send(42).unwrap();
+        handle.join().unwrap();
+        assert_eq!(task.result(), Ok(Some(&42)));
     }
 }

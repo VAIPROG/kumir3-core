@@ -18,6 +18,7 @@ mod tcp;
 mod transport;
 mod udp;
 mod utils;
+pub mod web;
 
 use std::sync::Arc;
 

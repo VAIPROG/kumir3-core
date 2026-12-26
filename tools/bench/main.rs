@@ -180,5 +180,16 @@ fn main() {
             );
         }
     }
+    if "routes".contains(&filter) {
+        ran = true;
+        for (i, bin) in bins.iter().enumerate() {
+            http::routes(
+                i + 1,
+                bin,
+                &root.join("examples/backend/routes.kum"),
+                runs * 10,
+            );
+        }
+    }
     assert!(ran, "no matching benchmark");
 }

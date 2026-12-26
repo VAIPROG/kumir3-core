@@ -1,0 +1,209 @@
+//! KITE 19. Compile exact routes and one trailing path parameter into two
+//! lookup tables. User algorithms execute in the bounded CPU pool.
+use crate::types::{Algorithm, Expr, ParamMode, Stmt, Token, TypeKind, Value};
+use std::{collections::HashMap, sync::Arc};
+use tokio::io::AsyncWriteExt;
+
+#[derive(Clone, Debug)]
+pub struct Route {
+    pub method: String,
+    pub path: String,
+    pub algorithm: String,
+    pub parameter: bool,
+    pub body: bool,
+}
+
+fn safe(expr: &Expr, alg: &Algorithm) -> bool {
+    match expr {
+        Expr::Literal(Value::String(_)) => true,
+        Expr::Variable(name) => alg.params.iter().any(|p| p.name.as_ref() == name),
+        Expr::BinaryOp(a, Token::Plus, b) => safe(a, alg) && safe(b, alg),
+        Expr::MethodCall {
+            object,
+            method,
+            args,
+        } => {
+            args.is_empty()
+                && matches!(
+                    method.as_str(),
+                    "обрезать" | "trim" | "верхний_регистр" | "upper" | "нижний_регистр" | "lower"
+                )
+                && safe(object, alg)
+        }
+        _ => false,
+    }
+}
+
+impl Route {
+    pub fn parse(alg: &Algorithm) -> Result<Self, String> {
+        let [attr] = alg.attributes.as_slice() else {
+            return Err("Требуется один декоратор маршрута".into());
+        };
+        let method = match attr.name.as_ref() {
+            "get" | "получить" => "GET",
+            "post" | "отправить" => "POST",
+            "put" | "заменить" => "PUT",
+            _ => return Err(format!("Неизвестный декоратор @{}", attr.name)),
+        };
+        let [Expr::Literal(Value::String(path))] = attr.args.as_slice() else {
+            return Err("Декоратору нужен строковый путь".into());
+        };
+        let (base, last) = path.rsplit_once('/').ok_or("Путь должен начинаться с /")?;
+        let param = last.strip_prefix('{').and_then(|v| v.strip_suffix('}'));
+        if !path.starts_with('/')
+            || path.len() > 2048
+            || base.contains(['{', '}'])
+            || path.contains(['?', '#'])
+            || path.chars().any(|c| c.is_control() || c.is_whitespace())
+            || (param.is_none() && last.contains(['{', '}']))
+        {
+            return Err(format!("Неверный путь {path}"));
+        }
+        let body = method != "GET";
+        if alg.effects.is_async
+            || alg.name.is_empty()
+            || alg.name.as_ref() == "главный"
+            || alg.return_type != Some(TypeKind::String)
+            || alg.params.len() != usize::from(param.is_some()) + usize::from(body)
+            || alg.params.iter().any(|p| {
+                p.type_kind != Some(TypeKind::String)
+                    || !matches!(p.mode, ParamMode::In)
+                    || p.default.is_some()
+            })
+            || param.is_some_and(|p| {
+                p != alg.params[0].name.as_ref() || body && p == alg.params[1].name.as_ref()
+            })
+        {
+            return Err(format!(
+                "{method} {path}: нужны результат лит, параметр пути с тем же именем и тело лит для POST/PUT"
+            ));
+        }
+        if alg.precondition.is_some()
+            || alg.postcondition.is_some()
+            || !matches!(alg.body.as_deref(),Some([Stmt::ResultAssign(expr)]) if safe(expr,alg))
+        {
+            return Err(format!(
+                "{path}: обработчик должен возвращать изолированное строковое выражение через знач"
+            ));
+        }
+        Ok(Self {
+            method: method.into(),
+            path: if param.is_some() {
+                base.into()
+            } else {
+                path.clone()
+            },
+            algorithm: alg.name.to_string(),
+            parameter: param.is_some(),
+            body,
+        })
+    }
+}
+
+type Handler = Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>;
+type Methods = HashMap<String, Handler>;
+#[derive(Default)]
+pub struct Router {
+    exact: HashMap<String, Methods>,
+    prefixes: HashMap<String, Methods>,
+}
+impl Router {
+    pub fn add(
+        &mut self,
+        method: &str,
+        path: &str,
+        parameter: bool,
+        handler: impl Fn(String, String) -> Result<String, String> + Send + Sync + 'static,
+    ) {
+        let map = if parameter {
+            &mut self.prefixes
+        } else {
+            &mut self.exact
+        };
+        map.entry(path.into())
+            .or_default()
+            .insert(method.into(), Arc::new(handler));
+    }
+    pub fn run(self, address: &str, limit: i64) -> Result<(), String> {
+        if self.exact.is_empty() && self.prefixes.is_empty() {
+            return Err("Нет маршрутов HTTP".into());
+        }
+        super::concurrent::run_router(address, limit, self)
+    }
+    fn lookup(&self, method: &str, target: &str) -> Result<(Handler, String), u16> {
+        let path = target.split('?').next().unwrap();
+        let (methods, param) = if let Some(methods) = self.exact.get(path) {
+            (methods, "")
+        } else {
+            let (base, last) = path
+                .rsplit_once('/')
+                .filter(|(_, s)| !s.is_empty())
+                .ok_or(404u16)?;
+            (self.prefixes.get(base).ok_or(404u16)?, last)
+        };
+        Ok((methods.get(method).ok_or(405u16)?.clone(), param.into()))
+    }
+    async fn dispatch(&self, request: super::server::Request) -> Result<String, u16> {
+        let [method, target, body] = request?;
+        let (handler, param) = self.lookup(&method, &target)?;
+        let result =
+            crate::runtime::parallel::dispatch(move || handler(param, body)).map_err(|_| 503u16)?;
+        let value = result
+            .await
+            .map_err(|_| 500u16)?
+            .map_err(|_| 500u16)?
+            .map_err(|_| 500u16)?;
+        if value.len() > 1024 * 1024 {
+            return Err(500);
+        }
+        Ok(value)
+    }
+    pub(super) async fn respond(
+        &self,
+        stream: &mut tokio::net::TcpStream,
+        request: super::server::Request,
+    ) {
+        let (status, body) = match self.dispatch(request).await {
+            Ok(value) => (200, value),
+            Err(code) => (code, String::new()),
+        };
+        let reason = super::server::reason(status);
+        let mut header = format!(
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            // Keep short responses in one write without copying large bodies.
+            if body.len() <= 4096 {
+                header.push_str(&body);
+                return stream.write_all(header.as_bytes()).await;
+            }
+            stream.write_all(header.as_bytes()).await?;
+            stream.write_all(body.as_bytes()).await
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn validate_routes_before_execution() {
+        let example = include_str!("../../../../examples/backend/routes.kum");
+        assert!(crate::parser::parse(example).is_ok());
+        for (from, to) in [
+            ("@get", "@unknown"),
+            ("{имя}", "{другое}"),
+            ("team", "{команда}"),
+            ("команда", "приветствие"),
+            ("асинх главный", "главный"),
+            ("тело.обрезать()", "окружение(тело)"),
+            ("@post", "@get"),
+        ] {
+            assert!(
+                crate::parser::parse(&example.replace(from, to)).is_err(),
+                "{to}"
+            );
+        }
+    }
+}

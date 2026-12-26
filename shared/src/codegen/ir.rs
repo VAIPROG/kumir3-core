@@ -442,6 +442,7 @@ impl IrFunction {
 /// IR-модуль (единица компиляции)
 #[derive(Debug, Clone)]
 pub struct IrModule {
+    pub routes: Vec<crate::libraries::net::web::Route>,
     pub name: String,
     pub functions: HashMap<String, IrFunction>,
     pub globals: HashMap<String, (IrType, Option<IrValue>)>,
@@ -454,6 +455,7 @@ impl IrModule {
         Self {
             name: name.to_string(),
             functions: HashMap::new(),
+            routes: Vec::new(),
             globals: HashMap::new(),
             structs: HashMap::new(),
             imports: Vec::new(),
