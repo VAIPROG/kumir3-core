@@ -43,6 +43,8 @@ impl Route {
             "get" | "получить" => "GET",
             "post" | "отправить" => "POST",
             "put" | "заменить" => "PUT",
+            "patch" | "изменить" => "PATCH",
+            "delete" | "удалить" => "DELETE",
             _ => return Err(format!("Неизвестный декоратор @{}", attr.name)),
         };
         let [Expr::Literal(Value::String(path))] = attr.args.as_slice() else {
@@ -59,7 +61,7 @@ impl Route {
         {
             return Err(format!("Неверный путь {path}"));
         }
-        let body = method != "GET";
+        let body = matches!(method, "POST" | "PUT" | "PATCH");
         if alg.effects.is_async
             || alg.name.is_empty()
             || alg.name.as_ref() == "главный"
@@ -75,7 +77,7 @@ impl Route {
             })
         {
             return Err(format!(
-                "{method} {path}: нужны результат лит, параметр пути с тем же именем и тело лит для POST/PUT"
+                "{method} {path}: нужны результат лит, параметр пути с тем же именем и тело лит для POST/PUT/PATCH"
             ));
         }
         if alg.precondition.is_some()
@@ -98,6 +100,14 @@ impl Route {
             body,
         })
     }
+}
+
+#[derive(Default)]
+struct Reply {
+    status: u16,
+    body: String,
+    head: bool,
+    allow: Option<String>,
 }
 
 type Handler = Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>;
@@ -130,7 +140,7 @@ impl Router {
         }
         super::concurrent::run_router(address, limit, self)
     }
-    fn lookup(&self, method: &str, target: &str) -> Result<(Handler, String), u16> {
+    fn lookup<'a>(&self, target: &'a str) -> Result<(&Methods, &'a str), u16> {
         let path = target.split('?').next().unwrap();
         let (methods, param) = if let Some(methods) = self.exact.get(path) {
             (methods, "")
@@ -141,11 +151,31 @@ impl Router {
                 .ok_or(404u16)?;
             (self.prefixes.get(base).ok_or(404u16)?, last)
         };
-        Ok((methods.get(method).ok_or(405u16)?.clone(), param.into()))
+        Ok((methods, param))
     }
-    async fn dispatch(&self, request: super::server::Request) -> Result<String, u16> {
+
+    async fn dispatch(&self, request: super::server::Request) -> Result<Reply, u16> {
         let [method, target, body] = request?;
-        let (handler, param) = self.lookup(&method, &target)?;
+        let (methods, param) = self.lookup(&target)?;
+        let head = method == "HEAD";
+        let key = if head { "GET" } else { &method };
+        let Some(handler) = methods.get(key).cloned() else {
+            let mut allow = vec!["OPTIONS"];
+            for key in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+                if methods.contains_key(key) {
+                    allow.push(key);
+                    if key == "GET" {
+                        allow.push("HEAD");
+                    }
+                }
+            }
+            return Ok(Reply {
+                status: if method == "OPTIONS" { 204 } else { 405 },
+                allow: Some(allow.join(", ")),
+                ..Reply::default()
+            });
+        };
+        let param = param.to_owned();
         let result =
             crate::runtime::parallel::dispatch(move || handler(param, body)).map_err(|_| 503u16)?;
         let value = result
@@ -156,26 +186,48 @@ impl Router {
         if value.len() > 1024 * 1024 {
             return Err(500);
         }
-        Ok(value)
+        Ok(Reply {
+            status: 200,
+            body: value,
+            head,
+            allow: None,
+        })
     }
     pub(super) async fn respond(
         &self,
         stream: &mut tokio::net::TcpStream,
         request: super::server::Request,
     ) {
-        let (status, body) = match self.dispatch(request).await {
-            Ok(value) => (200, value),
-            Err(code) => (code, String::new()),
-        };
+        let Reply {
+            status,
+            body,
+            head,
+            allow,
+        } = self.dispatch(request).await.unwrap_or_else(|status| Reply {
+            status,
+            ..Reply::default()
+        });
         let reason = super::server::reason(status);
-        let mut header = format!(
-            "HTTP/1.1 {status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        );
+        let mut header = String::with_capacity(160 + body.len().min(4096));
+        use std::fmt::Write;
+        write!(header, "HTTP/1.1 {status} {reason}\r\n").unwrap();
+        if let Some(methods) = allow {
+            write!(header, "Allow: {methods}\r\n").unwrap();
+        }
+        if status != 204 {
+            write!(
+                header,
+                "Content-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n",
+                body.len()
+            )
+            .unwrap();
+        }
+        header.push_str("Connection: close\r\n\r\n");
+        let body = if head { "" } else { body.as_str() };
         let _ = tokio::time::timeout(std::time::Duration::from_secs(10), async {
             // Keep short responses in one write without copying large bodies.
             if body.len() <= 4096 {
-                header.push_str(&body);
+                header.push_str(body);
                 return stream.write_all(header.as_bytes()).await;
             }
             stream.write_all(header.as_bytes()).await?;
@@ -191,7 +243,13 @@ mod tests {
     fn validate_routes_before_execution() {
         let example = include_str!("../../../../examples/backend/routes.kum");
         assert!(crate::parser::parse(example).is_ok());
+        let aliases = example
+            .replace("@delete", "@удалить")
+            .replace("@изменить", "@patch");
+        assert!(crate::parser::parse(&aliases).is_ok());
         for (from, to) in [
+            ("@изменить", "@put"),
+            ("@delete", "@patch"),
             ("@get", "@unknown"),
             ("{имя}", "{другое}"),
             ("team", "{команда}"),

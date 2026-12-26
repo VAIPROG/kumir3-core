@@ -126,6 +126,8 @@ Try the experimental [HTTP routes](examples/backend/routes.kum) with `@get("/hel
 
 Use `алг асинх главный` to opt in. The [FIFO example](examples/tasks/queue.kum) captures arguments at launch and waits for the second task first. The [parallel example](examples/tasks/parallel.kum) splits a sum between isolated integer algorithms. Set `KUMIR_WORKERS=2` before starting either the interpreter or the compiled binary.
 
+Use `@patch` for partial updates and `@delete` for deletion. Run `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` to list supported methods. The example returns text without persisting changes.
+
 Both modes are experimental. Blocking I/O and waiting for a worker pause the cooperative queue. [Examples and limits](examples/tasks/README.md).
 
 ## <img src=".github/assets/emoji/kite.png" width="42" alt=""> Read the language proposals
