@@ -97,7 +97,9 @@ name = "kumir_native"
 path = "main.rs"
 [dependencies]
 shared = {{ path = {path} }}
-[profile.dev]
+[profile.release]
+opt-level = 2
+overflow-checks = true
 debug = 0
 incremental = false
 "#
@@ -107,14 +109,14 @@ incremental = false
     fs::write(dir.join("main.rs"), code)?;
     let status = Command::new("cargo")
         .current_dir(dir)
-        .args(["build", "--quiet", "--offline", "--target-dir"])
+        .args(["build", "--release", "--quiet", "--offline", "--target-dir"])
         .arg(&cache)
         .status()?;
     if !status.success() {
         return Err(io::Error::other("Cargo не собрал программу"));
     }
     let binary = cache
-        .join("debug")
+        .join("release")
         .join(format!("kumir_native{}", std::env::consts::EXE_SUFFIX));
     fs::copy(&binary, output)?;
     fs::remove_file(binary)?;

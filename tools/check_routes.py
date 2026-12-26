@@ -15,14 +15,20 @@ def exercise_routes(command):
     env = dict(os.environ, KUMIR_BIND=f"127.0.0.1:{port}", KUMIR_WORKERS="2")
     process = subprocess.Popen(command, env=env)
 
-    def request(method, path, body, status, expected):
+    def request(method, path, body, status, expected, allow=None):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         try:
             conn.request(method, path, body=body.encode())
             response = conn.getresponse()
             data = response.read()
+            if allow is not None and response.getheader("Allow") != allow:
+                raise RuntimeError((path, response.getheader("Allow")))
+            if status == 204:
+                if response.status != 204 or data or response.getheader("Content-Length") is not None:
+                    raise RuntimeError("invalid OPTIONS response")
+                return
             if (response.status != status or data != expected.encode()
-                    or int(response.getheader("Content-Length")) != len(data)):
+                    or int(response.getheader("Content-Length")) != len(expected.encode())):
                 raise RuntimeError((method, path, response.status, data[:128]))
         finally:
             conn.close()
@@ -45,7 +51,21 @@ def exercise_routes(command):
         request("GET", "/hello/Astolfo?color=pink", "", 200, "Привет, Astolfo!")
         request("GET", "/hello/", "", 404, "")
         request("GET", "/hello/a/b", "", 404, "")
-        request("GET", "/echo", "", 405, "")
+        request("GET", "/echo", "", 405, "", "OPTIONS, POST")
+        # http.client suppresses HEAD bodies, so check the actual bytes through EOF.
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+            sock.sendall(b"HEAD /hello/Astolfo HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            with sock.makefile("rb") as stream:
+                headers, body = stream.read().split(b"\r\n\r\n", 1)
+            length = len("Привет, Astolfo!".encode())
+            if (not headers.startswith(b"HTTP/1.1 200 ") or body
+                    or f"Content-Length: {length}".encode() not in headers.split(b"\r\n")):
+                raise RuntimeError("invalid HEAD response")
+        request("OPTIONS", "/hello/team", "", 204, "", "OPTIONS, GET, HEAD")
+        request("OPTIONS", "/notes/7", "", 204, "", "OPTIONS, PUT, PATCH, DELETE")
+        request("PATCH", "/notes/7", "  тест  ", 200, "7: тест")
+        request("DELETE", "/notes/7", "", 200, "DELETE 7")
+        request("POST", "/notes/7", "", 405, "", "OPTIONS, PUT, PATCH, DELETE")
         request("POST", "/echo", "  привет!  ", 200, "привет!")
         request("POST", "/echo", "ё" * 32768, 200, "ё" * 32768)
         with ThreadPoolExecutor(max_workers=16) as pool:

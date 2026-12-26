@@ -121,7 +121,12 @@ impl Parser {
                 Token::Alg | Token::At => {
                     let span = self.span();
                     let attr = if self.match_token(&Token::At) {
-                        let name = self.expect_ident("имя декоратора")?;
+                        // Both spellings of DELETE are reserved outside decorators.
+                        let name = if self.match_token(&Token::Delete) {
+                            "delete".to_owned()
+                        } else {
+                            self.expect_ident("имя декоратора")?
+                        };
                         self.expect(&Token::LParen, "(")?;
                         let args = self.parse_args()?;
                         self.expect(&Token::RParen, ")")?;
