@@ -34,6 +34,11 @@ def exercise_routes(command):
             conn.close()
 
     def echo(i):
+        city = ("SPB", "MSK", "Paris")[i % 3]
+        guest = f"гость {i}" if i % 4 else ""
+        prefix = "Hello, " if city == "Paris" else "Привет, "
+        expected = f"{prefix}{guest} ({city})" if guest else "Представься!"
+        request("POST", f"/greet/{city}", f"  {guest}  ", 200, expected)
         text = f"заметка {i}"
         request("PUT", f"/notes/{i}", text, 200, f"{i}: {text.upper()}")
 
