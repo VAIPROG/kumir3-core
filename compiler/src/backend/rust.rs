@@ -873,7 +873,21 @@ impl RustBackend {
             } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
-                if func_name == "$web" {
+                if func_name.starts_with("$http.") {
+                    let d = dest.ok_or("У HTTP-выражения нет результата")?;
+                    let (status, strings) =
+                        if matches!(func_name.as_str(), "$http.json" | "$http.reply") {
+                            (format!("v{}", args[0].0), &args[1..])
+                        } else {
+                            ("200".into(), args.as_slice())
+                        };
+                    let params = strings
+                        .iter()
+                        .map(|a| format!("&v{}", a.0))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    code.push_str(&format!("    let v{} = shared::libraries::net::web::context::invoke({func_name:?},{status},&[{params}]);\n",d.0));
+                } else if func_name == "$web" {
                     code.push_str(&format!("    make_router().run(&v{},v{}).unwrap_or_else(|e|library_error(\"http_запуск\",&e));\n",args[0].0,args[1].0));
                 } else if matches!(
                     func_name.as_str(),

@@ -53,6 +53,7 @@ pub struct AstToIr {
     var_map: HashMap<String, VarId>,
     imports: HashMap<String, String>,
     task_mode: bool,
+    route: bool,
     isolated: HashSet<String>,
     async_names: HashSet<String>,
     outputs: HashMap<String, Vec<usize>>,
@@ -70,6 +71,7 @@ impl AstToIr {
             var_map: HashMap::new(),
             imports: HashMap::new(),
             task_mode: false,
+            route: false,
             isolated: HashSet::new(),
             async_names: HashSet::new(),
             outputs: HashMap::new(),
@@ -135,6 +137,7 @@ impl AstToIr {
 
     /// Конвертирует алгоритм в IR функцию.
     fn convert_algorithm(&mut self, alg: &Algorithm) -> Result<IrFunction, String> {
+        self.route = !alg.attributes.is_empty();
         // Сбрасываем состояние для новой функции
         self.var_map.clear();
         self.constants.clear();
@@ -867,9 +870,13 @@ impl AstToIr {
             }
 
             Expr::Call(name, args)
-                if self.task_mode && shared::runtime::mailbox::intrinsic(name).is_some() =>
+                if (self.task_mode && shared::runtime::mailbox::intrinsic(name).is_some())
+                    || (self.route
+                        && shared::libraries::net::web::context::operation(name).is_some()) =>
             {
-                let op = shared::runtime::mailbox::intrinsic(name).unwrap();
+                let op = shared::runtime::mailbox::intrinsic(name)
+                    .or_else(|| shared::libraries::net::web::context::operation(name))
+                    .unwrap();
                 let args = args
                     .iter()
                     .map(|expr| self.convert_expr(expr, func, block_id))

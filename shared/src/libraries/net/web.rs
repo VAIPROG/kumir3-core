@@ -1,6 +1,7 @@
 //! KITE 19. Compile exact routes and one trailing path parameter into two
 //! lookup tables. User algorithms execute in the bounded CPU pool.
-use crate::types::{Algorithm, Expr, ParamMode, Stmt, Token, TypeKind, Value};
+pub mod context;
+use crate::types::{Algorithm, Expr, Number, ParamMode, Stmt, Token, TypeKind, Value};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -21,6 +22,15 @@ fn safe(expr: &Expr, names: &HashSet<String>) -> bool {
         Expr::Literal(Value::String(_)) => true,
         Expr::Variable(name) => names.contains(name.as_str()),
         Expr::BinaryOp(a, Token::Plus, b) => safe(a, names) && safe(b, names),
+        Expr::Call(name, args) => {
+            let valid = match context::operation(name) {
+                Some("$http.header" | "$http.query" | "$http.quote") => args.len() == 1,
+                Some("$http.field" | "$http.fragment") => args.len() == 2,
+                Some("$http.object" | "$http.compose") => args.len().is_multiple_of(2),
+                _ => false,
+            };
+            valid && args.iter().all(|arg| safe(arg, names))
+        }
         Expr::MethodCall {
             object,
             method,
@@ -35,6 +45,41 @@ fn safe(expr: &Expr, names: &HashSet<String>) -> bool {
         }
         _ => false,
     }
+}
+
+// Status and headers are allowed only at the root of a result. A local
+// binding or an unselected expression must never modify the response.
+fn response(expr: &Expr, names: &HashSet<String>) -> bool {
+    if let Expr::Call(name, args) = expr {
+        match (context::operation(name), args.as_slice()) {
+            (
+                Some("$http.json" | "$http.reply"),
+                [Expr::Literal(Value::Number(Number::I64(status))), body],
+            ) => {
+                return matches!(
+                    status,
+                    200 | 201
+                        | 202
+                        | 400
+                        | 401
+                        | 403
+                        | 404
+                        | 409
+                        | 413
+                        | 415
+                        | 422
+                        | 429
+                        | 500
+                        | 503
+                ) && safe(body, names);
+            }
+            (Some("$http.with"), [reply, header, value]) => {
+                return safe(header, names) && safe(value, names) && response(reply, names);
+            }
+            _ => {}
+        }
+    }
+    safe(expr, names)
 }
 
 fn predicate(expr: &Expr, names: &HashSet<String>) -> bool {
@@ -67,7 +112,7 @@ fn isolated_block(stmts: &[Stmt], mut names: HashSet<String>) -> bool {
         }
     }
     match last {
-        Stmt::ResultAssign(expr) => safe(expr, &names),
+        Stmt::ResultAssign(expr) => response(expr, &names),
         Stmt::If {
             condition,
             then_branch,
@@ -160,6 +205,8 @@ struct Reply {
     body: String,
     head: bool,
     allow: Option<String>,
+    extra: String,
+    json: bool,
 }
 
 type Handler = Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>;
@@ -206,7 +253,11 @@ impl Router {
         Ok((methods, param))
     }
 
-    async fn dispatch(&self, request: super::server::Request) -> Result<Reply, u16> {
+    async fn dispatch(
+        &self,
+        request: super::server::Request,
+        headers: context::Headers,
+    ) -> Result<Reply, u16> {
         let [method, target, body] = request?;
         let (methods, param) = self.lookup(&target)?;
         let head = method == "HEAD";
@@ -228,37 +279,34 @@ impl Router {
             });
         };
         let param = param.to_owned();
-        let result =
-            crate::runtime::parallel::dispatch(move || handler(param, body)).map_err(|_| 503u16)?;
-        let value = result
-            .await
-            .map_err(|_| 500u16)?
-            .map_err(|_| 500u16)?
-            .map_err(|_| 500u16)?;
-        if value.len() > 1024 * 1024 {
-            return Err(500);
-        }
-        Ok(Reply {
-            status: 200,
-            body: value,
-            head,
-            allow: None,
+        let result = crate::runtime::parallel::dispatch(move || {
+            context::run(target, headers, || handler(param, body))
         })
+        .map_err(|_| 503u16)?;
+        let mut reply = result.await.map_err(|_| 500u16)?.map_err(|_| 500u16)??;
+        reply.head = head;
+        Ok(reply)
     }
     pub(super) async fn respond(
         &self,
         stream: &mut tokio::net::TcpStream,
         request: super::server::Request,
+        headers: context::Headers,
     ) {
         let Reply {
             status,
             body,
             head,
             allow,
-        } = self.dispatch(request).await.unwrap_or_else(|status| Reply {
-            status,
-            ..Reply::default()
-        });
+            json,
+            extra,
+        } = self
+            .dispatch(request, headers)
+            .await
+            .unwrap_or_else(|status| Reply {
+                status,
+                ..Reply::default()
+            });
         let reason = super::server::reason(status);
         let mut header = String::with_capacity(160 + body.len().min(4096));
         use std::fmt::Write;
@@ -266,10 +314,16 @@ impl Router {
         if let Some(methods) = allow {
             write!(header, "Allow: {methods}\r\n").unwrap();
         }
+        header.push_str(&extra);
+        let mime = if json {
+            "application/json"
+        } else {
+            "text/plain; charset=utf-8"
+        };
         if status != 204 {
             write!(
                 header,
-                "Content-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n",
+                "Content-Type: {mime}\r\nContent-Length: {}\r\n",
                 body.len()
             )
             .unwrap();
@@ -300,6 +354,9 @@ mod tests {
             .replace("@изменить", "@patch");
         assert!(crate::parser::parse(&aliases).is_ok());
         for (from, to) in [
+            ("http_json(201,", "http_json(900,"),
+            ("http_параметр(\"city\")", "http_параметр()"),
+            ("http_заголовок(\"X-Request-Id\")", "http_ответ(200, имя)"),
             ("@изменить", "@put"),
             ("@delete", "@patch"),
             ("@get", "@unknown"),

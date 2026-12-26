@@ -27,6 +27,7 @@ pub(super) type Request = Result<[String; 3], u16>;
 /// Shared incremental framing for synchronous TCP and concurrent HTTP.
 #[derive(Default)]
 pub(super) struct Frame {
+    pub(super) headers: Option<super::web::context::Headers>,
     bytes: Vec<u8>,
     head: Option<(String, String, usize)>,
 }
@@ -57,7 +58,7 @@ impl Frame {
             if end > HEADER_LIMIT {
                 return Err(431);
             }
-            self.head = Some(parse_head(&data[..end])?);
+            self.head = Some(parse_head(&data[..end], self.headers.as_mut())?);
             if fresh {
                 self.bytes.extend_from_slice(&chunk[end..]);
             } else {
@@ -77,7 +78,10 @@ impl Frame {
     }
 }
 
-fn parse_head(bytes: &[u8]) -> Result<(String, String, usize), u16> {
+fn parse_head(
+    bytes: &[u8],
+    mut captured: Option<&mut super::web::context::Headers>,
+) -> Result<(String, String, usize), u16> {
     let mut headers = [httparse::EMPTY_HEADER; 64];
     let mut req = httparse::Request::new(&mut headers);
     if req.parse(bytes).map_err(|_| 400u16)? != httparse::Status::Complete(bytes.len()) {
@@ -88,6 +92,12 @@ fn parse_head(bytes: &[u8]) -> Result<(String, String, usize), u16> {
     let mut length = None;
     let mut host = false;
     for h in req.headers.iter() {
+        if let Some(headers) = captured.as_mut() {
+            headers.push((
+                h.name.to_owned(),
+                String::from_utf8_lossy(h.value).into_owned(),
+            ));
+        }
         if h.name.eq_ignore_ascii_case("Transfer-Encoding") {
             return Err(400);
         }
@@ -156,12 +166,19 @@ pub(super) fn reason(code: u16) -> &'static str {
     match code {
         200 => "OK",
         201 => "Created",
+        202 => "Accepted",
         204 => "No Content",
         400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         408 => "Request Timeout",
+        409 => "Conflict",
         413 => "Content Too Large",
+        415 => "Unsupported Media Type",
+        422 => "Unprocessable Content",
+        429 => "Too Many Requests",
         417 => "Expectation Failed",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",

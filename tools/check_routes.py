@@ -1,6 +1,7 @@
 """Run the same HTTP route contract against CLI and standalone builds."""
 from concurrent.futures import ThreadPoolExecutor
 import http.client
+import json
 import os
 import socket
 import subprocess
@@ -33,7 +34,31 @@ def exercise_routes(command):
         finally:
             conn.close()
 
+    def profile(i, invalid=False):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            name = f'Астольфо "{i}"\\тест\nимя'
+            headers = {"Content-Type": "application/json"}
+            tag = f"req-{i}" if i % 3 else ""
+            if tag:
+                headers["x-request-ID"] = tag
+            doc = {"user": {"name": " " if invalid else f" {name} "}}
+            conn.request("POST", f"/users?city=%D0%A2+%26+{i}",
+                         json.dumps(doc, ensure_ascii=False).encode(), headers)
+            response = conn.getresponse()
+            data = response.read()
+            expected = {"error": "Нужно имя"} if invalid else {"name": name, "city": f"Т & {i}"}
+            if (response.status != (422 if invalid else 201)
+                    or response.getheader("Content-Type") != "application/json"
+                    or response.getheader("X-Request-Id") != (None if invalid else tag)
+                    or int(response.getheader("Content-Length")) != len(data)
+                    or json.loads(data) != expected):
+                raise RuntimeError((i, response.status, response.getheaders(), data[:200]))
+        finally:
+            conn.close()
+
     def echo(i):
+        profile(i, invalid=i % 5 == 0)
         city = ("SPB", "MSK", "Paris")[i % 3]
         guest = f"гость {i}" if i % 4 else ""
         prefix = "Hello, " if city == "Paris" else "Привет, "
@@ -73,6 +98,17 @@ def exercise_routes(command):
         request("POST", "/notes/7", "", 405, "", "OPTIONS, PUT, PATCH, DELETE")
         request("POST", "/echo", "  привет!  ", 200, "привет!")
         request("POST", "/echo", "ё" * 32768, 200, "ё" * 32768)
+        request("POST", "/users", "{invalid", 400, "")
+        request("GET", "/lookup", "", 400, "Нужен key")
+        request("GET", "/lookup?key=first&key=second", "", 200, "first")
+        request("GET", "/lookup?key=%GG", "", 400, "")
+        request("GET", "/lookup?key=%FF", "", 400, "")
+        for value in [True, None, [1, "ёж", False], {"a": 1}, 'a"b']:
+            request("POST", "/envelope", json.dumps({"payload": value}), 200,
+                    json.dumps({"data": value, "ok": True, "tag": ""},
+                               separators=(",", ":"), ensure_ascii=False))
+        profile(1)
+        profile(2, invalid=True)
         with ThreadPoolExecutor(max_workers=16) as pool:
             list(pool.map(echo, range(128)))
         print("Route checks passed", command)
