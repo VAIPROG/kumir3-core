@@ -1,7 +1,10 @@
 //! KITE 19. Compile exact routes and one trailing path parameter into two
 //! lookup tables. User algorithms execute in the bounded CPU pool.
 use crate::types::{Algorithm, Expr, ParamMode, Stmt, Token, TypeKind, Value};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use tokio::io::AsyncWriteExt;
 
 #[derive(Clone, Debug)]
@@ -13,11 +16,11 @@ pub struct Route {
     pub body: bool,
 }
 
-fn safe(expr: &Expr, alg: &Algorithm) -> bool {
+fn safe(expr: &Expr, names: &HashSet<String>) -> bool {
     match expr {
         Expr::Literal(Value::String(_)) => true,
-        Expr::Variable(name) => alg.params.iter().any(|p| p.name.as_ref() == name),
-        Expr::BinaryOp(a, Token::Plus, b) => safe(a, alg) && safe(b, alg),
+        Expr::Variable(name) => names.contains(name.as_str()),
+        Expr::BinaryOp(a, Token::Plus, b) => safe(a, names) && safe(b, names),
         Expr::MethodCall {
             object,
             method,
@@ -28,7 +31,51 @@ fn safe(expr: &Expr, alg: &Algorithm) -> bool {
                     method.as_str(),
                     "обрезать" | "trim" | "верхний_регистр" | "upper" | "нижний_регистр" | "lower"
                 )
-                && safe(object, alg)
+                && safe(object, names)
+        }
+        _ => false,
+    }
+}
+
+fn predicate(expr: &Expr, names: &HashSet<String>) -> bool {
+    match expr {
+        Expr::BinaryOp(a, Token::Equal | Token::NotEqual, b) => safe(a, names) && safe(b, names),
+        Expr::BinaryOp(a, Token::And | Token::Or, b) => predicate(a, names) && predicate(b, names),
+        _ => false,
+    }
+}
+
+// Each path must end in a result. Only validated initializers introduce names,
+// and sibling branches cannot see each other's locals.
+fn isolated_block(stmts: &[Stmt], mut names: HashSet<String>) -> bool {
+    let Some((last, bindings)) = stmts.split_last() else {
+        return false;
+    };
+    for stmt in bindings {
+        let (name, init) = match stmt {
+            Stmt::VarDecl {
+                type_kind: TypeKind::String,
+                names: vars,
+                init: Some(init),
+                ..
+            } if vars.len() == 1 => (&vars[0], init),
+            Stmt::AutoVarDecl { name, init, .. } => (name, init),
+            _ => return false,
+        };
+        if !safe(init, &names) || !names.insert(name.clone()) {
+            return false;
+        }
+    }
+    match last {
+        Stmt::ResultAssign(expr) => safe(expr, &names),
+        Stmt::If {
+            condition,
+            then_branch,
+            else_branch: Some(other),
+        } => {
+            predicate(condition, &names)
+                && isolated_block(then_branch, names.clone())
+                && isolated_block(other, names)
         }
         _ => false,
     }
@@ -82,10 +129,15 @@ impl Route {
         }
         if alg.precondition.is_some()
             || alg.postcondition.is_some()
-            || !matches!(alg.body.as_deref(),Some([Stmt::ResultAssign(expr)]) if safe(expr,alg))
+            || !alg.body.as_deref().is_some_and(|body| {
+                isolated_block(
+                    body,
+                    alg.params.iter().map(|p| p.name.to_string()).collect(),
+                )
+            })
         {
             return Err(format!(
-                "{path}: обработчик должен возвращать изолированное строковое выражение через знач"
+                "{path}: допустимы локальные строки и сравнения, каждая ветвь должна завершаться строковым знач"
             ));
         }
         Ok(Self {
@@ -262,6 +314,25 @@ mod tests {
                 crate::parser::parse(&example.replace(from, to)).is_err(),
                 "{to}"
             );
+        }
+    }
+
+    #[test]
+    fn reject_incomplete_or_nonlocal_paths() {
+        let example = include_str!("../../../../examples/backend/routes.kum").replace("\r\n", "\n");
+        for (from, to) in [
+            ("лит гость :=", "лит тело :="),
+            ("лит гость :=", "лит гость := гость +"),
+            ("если гость =", "если чужой ="),
+            ("если гость =", "если окружение(гость) ="),
+            ("знач := \"Представься!\"", "знач := адресат"),
+            ("знач := \"Представься!\"", "вывод гость"),
+            ("иначе\n            знач := \"Hello, \" + адресат", ""),
+            ("авто адресат :=", "авто адресат := чужой +"),
+        ] {
+            let source = example.replace(from, to);
+            assert_ne!(source, example);
+            assert!(crate::parser::parse(&source).is_err(), "{from} -> {to}");
         }
     }
 }
