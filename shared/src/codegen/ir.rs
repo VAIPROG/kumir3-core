@@ -28,6 +28,17 @@ use std::collections::HashMap;
 pub enum IrType {
     /// Целое число (i64)
     Int,
+    Int8,
+    Int16,
+    Int32,
+    Int128,
+    UInt8,
+    UInt16,
+    UInt32,
+    UInt64,
+    UInt128,
+    Float32,
+
     /// Вещественное число (f64)
     Float,
     Float128,
@@ -57,6 +68,17 @@ impl IrType {
     pub fn size(&self) -> usize {
         match self {
             IrType::Int => 8,
+            IrType::Int8 => 1,
+            IrType::Int16 => 2,
+            IrType::Int32 => 4,
+            IrType::Int128 => 16,
+            IrType::UInt8 => 1,
+            IrType::UInt16 => 2,
+            IrType::UInt32 => 4,
+            IrType::UInt64 => 8,
+            IrType::UInt128 => 16,
+            IrType::Float32 => 4,
+
             IrType::Float => 8,
             IrType::Float128 => 16,
             IrType::Bool => 1,
@@ -72,9 +94,33 @@ impl IrType {
         }
     }
 
+    pub fn is_unsigned(&self) -> bool {
+        matches!(
+            self,
+            Self::UInt8 | Self::UInt16 | Self::UInt32 | Self::UInt64 | Self::UInt128
+        )
+    }
+
+    pub fn is_sized_integer(&self) -> bool {
+        matches!(
+            self,
+            Self::Int8
+                | Self::Int16
+                | Self::Int32
+                | Self::Int128
+                | Self::UInt8
+                | Self::UInt16
+                | Self::UInt32
+                | Self::UInt64
+                | Self::UInt128
+        )
+    }
+    pub fn is_integer(&self) -> bool {
+        self.is_sized_integer() || *self == Self::Int
+    }
     /// Является ли тип числовым
     pub fn is_numeric(&self) -> bool {
-        matches!(self, IrType::Int | IrType::Float | IrType::Float128)
+        self.is_integer() || matches!(self, IrType::Float32 | IrType::Float | IrType::Float128)
     }
 }
 
@@ -82,6 +128,8 @@ impl IrType {
 #[derive(Debug, Clone, PartialEq)]
 pub enum IrValue {
     Int(i64),
+    Signed(i128),
+    Unsigned(u128),
     Float(f64),
     Bool(bool),
     Char(char),

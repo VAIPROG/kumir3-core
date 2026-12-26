@@ -149,34 +149,7 @@ impl MathOperators {
     /// # Returns
     /// * `tF128` - The converted F128 value
     pub(super) fn to_f128_full(n: &Number) -> tF128 {
-        use self::Number::*;
-        match *n {
-            I8(v) => tF128::from(v as i64),
-            I16(v) => tF128::from(v as i64),
-            I32(v) => tF128::from(v as i64),
-            I64(v) => tF128::from(v),
-            I128(v) => {
-                if v >= i64::MIN as i128 && v <= i64::MAX as i128 {
-                    tF128::from(v as i64)
-                } else {
-                    tF128::from(v as f64)
-                }
-            }
-            U8(v) => tF128::from(v as u64),
-            U16(v) => tF128::from(v as u64),
-            U32(v) => tF128::from(v as u64),
-            U64(v) => tF128::from(v),
-            U128(v) => {
-                if v <= u64::MAX as u128 {
-                    tF128::from(v as u64)
-                } else {
-                    tF128::from(v as f64)
-                }
-            }
-            F32(v) => tF128::from(v),
-            F64(v) => tF128::from(v),
-            F128(v) => v,
-        }
+        n.to_f128()
     }
 
     /// Performs integer or floating-point operation with overflow handling.

@@ -113,7 +113,18 @@ fn library_type(kind: &TypeKind) -> Result<IrType, String> {
     match kind {
         TypeKind::Array(elem) if **elem == TypeKind::UInt8 => Ok(buffer()),
         TypeKind::Array(elem) if **elem == TypeKind::Int64 => Ok(integers()),
-        _ => scalar_type(kind),
+        // The library ABI still exchanges only the scalar representations
+        // supported by bind_result. A native local alone does not add an ABI.
+        _ => {
+            let ty = scalar_type(kind)?;
+            if ty.is_sized_integer() || ty == IrType::Float32 {
+                return Err(format!(
+                    "Тип библиотеки {} пока не поддерживается",
+                    kind.russian_name()
+                ));
+            }
+            Ok(ty)
+        }
     }
 }
 

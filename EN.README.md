@@ -103,6 +103,10 @@ cargo build --workspace --release --locked
 target/release/interpreter-cli examples/test_integration.kum
 ```
 
+### Numbers for contest problems
+
+Use `нат_8` for a colour channel, `нат_16` for a port and `цел_128` for large signed totals. The [numeric limits example](examples/set/widths.kum) runs in both modes. Experimental `вещ_128` converts integers directly to binary128. Decimal literals still start as binary64.
+
 ## <img src=".github/assets/emoji/exia.png" width="42" alt=""> Try the backend
 
 The [practice tracker](examples/backend) saves your checklist between runs. Start it from the repository root and open <http://127.0.0.1:8080/>. Tick a box, save, restart the server and check that the box is still ticked.

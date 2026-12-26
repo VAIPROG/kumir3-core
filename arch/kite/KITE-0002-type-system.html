@@ -25,9 +25,9 @@
       <dt>Тип</dt>              <dd>Спецификация</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-stable">Active</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>1.3.1</dd>
+      <dt>Версия документа</dt> <dd>1.4.0</dd>
       <dt>Создан</dt>           <dd>2026-05-30</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-25</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-26</dd>
     </dl>
     </details>
   </header>
@@ -103,11 +103,10 @@
     <!-- 3.1 -->
     <h3 id="chisla">3.1. Числовые типы</h3>
     <p>
-      Числовые типы поверхности языка — <code>цел</code> (знаковое целое, 64&nbsp;бита) и
-      <code>вещ</code> (вещественное, 64&nbsp;бита). Имя типа, отсутствующее в таблице ниже с
-      меткой <span class="kite-badge is-available">стабильно</span>, разбирается как имя
-      пользовательского типа: запись <code>цел_8 x</code> объявляет переменную типа с именем
-      <code>цел_8</code>.
+      Размер задаётся в битах. Без суффикса <code>цел</code>, <code>нат</code> и <code>вещ</code>
+      обозначают 64-битные типы. Метки в этой таблице относятся к объявлению локального скаляра,
+      его инициализации и чтению. Размер описывает числовое значение, без служебных полей интерпретатора.
+      Совместимость параметров библиотек определяется сигнатурами KITE 16.
     </p>
     <div class="kite-table">
       <table>
@@ -115,26 +114,29 @@
         <tbody>
           <tr><td><code>цел</code></td><td>Int64</td><td>8&nbsp;Б</td><td>≈ ±9,2·10¹⁸</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>вещ</code></td><td>Float64</td><td>8&nbsp;Б</td><td>≈ 15–16 цифр</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td><code>цел_8</code></td><td>Int8</td><td>1&nbsp;Б</td><td>−128 … 127</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>цел_16</code></td><td>Int16</td><td>2&nbsp;Б</td><td>−32&nbsp;768 … 32&nbsp;767</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>цел_32</code></td><td>Int32</td><td>4&nbsp;Б</td><td>≈ ±2,1·10⁹</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>цел_64</code></td><td>Int64</td><td>8&nbsp;Б</td><td>синоним <code>цел</code></td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>цел_128</code></td><td>Int128</td><td>16&nbsp;Б</td><td>≈ ±1,7·10³⁸</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>нат</code> / <code>нат_64</code></td><td>UInt64</td><td>8&nbsp;Б</td><td>0 … ≈1,8·10¹⁹</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>нат_8</code></td><td>UInt8</td><td>1&nbsp;Б</td><td>0 … 255</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>нат_16</code></td><td>UInt16</td><td>2&nbsp;Б</td><td>0 … 65&nbsp;535</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>нат_32</code></td><td>UInt32</td><td>4&nbsp;Б</td><td>0 … ≈4,3·10⁹</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>нат_128</code></td><td>UInt128</td><td>16&nbsp;Б</td><td>0 … ≈3,4·10³⁸</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>вещ_32</code></td><td>Float32</td><td>4&nbsp;Б</td><td>≈ 7 значащих цифр</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>вещ_64</code></td><td>Float64</td><td>8&nbsp;Б</td><td>синоним <code>вещ</code></td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>вещ_128</code></td><td>Float128</td><td>16&nbsp;Б</td><td>повышенная точность</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
+          <tr><td><code>цел_8</code></td><td>Int8</td><td>1&nbsp;Б</td><td>−128 … 127</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>цел_16</code></td><td>Int16</td><td>2&nbsp;Б</td><td>−32&nbsp;768 … 32&nbsp;767</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>цел_32</code></td><td>Int32</td><td>4&nbsp;Б</td><td>≈ ±2,1·10⁹</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>цел_64</code></td><td>Int64</td><td>8&nbsp;Б</td><td>синоним <code>цел</code></td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>цел_128</code></td><td>Int128</td><td>16&nbsp;Б</td><td>≈ ±1,7·10³⁸</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>нат</code> / <code>нат_64</code></td><td>UInt64</td><td>8&nbsp;Б</td><td>0 … ≈1,8·10¹⁹</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>нат_8</code></td><td>UInt8</td><td>1&nbsp;Б</td><td>0 … 255</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>нат_16</code></td><td>UInt16</td><td>2&nbsp;Б</td><td>0 … 65&nbsp;535</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>нат_32</code></td><td>UInt32</td><td>4&nbsp;Б</td><td>0 … ≈4,3·10⁹</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>нат_128</code></td><td>UInt128</td><td>16&nbsp;Б</td><td>0 … ≈3,4·10³⁸</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>вещ_32</code></td><td>Float32</td><td>4&nbsp;Б</td><td>≈ 7 значащих цифр</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>вещ_64</code></td><td>Float64</td><td>8&nbsp;Б</td><td>синоним <code>вещ</code></td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>вещ_128</code></td><td>Float128</td><td>16&nbsp;Б</td><td>повышенная точность</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
         </tbody>
       </table>
     </div>
     <p>
-      Назначение размерных типов: малые целые (<code>цел_8</code>, <code>цел_16</code>) экономят
-      память в таблицах; <code>цел_128</code> и <code>вещ_128</code> обслуживают криптографию,
-      точные вычисления и олимпиадные задачи.
+      Целые литералы принимают основания 10, 16 (<code>0x</code>), 8 (<code>0o</code>) и 2 (<code>0b</code>).
+      Верхняя граница записи равна 2<sup>128</sup> − 1. При записи в размерное целое проверяется
+      диапазон. Например, <code>нат_8 порт := 256</code> вызывает ошибку.
+      Вещественный литерал с точкой имеет тип <code>вещ</code>. Целые числа преобразуются
+      в <code>вещ_128</code> с округлением к ближайшему значению binary128, при равенстве расстояний
+      выбирается чётная мантисса.
     </p>
 
     <!-- 3.2 -->
@@ -425,7 +427,7 @@ y := 7 див 2           | 3    (цел)
     <a href="./index.html">Все документы</a>
 
     <span>KITE 2 · Система типов Kumir 3</span>
-    <span>Kumir3 House · 2026-12-21</span>
+    <span>Kumir3 House · 2026-12-26</span>
   </footer>
 
 </article>

@@ -1,7 +1,7 @@
 //! Formatting and parsing for [`F128`].
 
 use super::F128;
-use std::cmp::Ordering;
+
 use std::fmt::{self, Debug, Display};
 use std::str::FromStr;
 
@@ -33,6 +33,24 @@ impl Display for F128 {
         if let Some(prec) = f.precision() {
             write!(f, "{:.*}", prec, self.to_f64())
         } else {
+            let (negative, exp, mant) = self.decompose();
+            // Integer values that fit in u128 need no decimal rounding via f64.
+            if (0..128).contains(&exp) {
+                let shift = exp - Self::FRAC_BITS as i32;
+                let magnitude = if shift >= 0 {
+                    Some(mant << shift)
+                } else if mant.trailing_zeros() >= (-shift) as u32 {
+                    Some(mant >> -shift)
+                } else {
+                    None
+                };
+                if let Some(n) = magnitude {
+                    if negative {
+                        f.write_str("-")?;
+                    }
+                    return write!(f, "{n}");
+                }
+            }
             write!(f, "{}", self.to_f64())
         }
     }
@@ -164,7 +182,7 @@ impl FromStr for F128 {
             return Ok(if negative { F128::NEG_ZERO } else { F128::ZERO });
         }
 
-        let mut result = Self::from_u128(mantissa);
+        let mut result = Self::from(mantissa);
         if negative {
             result = -result;
         }
@@ -229,29 +247,6 @@ impl F128 {
         }
 
         val
-    }
-
-    fn from_u128(v: u128) -> Self {
-        if v == 0 {
-            return Self::ZERO;
-        }
-
-        let msb = 127 - v.leading_zeros() as i32;
-        let target = Self::FRAC_BITS as i32;
-
-        let (exp, mant) = match msb.cmp(&target) {
-            Ordering::Greater => {
-                let shift = (msb - target) as u32;
-                (msb, v >> shift)
-            }
-            Ordering::Less => {
-                let shift = (target - msb) as u32;
-                (msb, v << shift)
-            }
-            Ordering::Equal => (msb, v),
-        };
-
-        Self::compose(false, exp, mant)
     }
 }
 

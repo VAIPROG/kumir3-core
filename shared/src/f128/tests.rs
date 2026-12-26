@@ -609,3 +609,14 @@ fn add_one_past_i64_max_behaviour() {
     assert!(bigger > inside);
     assert!(bigger.is_finite());
 }
+
+#[test]
+fn exact_large_integers_and_ties_to_even() {
+    let threshold = 1u128 << 113;
+    for n in [0, 1, (1 << 53) + 1, u64::MAX as u128, threshold - 1] {
+        assert_eq!(F128::from(n).to_string(), n.to_string());
+    }
+    assert_eq!(F128::from(threshold + 1), F128::from(threshold));
+    assert_eq!(F128::from(threshold + 3), F128::from(threshold + 4));
+    assert_eq!(F128::from(i128::MIN).to_string(), i128::MIN.to_string());
+}

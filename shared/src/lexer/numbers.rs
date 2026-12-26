@@ -6,6 +6,13 @@
 use super::{Lexer, LexerError, LexerErrorKind, LexerResult, Position, Span, SpannedToken};
 use crate::types::Token;
 
+fn integer_literal(digits: &str, radix: u32) -> Result<Token, std::num::ParseIntError> {
+    let value = u128::from_str_radix(digits, radix)?;
+    Ok(i64::try_from(value)
+        .map(Token::IntLiteral)
+        .unwrap_or(Token::WideIntLiteral(value)))
+}
+
 impl<'a> Lexer<'a> {
     // =============================================================================
     //         SECTION: NUMBER LITERALS
@@ -67,8 +74,8 @@ impl<'a> Lexer<'a> {
                 }
             }
         } else {
-            match num_str.parse::<i64>() {
-                Ok(n) => Token::IntLiteral(n),
+            match integer_literal(&num_str, 10) {
+                Ok(token) => token,
                 Err(_) => {
                     return Err(LexerError::new(
                         LexerErrorKind::InvalidNumber,
@@ -105,9 +112,9 @@ impl<'a> Lexer<'a> {
         }
 
         let hex_str = self.slice(hex_start, self.pos).replace('_', "");
-        match i64::from_str_radix(&hex_str, 16) {
-            Ok(n) => Ok(Some(SpannedToken::new(
-                Token::IntLiteral(n),
+        match integer_literal(&hex_str, 16) {
+            Ok(token) => Ok(Some(SpannedToken::new(
+                token,
                 Span::new(start, self.position),
             ))),
             Err(_) => Err(LexerError::new(
@@ -138,9 +145,9 @@ impl<'a> Lexer<'a> {
         }
 
         let bin_str = self.slice(bin_start, self.pos).replace('_', "");
-        match i64::from_str_radix(&bin_str, 2) {
-            Ok(n) => Ok(Some(SpannedToken::new(
-                Token::IntLiteral(n),
+        match integer_literal(&bin_str, 2) {
+            Ok(token) => Ok(Some(SpannedToken::new(
+                token,
                 Span::new(start, self.position),
             ))),
             Err(_) => Err(LexerError::new(
@@ -171,9 +178,9 @@ impl<'a> Lexer<'a> {
         }
 
         let oct_str = self.slice(oct_start, self.pos).replace('_', "");
-        match i64::from_str_radix(&oct_str, 8) {
-            Ok(n) => Ok(Some(SpannedToken::new(
-                Token::IntLiteral(n),
+        match integer_literal(&oct_str, 8) {
+            Ok(token) => Ok(Some(SpannedToken::new(
+                token,
                 Span::new(start, self.position),
             ))),
             Err(_) => Err(LexerError::new(

@@ -383,17 +383,17 @@ impl Number {
     /// Converts to F128 (high precision)
     pub fn to_f128(&self) -> F128 {
         match self {
-            Number::I8(v) => F128::from(*v as f64),
-            Number::I16(v) => F128::from(*v as f64),
-            Number::I32(v) => F128::from(*v as f64),
-            Number::I64(v) => F128::from(*v as f64),
-            Number::I128(v) => F128::from(*v as f64),
-            Number::U8(v) => F128::from(*v as f64),
-            Number::U16(v) => F128::from(*v as f64),
-            Number::U32(v) => F128::from(*v as f64),
-            Number::U64(v) => F128::from(*v as f64),
-            Number::U128(v) => F128::from(*v as f64),
-            Number::F32(v) => F128::from(*v as f64),
+            Number::I8(v) => F128::from(*v),
+            Number::I16(v) => F128::from(*v),
+            Number::I32(v) => F128::from(*v),
+            Number::I64(v) => F128::from(*v),
+            Number::I128(v) => F128::from(*v),
+            Number::U8(v) => F128::from(*v),
+            Number::U16(v) => F128::from(*v),
+            Number::U32(v) => F128::from(*v),
+            Number::U64(v) => F128::from(*v),
+            Number::U128(v) => F128::from(*v),
+            Number::F32(v) => F128::from(*v),
             Number::F64(v) => F128::from(*v),
             Number::F128(v) => *v,
         }
