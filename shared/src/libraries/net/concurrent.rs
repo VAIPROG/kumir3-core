@@ -173,13 +173,23 @@ async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::
         let (mut stream, _) = listener.accept().await?;
         let delivery = delivery.clone();
         tokio::spawn(async move {
-            let request = timeout(Duration::from_secs(10), read(&mut stream))
+            let mut frame = Frame::default();
+            if matches!(&delivery, Delivery::Router(_)) {
+                frame.headers = Some(Vec::new())
+            }
+            let request = timeout(Duration::from_secs(10), read(&mut stream, &mut frame))
                 .await
                 .unwrap_or(Err(408));
             let (tx, routes) = match delivery {
                 Delivery::Queue(tx, routes) => (tx, routes),
                 Delivery::Router(router) => {
-                    router.respond(&mut stream, request).await;
+                    router
+                        .respond(
+                            &mut stream,
+                            request,
+                            frame.headers.take().unwrap_or_default(),
+                        )
+                        .await;
                     return;
                 }
             };
@@ -204,8 +214,7 @@ async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::
     }
 }
 
-async fn read(stream: &mut tokio::net::TcpStream) -> Request {
-    let mut frame = Frame::default();
+async fn read(stream: &mut tokio::net::TcpStream, frame: &mut Frame) -> Request {
     let mut buf = [0; 4096];
     loop {
         let n = stream.read(&mut buf).await.map_err(|_| 408u16)?;

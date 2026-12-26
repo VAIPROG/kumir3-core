@@ -438,6 +438,7 @@ impl TypeChecker {
                         .strip_prefix("$spawn:")
                         .or_else(|| func.0.strip_prefix("$cpu:"));
                     let result = match spawn.unwrap_or(&func.0) {
+                        op if op.starts_with("$http.") => IrType::String,
                         "$web" => {
                             if module.routes.is_empty() {
                                 return Err("Нет маршрутов HTTP".into());

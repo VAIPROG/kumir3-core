@@ -31,6 +31,33 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
+        use shared::libraries::net::web::context;
+        if name.starts_with("http_")
+            && context::active()
+            && let Some(op) = context::operation(name)
+        {
+            let (status, strings) = if matches!(op, "$http.json" | "$http.reply") {
+                let Expr::Literal(Value::Number(shared::types::Number::I64(status))) = &args[0]
+                else {
+                    return Err(RuntimeError::user_exception("Требуется код HTTP"));
+                };
+                (*status, &args[1..])
+            } else {
+                (200, args)
+            };
+            let mut values = Vec::with_capacity(strings.len());
+            for arg in strings {
+                let Value::String(v) = Self::evaluate(arg, env)? else {
+                    return Err(RuntimeError::user_exception("Требуется строка HTTP"));
+                };
+                values.push(v);
+            }
+            return Ok(Value::String(context::invoke(
+                op,
+                status,
+                &values.iter().map(String::as_str).collect::<Vec<_>>(),
+            )));
+        }
         if env.task_mode
             && let Some(op) = shared::runtime::mailbox::intrinsic(name)
         {

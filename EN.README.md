@@ -130,6 +130,8 @@ Try the experimental [HTTP routes](examples/backend/routes.kum) with `@get("/hel
 
 Use `алг асинх главный` to opt in. The [FIFO example](examples/tasks/queue.kum) captures arguments at launch and waits for the second task first. The [parallel example](examples/tasks/parallel.kum) splits a sum between isolated integer algorithms. Set `KUMIR_WORKERS=2` before starting either the interpreter or the compiled binary.
 
+Try `curl -i 'http://127.0.0.1:8080/users?city=New+York' -H 'Content-Type: application/json' -H 'X-Request-Id: prod-7' -d '{"user":{"name":"Astolfo"}}'`. The example returns JSON with status 201 and echoes the request ID. Blank names return 422 and malformed JSON returns 400. See `POST /envelope` for nested JSON values.
+
 Use `@patch` for partial updates and `@delete` for deletion. Run `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` to list supported methods. The example returns text without persisting changes.
 
 Both modes are experimental. Blocking I/O and waiting for a worker pause the cooperative queue. [Examples and limits](examples/tasks/README.md).

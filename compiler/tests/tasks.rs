@@ -68,6 +68,6 @@ fn check_isolation_before_generating_worker_calls() {
 fn preserve_routes_at_every_optimization_level() {
     for level in 0..=3 {
         let code = generate(include_str!("../../examples/backend/routes.kum"), level).unwrap();
-        assert_eq!(code.matches("router.add(").count(), 7);
+        assert_eq!(code.matches("router.add(").count(), 10);
     }
 }
