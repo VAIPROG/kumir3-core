@@ -152,8 +152,8 @@ pub(super) fn valid_mime(mime: &str) -> bool {
     !mime.is_empty() && mime.bytes().all(|b| (32..=126).contains(&b))
 }
 
-pub(super) fn respond(mut stream: &TcpStream, code: u16, mime: &str, body: &str) -> bool {
-    let reason = match code {
+pub(super) fn reason(code: u16) -> &'static str {
+    match code {
         200 => "OK",
         201 => "Created",
         204 => "No Content",
@@ -165,8 +165,12 @@ pub(super) fn respond(mut stream: &TcpStream, code: u16, mime: &str, body: &str)
         417 => "Expectation Failed",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
+        503 => "Service Unavailable",
         _ => "Response",
-    };
+    }
+}
+pub(super) fn respond(mut stream: &TcpStream, code: u16, mime: &str, body: &str) -> bool {
+    let reason = reason(code);
     let ok = if matches!(code, 204 | 304) {
         let header = format!("HTTP/1.1 {code} {reason}\r\nConnection: close\r\n\r\n");
         stream.write_all(header.as_bytes()).is_ok()

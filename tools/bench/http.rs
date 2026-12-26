@@ -80,7 +80,13 @@ fn tls(
     (local, Arc::new(client), worker)
 }
 
-pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: bool) {
+fn start_server(
+    index: usize,
+    bin: &Path,
+    source: &Path,
+    health: &[u8],
+    expected: &str,
+) -> (Server, SocketAddr) {
     let addr = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -96,7 +102,6 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
             .spawn()
             .unwrap(),
     );
-    let health = b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
     loop {
         assert!(
             process.0.try_wait().unwrap().is_none() && start.elapsed() < LIMIT,
@@ -107,7 +112,7 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
             s.write_all(health).unwrap();
             let mut answer = String::new();
             s.read_to_string(&mut answer).unwrap();
-            assert!(answer.ends_with(r#"{"ok":true}"#));
+            assert!(answer.ends_with(expected));
             break;
         }
         thread::sleep(Duration::from_millis(1));
@@ -116,6 +121,19 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
         "[{index}] HTTP first success {:.3}ms",
         start.elapsed().as_secs_f64() * 1000.
     );
+    (process, addr)
+}
+
+pub fn routes(index: usize, bin: &Path, source: &Path, runs: usize) {
+    let request = b"GET /hello/Astolfo HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    let expected = "Привет, Astolfo!";
+    let (_server, addr) = start_server(index, bin, source, request, expected);
+    burst(index, addr, "hello", request, expected, runs);
+}
+
+pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: bool) {
+    let health = b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    let (_server, addr) = start_server(index, bin, source, health, r#"{"ok":true}"#);
     let json = format!(r#"{{"message":"{}"}}"#, "ёж".repeat(1024));
     let echo = format!(
         "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",

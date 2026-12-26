@@ -78,6 +78,11 @@ impl AstToIr {
         self.isolated.clear();
         self.async_names.clear();
         for alg in program.algorithms.iter().chain(program.main.iter()) {
+            if !alg.attributes.is_empty() {
+                module
+                    .routes
+                    .push(shared::libraries::net::web::Route::parse(alg)?);
+            }
             if self.task_mode && shared::runtime::parallel::isolated(alg) {
                 self.isolated.insert(alg.name.to_string());
             }
@@ -850,6 +855,26 @@ impl AstToIr {
                 Ok(dest)
             }
 
+            Expr::Call(name, args)
+                if self.task_mode && shared::runtime::mailbox::intrinsic(name).is_some() =>
+            {
+                let op = shared::runtime::mailbox::intrinsic(name).unwrap();
+                let args = args
+                    .iter()
+                    .map(|expr| self.convert_expr(expr, func, block_id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let dest = self.alloc_var();
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::Call {
+                        dest: Some(dest),
+                        func: FuncId(op.into()),
+                        args,
+                        write_back: vec![],
+                    },
+                );
+                Ok(dest)
+            }
             Expr::Await(inner) => self.lower_wait(inner, func, block_id, false),
             Expr::Spawn(inner) if !self.task_mode => self.convert_expr(inner, func, block_id),
             Expr::Spawn(inner) => {

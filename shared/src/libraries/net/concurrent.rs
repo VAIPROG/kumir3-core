@@ -59,7 +59,7 @@ impl Server {
                 runtime.block_on(async move {
                     tokio::select! {
                         _ = shutdown => {},
-                        result = serve(listener, limit as usize, tx.clone(),registered) => {
+                        result = serve(listener, limit as usize, Delivery::Queue(tx.clone(),registered)) => {
                             if let Err(e) = result {
                                 let _ = tx.try_send(Err(e.to_string()));
                             }
@@ -132,12 +132,36 @@ impl Drop for Server {
     }
 }
 
-async fn serve(
-    listener: TcpListener,
-    limit: usize,
-    tx: mpsc::SyncSender<Result<Ready, String>>,
-    routes: Routes,
-) -> std::io::Result<()> {
+#[derive(Clone)]
+enum Delivery {
+    Queue(mpsc::SyncSender<Result<Ready, String>>, Routes),
+    Router(Arc<super::web::Router>),
+}
+
+pub(super) fn run_router(
+    address: &str,
+    limit: i64,
+    router: super::web::Router,
+) -> Result<(), String> {
+    if !(1..=256).contains(&limit) {
+        return Err("Лимит HTTP-сервера должен быть от 1 до 256".into());
+    }
+    let listener = TcpListener::bind(address).map_err(|e| e.to_string())?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(|e| e.to_string())?;
+    rt.block_on(serve(
+        listener,
+        limit as usize,
+        Delivery::Router(Arc::new(router)),
+    ))
+    .map_err(|e| e.to_string())
+}
+
+async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let slots = Arc::new(Semaphore::new(limit));
     loop {
@@ -147,12 +171,18 @@ async fn serve(
             .await
             .expect("private semaphore");
         let (mut stream, _) = listener.accept().await?;
-        let tx = tx.clone();
-        let routes = routes.clone();
+        let delivery = delivery.clone();
         tokio::spawn(async move {
             let request = timeout(Duration::from_secs(10), read(&mut stream))
                 .await
                 .unwrap_or(Err(408));
+            let (tx, routes) = match delivery {
+                Delivery::Queue(tx, routes) => (tx, routes),
+                Delivery::Router(router) => {
+                    router.respond(&mut stream, request).await;
+                    return;
+                }
+            };
             if let Ok([method, target, _]) = &request
                 && method == "GET"
             {

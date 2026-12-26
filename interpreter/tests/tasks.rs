@@ -100,3 +100,11 @@ fn rejects_excessive_wait_depth() {
         "{result:?}"
     );
 }
+
+#[test]
+fn channel_cancel_and_poll() {
+    assert_eq!(
+        output(include_str!("../../examples/tasks/channels.kum")),
+        "да\nнет\n42\nда\n42\nда"
+    );
+}

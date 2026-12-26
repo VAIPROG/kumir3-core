@@ -76,6 +76,143 @@ impl ExprEvaluator {
         })
     }
 
+    fn run_routes(args: &[Expr], env: &mut Environment) -> RuntimeResult<Value> {
+        use shared::libraries::net::web::{Route, Router};
+        let [addr, limit] = args else {
+            return Err(RuntimeError::argument_count("http_запуск", 2, args.len()));
+        };
+        let Value::String(addr) = Self::evaluate(addr, env)? else {
+            return Err(RuntimeError::user_exception("Ожидается строка адреса"));
+        };
+        let limit = Self::evaluate(limit, env)?;
+        let Value::Number(n) = limit else {
+            return Err(RuntimeError::user_exception("Ожидается целый лимит"));
+        };
+        if !n.is_integer() {
+            return Err(RuntimeError::user_exception("Ожидается целый лимит"));
+        }
+        let mut router = Router::default();
+        for name in env.algorithm_names() {
+            let alg = env.algorithm_handle(&name)?.clone();
+            if alg.attributes.is_empty() {
+                continue;
+            }
+            let route = Route::parse(&alg).map_err(RuntimeError::user_exception)?;
+            let (parameter, body) = (route.parameter, route.body);
+            router.add(&route.method, &route.path, parameter, move |param, text| {
+                let mut args = Vec::with_capacity(alg.params.len());
+                if parameter {
+                    args.push(Expr::Literal(Value::String(param)));
+                }
+                if body {
+                    args.push(Expr::Literal(Value::String(text)));
+                }
+                // Validated handlers only use their own call frame. Reuse the
+                // worker's registry after success, discard it on error or panic.
+                thread_local! {
+                    static CONTEXT: std::cell::Cell<Option<Box<Environment>>> = const { std::cell::Cell::new(None) };
+                }
+                let mut context = CONTEXT.take().unwrap_or_default();
+                match Self::call_algorithm(&alg, &args, &mut context) {
+                    Ok(Value::String(value)) => {
+                        CONTEXT.set(Some(context));
+                        Ok(value)
+                    },
+                    _ => Err("Ошибка обработчика".into()),
+                }
+            });
+        }
+        router
+            .run(&addr, n.to_i64().unwrap_or(0))
+            .map_err(RuntimeError::user_exception)?;
+        Ok(Value::Null)
+    }
+
+    pub(super) fn task_control(
+        op: &str,
+        args: &[Expr],
+        env: &mut Environment,
+    ) -> RuntimeResult<Value> {
+        if op == "$web" {
+            return Self::run_routes(args, env);
+        }
+        let count = if matches!(op, "$send" | "$timed") {
+            2
+        } else {
+            1
+        };
+        if args.len() != count {
+            return Err(RuntimeError::argument_count(op, count, args.len()));
+        }
+        let first = Self::evaluate(&args[0], env)?;
+        let int = |value: &Value| {
+            if matches!(value,Value::Number(n) if n.is_integer())
+                && let Some(n) = value.as_int()
+            {
+                return Ok(n);
+            }
+            Err(RuntimeError::user_exception("Требуется целое число"))
+        };
+        let second = if count == 2 {
+            int(&Self::evaluate(&args[1], env)?)?
+        } else {
+            0
+        };
+        if matches!(op, "$cancel" | "$timed" | "$ready") {
+            let Value::Promise { task } = first else {
+                return Err(RuntimeError::user_exception("Ожидается задача"));
+            };
+            let task = task
+                .task::<RuntimeResult<Value>>()
+                .ok_or_else(|| RuntimeError::user_exception("Чужое обещание"))?;
+            let result = match op {
+                "$cancel" => env.tasks.cancel(task),
+                "$ready" => task.ready(),
+                _ => task
+                    .wait_for::<&str>(second, || {
+                        let Some(run) = env.tasks.pop()? else {
+                            return Ok(false);
+                        };
+                        run(env);
+                        Ok(true)
+                    })
+                    .map_err(RuntimeError::user_exception)?,
+            };
+            return Ok(Value::Boolean(result));
+        }
+        let id = int(&first)?;
+        Ok(match op {
+            "$channel" => Value::int(
+                env.tasks
+                    .channels
+                    .create(id)
+                    .map_err(RuntimeError::user_exception)?,
+            ),
+            "$send" => Value::Boolean(env.tasks.channels.send(id, second)),
+            "$size" => Value::int(env.tasks.channels.len_of(id)),
+            "$close" => Value::Boolean(env.tasks.channels.close(id)),
+            "$receive" => loop {
+                if let Some(value) = env
+                    .tasks
+                    .channels
+                    .receive(id)
+                    .map_err(RuntimeError::user_exception)?
+                {
+                    break Value::int(value);
+                }
+                let run = env
+                    .tasks
+                    .pop()
+                    .map_err(RuntimeError::user_exception)?
+                    .ok_or_else(|| {
+                        RuntimeError::user_exception("Нет отправителя для пустого канала")
+                    })?;
+                run(env);
+            },
+            _ => unreachable!(),
+        })
+    }
+
     pub(crate) fn wait(inner: &Expr, env: &mut Environment) -> RuntimeResult<Value> {
         let value = Self::evaluate(inner, env)?;
         let Value::Promise { task } = value else {

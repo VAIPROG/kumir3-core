@@ -31,6 +31,11 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
+        if env.task_mode
+            && let Some(op) = shared::runtime::mailbox::intrinsic(name)
+        {
+            return Self::task_control(op, args, env);
+        }
         if env.task_mode && shared::runtime::parallel::is_intrinsic(name) {
             return Self::parallel(args, env);
         }
