@@ -111,6 +111,20 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
 
 impl TypeChecker {
     fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if target.is_sized_integer()
+            || source.is_sized_integer()
+            || *target == IrType::Float32
+            || *source == IrType::Float32
+        {
+            if target.is_integer() && source.is_integer()
+                || target.is_numeric() && !target.is_integer() && source.is_numeric()
+            {
+                return Ok(());
+            }
+            return Err(format!(
+                "Несовместимые числовые типы {target:?} и {source:?}"
+            ));
+        }
         if target != source
             && matches!(
                 (target, source),
@@ -241,6 +255,8 @@ impl TypeChecker {
                     match value {
                         IrValue::Bool(_) => IrType::Bool,
                         IrValue::Int(_) => IrType::Int,
+                        IrValue::Signed(_) => IrType::Int128,
+                        IrValue::Unsigned(_) => IrType::UInt128,
                         IrValue::Float(_) => IrType::Float,
                         IrValue::Char(_) => IrType::Char,
                         IrValue::String(_) => IrType::String,
@@ -344,6 +360,21 @@ impl TypeChecker {
                         | BinaryOp::Ge => IrType::Bool,
                         BinaryOp::Div if a.is_numeric() && b.is_numeric() => IrType::Float128,
                         BinaryOp::Div => return Err("Деление требует числовых операндов".into()),
+                        BinaryOp::Add
+                        | BinaryOp::Sub
+                        | BinaryOp::Mul
+                        | BinaryOp::IntDiv
+                        | BinaryOp::Mod
+                            if a.is_integer()
+                                && b.is_integer()
+                                && (a.is_sized_integer() || b.is_sized_integer()) =>
+                        {
+                            if a.is_unsigned() && b.is_unsigned() {
+                                IrType::UInt128
+                            } else {
+                                IrType::Int128
+                            }
+                        }
                         BinaryOp::IntDiv | BinaryOp::Mod
                             if a == IrType::Int && b == IrType::Int =>
                         {
@@ -355,7 +386,12 @@ impl TypeChecker {
                         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul
                             if a.is_numeric()
                                 && b.is_numeric()
-                                && (a == IrType::Float128 || b == IrType::Float128) =>
+                                && (a == IrType::Float128
+                                    || b == IrType::Float128
+                                    || a == IrType::Float32
+                                    || b == IrType::Float32
+                                    || a.is_sized_integer()
+                                    || b.is_sized_integer()) =>
                         {
                             IrType::Float128
                         }
@@ -376,7 +412,13 @@ impl TypeChecker {
                     }
                     (dest, IrType::Bool)
                 }
-                IrInstruction::UnaryOp { dest, operand, .. } => (dest, lookup(operand)),
+                IrInstruction::UnaryOp { dest, operand, .. } => {
+                    let ty = lookup(operand);
+                    if ty.is_unsigned() {
+                        return Err("Унарный минус требует знакового числа".into());
+                    }
+                    (dest, ty)
+                }
                 IrInstruction::Call {
                     dest,
                     func,

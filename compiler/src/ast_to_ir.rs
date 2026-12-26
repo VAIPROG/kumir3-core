@@ -22,6 +22,17 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
         TypeKind::Float64 => IrType::Float,
         TypeKind::Float128 => IrType::Float128,
         TypeKind::Int64 => IrType::Int,
+        TypeKind::Int8 => IrType::Int8,
+        TypeKind::Int16 => IrType::Int16,
+        TypeKind::Int32 => IrType::Int32,
+        TypeKind::Int128 => IrType::Int128,
+        TypeKind::UInt8 => IrType::UInt8,
+        TypeKind::UInt16 => IrType::UInt16,
+        TypeKind::UInt32 => IrType::UInt32,
+        TypeKind::UInt64 => IrType::UInt64,
+        TypeKind::UInt128 => IrType::UInt128,
+        TypeKind::Float32 => IrType::Float32,
+
         _ => {
             return Err(format!(
                 "IR: тип {} пока не поддерживается",
@@ -1103,13 +1114,14 @@ impl AstToIr {
             }
 
             Expr::Cast { expr, target_type } => {
-                let _src_var = self.convert_expr(expr, func, block_id)?;
+                let typ = scalar_type(target_type)?;
+                if !typ.is_numeric() {
+                    return Err("В нативной сборке поддержано только числовое приведение".into());
+                }
+                let src = self.convert_expr(expr, func, block_id)?;
                 let dest = self.alloc_var();
-                // TODO: реализовать приведение типов
-                func.push_to_block(
-                    block_id,
-                    IrInstruction::Comment(format!("Cast to {:?}", target_type)),
-                );
+                func.push_to_block(block_id, IrInstruction::Alloc { dest, typ });
+                func.push_to_block(block_id, IrInstruction::Store { dest, src });
                 Ok(dest)
             }
 
@@ -1176,7 +1188,11 @@ impl AstToIr {
     fn convert_value(&self, val: &Value) -> Result<IrValue, String> {
         match val {
             Value::Number(n) => {
-                // Number может быть Int или Float
+                match n {
+                    shared::types::Number::I128(i) => return Ok(IrValue::Signed(*i)),
+                    shared::types::Number::U128(i) => return Ok(IrValue::Unsigned(*i)),
+                    _ => {}
+                }
                 if n.is_integer() {
                     let i = n.to_i64().ok_or("Не удалось преобразовать в i64")?;
                     Ok(IrValue::Int(i))

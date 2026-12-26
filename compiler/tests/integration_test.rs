@@ -677,3 +677,42 @@ fn kite16_search_boundaries_and_mutating_arguments() {
         "да да\nнет нет\nда да\nда 6\nда 1 0\n1 да 0\nнет 0 0\nда 99\nнет 8\n",
     );
 }
+
+#[test]
+fn native_sized_numbers() {
+    assert_native_output(
+        "sized-numbers",
+        include_str!("../../examples/set/widths.kum"),
+        concat!(
+            "-128 32767 2147483647 9223372036854775807 170141183460469231731687303715884105727\n",
+            "255 65535 4294967295 18446744073709551615 340282366920938463463374607431768211455\n",
+            "1.25 9007199254740993\n18446744073709551614 256 1\n-127\n",
+            "-170141183460469231731687303715884105728 42 2.5 32767\n18446744073709551615 10 63\n"
+        ),
+    );
+}
+
+#[test]
+fn native_sized_stores_check_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir
+        .path()
+        .join(format!("bounds{}", std::env::consts::EXE_SUFFIX));
+    let mut compiler = Compiler::new();
+    compiler.set_opt_level(3);
+    for (ty, value) in [
+        ("цел_8", "128"),
+        ("нат_16", "-1"),
+        ("нат_64", "18446744073709551616"),
+    ] {
+        compiler
+            .compile_to_exe(
+                &format!("алг главный\nнач\n{ty} число := 0\nчисло := {value}\nвывод число\nкон\n"),
+                &exe,
+            )
+            .unwrap();
+        let out = Command::new(&exe).output().unwrap();
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("диапазона"));
+    }
+}

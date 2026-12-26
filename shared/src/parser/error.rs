@@ -469,6 +469,7 @@ pub fn describe_token(token: &Token) -> String {
         | Token::TypeIdent(name)
         | Token::ClassIdent(name)
         | Token::NamespaceIdent(name) => format!("имя «{name}»"),
+        Token::WideIntLiteral(value) => format!("число {value}"),
         Token::IntLiteral(value) => format!("число {value}"),
         Token::FloatLiteral(value) => format!("число {value}"),
         Token::StringLiteral(text) | Token::RawStringLiteral(text) => {

@@ -144,6 +144,17 @@ impl F128 {
     }
 }
 
+impl From<i128> for F128 {
+    fn from(value: i128) -> Self {
+        Self::from_uint_inner(value < 0, value.unsigned_abs())
+    }
+}
+impl From<u128> for F128 {
+    fn from(value: u128) -> Self {
+        Self::from_uint_inner(false, value)
+    }
+}
+
 impl From<i64> for F128 {
     /// `[STABLE]` Converts i64 to F128.
     fn from(value: i64) -> Self {
@@ -203,12 +214,24 @@ impl From<u8> for F128 {
 
 impl F128 {
     fn from_uint_inner(sign: bool, v: u128) -> Self {
+        if v == 0 {
+            return Self::ZERO;
+        }
         let msb = 127 - v.leading_zeros() as i32;
         let shift = Self::FRAC_BITS as i32 - msb;
         let mant = if shift >= 0 {
             v << shift
         } else {
-            v >> (-shift)
+            // Round discarded bits to nearest, ties to even.
+            let bits = -shift;
+            let high = v >> bits;
+            let half = 1u128 << (bits - 1);
+            let tail = v & ((half << 1) - 1);
+            let rounded = high + u128::from(tail > half || (tail == half && high & 1 != 0));
+            if rounded == 1u128 << (Self::FRAC_BITS + 1) {
+                return Self::compose(sign, msb + 1, rounded >> 1);
+            }
+            rounded
         };
         let exp = msb;
         Self::compose(sign, exp, mant)

@@ -209,6 +209,7 @@ pub enum Token {
     // =============================================================================
     /// Integer literal (e.g., 42, -100, 0xFF)
     IntLiteral(i64),
+    WideIntLiteral(u128),
     /// Float literal (e.g., 3.14, -0.5, 1e10)
     FloatLiteral(f64),
     /// String literal (e.g., "привет", "hello world")

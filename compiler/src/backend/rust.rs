@@ -22,6 +22,16 @@ fn checked_integer(code: &mut String, dest: VarId, expr: &str) {
 /// Представление скаляра и его начальное значение в нативном коде.
 fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
     Ok(match typ {
+        IrType::Int8 => ("i8", "0i8"),
+        IrType::Int16 => ("i16", "0i16"),
+        IrType::Int32 => ("i32", "0i32"),
+        IrType::Int128 => ("i128", "0i128"),
+        IrType::UInt8 => ("u8", "0u8"),
+        IrType::UInt16 => ("u16", "0u16"),
+        IrType::UInt32 => ("u32", "0u32"),
+        IrType::UInt64 => ("u64", "0u64"),
+        IrType::UInt128 => ("u128", "0u128"),
+        IrType::Float32 => ("f32", "0f32"),
         IrType::Int | IrType::Void => ("i64", "0i64"),
         IrType::Float => ("f64", "0f64"),
         IrType::Float128 => ("shared::f128::F128", "shared::f128::F128::ZERO"),
@@ -131,6 +141,12 @@ fn breaks_current_loop(body: &[IrInstruction]) -> bool {
 }
 
 // Comparing in f64 would round integers above 2^53 before the comparison.
+fn extended_real(left: &VarId, right: &VarId, types: &ValueTypes) -> bool {
+    matches!((types.get(left),types.get(right)),(Some(a),Some(b)) if a.is_numeric() && b.is_numeric() &&
+        !(a.is_integer() && b.is_integer()) &&
+        (a.is_sized_integer() || b.is_sized_integer() || *a==IrType::Float32 || *b==IrType::Float32))
+}
+
 fn mixed_comparison(op: &BinaryOp, left: &VarId, right: &VarId, types: &ValueTypes) -> bool {
     matches!(
         op,
@@ -178,7 +194,7 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
     body.iter().any(|i| match i {
         IrInstruction::BinaryOp {
             op, left, right, ..
-        } if mixed_comparison(op, left, right, types) => true,
+        } if mixed_comparison(op, left, right, types) || extended_real(left, right, types) => true,
         IrInstruction::BinaryOp {
             op: BinaryOp::Sub,
             left,
@@ -556,6 +572,25 @@ impl RustBackend {
 
         match instr {
             IrInstruction::Store { src, dest } => {
+                if let (Some(to), Some(from)) = (types.get(dest), types.get(src))
+                    && to != from
+                {
+                    if to.is_integer() && from.is_integer() {
+                        let ty = scalar(to)?.0;
+                        code.push_str(&format!("    v{} = <{ty} as std::convert::TryFrom<_>>::try_from(v{}).unwrap_or_else(|_|runtime_numeric_error(\"Значение вне диапазона {ty}\"));\n",dest.0,src.0));
+                        return Ok(());
+                    }
+                    if matches!(to, IrType::Float32 | IrType::Float) && from.is_numeric() {
+                        let ty = scalar(to)?.0;
+                        let conv = if *from == IrType::Float128 {
+                            ".to_f64()"
+                        } else {
+                            ""
+                        };
+                        code.push_str(&format!("    v{} = v{}{conv} as {ty};\n", dest.0, src.0));
+                        return Ok(());
+                    }
+                }
                 let cast = if types.get(dest) == Some(&IrType::Float128) {
                     ".into()"
                 } else if types.get(dest) == Some(&IrType::Float)
@@ -577,6 +612,8 @@ impl RustBackend {
             }
             IrInstruction::LoadConst { dest, value } => {
                 let val_str = match value {
+                    IrValue::Signed(i) => format!("{i}i128"),
+                    IrValue::Unsigned(i) => format!("{i}u128"),
                     IrValue::Int(i) => format!("{}i64", i),
                     IrValue::Float(f) => format!("{}f64", f),
                     IrValue::Bool(b) => b.to_string(),
@@ -614,6 +651,72 @@ impl RustBackend {
                 left,
                 right,
             } => {
+                if let (Some(a), Some(b)) = (types.get(left), types.get(right))
+                    && a.is_integer()
+                    && b.is_integer()
+                    && (a.is_sized_integer() || b.is_sized_integer())
+                    && !matches!(op, BinaryOp::Div | BinaryOp::Pow)
+                {
+                    let unsigned = a.is_unsigned() && b.is_unsigned();
+                    let widen = |id: VarId, ty: &IrType| {
+                        if unsigned {
+                            format!("u128::from(v{})", id.0)
+                        } else if *ty == IrType::UInt128 {
+                            format!(
+                                "<i128 as std::convert::TryFrom<_>>::try_from(v{}).unwrap_or_else(|_|runtime_numeric_error(\"Переполнение числа\"))",
+                                id.0
+                            )
+                        } else {
+                            format!("i128::from(v{})", id.0)
+                        }
+                    };
+                    let x = widen(*left, a);
+                    let y = widen(*right, b);
+                    let method = match op {
+                        BinaryOp::Add => Some("checked_add"),
+                        BinaryOp::Sub => Some("checked_sub"),
+                        BinaryOp::Mul => Some("checked_mul"),
+                        BinaryOp::IntDiv => Some("checked_div"),
+                        BinaryOp::Mod => Some("checked_rem"),
+                        _ => None,
+                    };
+                    if let Some(method) = method {
+                        if matches!(op, BinaryOp::IntDiv | BinaryOp::Mod) {
+                            code.push_str(&format!(
+                                "    if v{} == 0 {{runtime_numeric_error(\"Деление на ноль\")}}\n",
+                                right.0
+                            ));
+                        }
+                        checked_integer(code, *dest, &format!("{x}.{method}({y})"));
+                    } else {
+                        let cmp = match op {
+                            BinaryOp::Eq => "==",
+                            BinaryOp::Ne => "!=",
+                            BinaryOp::Lt => "<",
+                            BinaryOp::Le => "<=",
+                            BinaryOp::Gt => ">",
+                            BinaryOp::Ge => ">=",
+                            _ => return Err("Ожидается сравнение чисел".into()),
+                        };
+                        // (sign class, low bits) orders mixed signed and unsigned
+                        // operands exactly, including values above i128::MAX.
+                        let key = |id: VarId, ty: &IrType| {
+                            let positive = if ty.is_unsigned() {
+                                "true".into()
+                            } else {
+                                format!("v{} >= 0", id.0)
+                            };
+                            format!("({positive}, v{} as u128)", id.0)
+                        };
+                        code.push_str(&format!(
+                            "    let v{} = {} {cmp} {};\n",
+                            dest.0,
+                            key(*left, a),
+                            key(*right, b)
+                        ));
+                    }
+                    return Ok(());
+                }
                 if types.get(left) == Some(&IrType::Int) && types.get(right) == Some(&IrType::Int) {
                     let method = match op {
                         BinaryOp::Add => Some("checked_add"),
@@ -691,6 +794,7 @@ impl RustBackend {
                 if types.get(left) == Some(&IrType::Float128)
                     || types.get(right) == Some(&IrType::Float128)
                     || mixed_comparison(op, left, right, types)
+                    || extended_real(left, right, types)
                 {
                     code.push_str(&format!("    let v{} = shared::f128::F128::from(v{}) {op_str} shared::f128::F128::from(v{});\n",dest.0,left.0,right.0));
                     return Ok(());
@@ -702,7 +806,7 @@ impl RustBackend {
             }
             IrInstruction::UnaryOp { dest, op, operand } => {
                 let op_str = match op {
-                    UnaryOp::Neg if types.get(operand) == Some(&IrType::Int) => {
+                    UnaryOp::Neg if types.get(operand).is_some_and(IrType::is_integer) => {
                         checked_integer(code, *dest, &format!("v{}.checked_neg()", operand.0));
                         return Ok(());
                     }

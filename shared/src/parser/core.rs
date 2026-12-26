@@ -577,6 +577,7 @@ impl Parser {
         matches!(
             self.peek(),
             Token::IntLiteral(_)
+                | Token::WideIntLiteral(_)
                 | Token::FloatLiteral(_)
                 | Token::StringLiteral(_)
                 | Token::CharLiteral(_)

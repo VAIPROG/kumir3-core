@@ -198,6 +198,11 @@ impl Parser {
             Token::Minus | Token::Not => {
                 let op = self.advance().token.clone();
                 let expr = self.parse_unary_expr()?;
+                if op == Token::Minus
+                    && matches!(&expr, Expr::Literal(Value::Number(Number::U128(v))) if *v == 1u128<<127)
+                {
+                    return Ok(Expr::Literal(Value::Number(Number::I128(i128::MIN))));
+                }
                 Ok(Expr::UnaryOp(op, Box::new(expr)))
             }
 
@@ -498,6 +503,13 @@ impl Parser {
     fn parse_primary_expr(&mut self) -> ParseResult<Expr> {
         match self.peek().clone() {
             // ── Integer literal ─────────────────────────────────────
+            Token::WideIntLiteral(n) => {
+                self.advance();
+                let value = i128::try_from(n)
+                    .map(Number::I128)
+                    .unwrap_or(Number::U128(n));
+                Ok(Expr::Literal(Value::Number(value)))
+            }
             Token::IntLiteral(n) => {
                 self.advance();
                 Ok(Expr::Literal(Value::Number(Number::I64(n))))

@@ -164,8 +164,14 @@ fn test_numbers_and_hex_and_large() {
 
 #[test]
 fn test_number_errors() {
-    let r = tokenize("9999999999999999999999999999");
-    assert!(r.is_err());
+    for literal in [
+        "340282366920938463463374607431768211455",
+        "0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff",
+    ] {
+        assert_eq!(tokens_only(literal)[0], Token::WideIntLiteral(u128::MAX));
+    }
+    assert!(tokenize("340282366920938463463374607431768211456").is_err());
+    assert!(tokenize("0x1_0000_0000_0000_0000_0000_0000_0000_0000").is_err());
 
     let r2 = tokenize("1e");
     assert!(r2.is_err());
