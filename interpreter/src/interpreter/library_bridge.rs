@@ -20,6 +20,14 @@ use super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 //                        LIBRARY MANAGER
 // =============================================================================
 
+// Cache metadata with the handler so a call never rescans the library's
+// function list, splits qualified names or allocates a name on success.
+struct NativeCall {
+    handler: NativeFn,
+    required: usize,
+    total: usize,
+}
+
 /// Manages loaded libraries for the interpreter.
 pub struct LibraryManager {
     /// Loaded libraries (name -> definition).
@@ -27,7 +35,7 @@ pub struct LibraryManager {
     /// Library aliases (alias -> real name).
     aliases: HashMap<String, String>,
     /// Library functions (full name -> native handler).
-    functions: HashMap<String, NativeFn>,
+    functions: HashMap<String, NativeCall>,
     /// Function aliases (short name -> full name).
     function_aliases: HashMap<String, String>,
     /// User library loader.
@@ -126,8 +134,18 @@ impl LibraryManager {
         for func in &lib.functions {
             if let Some(handler) = &func.handler {
                 let full_name = format!("{}::{}", lib_name, func.name);
-                self.functions
-                    .insert(full_name.clone(), Arc::clone(handler));
+                self.functions.insert(
+                    full_name.clone(),
+                    NativeCall {
+                        handler: Arc::clone(handler),
+                        required: func
+                            .params
+                            .iter()
+                            .filter(|p| !p.optional && p.default.is_none())
+                            .count(),
+                        total: func.params.len(),
+                    },
+                );
 
                 self.function_aliases
                     .insert(func.name.to_string(), full_name.clone());
@@ -158,44 +176,28 @@ impl LibraryManager {
         let Some(full_name) = self.resolve_function_name(name) else {
             return Ok(None);
         };
-        let Some(handler) = self.functions.get(&full_name) else {
+        let Some(call) = self.functions.get(full_name) else {
             return Ok(None);
         };
-
-        // Argument count is checked here, not in each handler. Otherwise, an extra
-        // argument is silently ignored and a missing one yields "parameter not passed"
-        // without naming the function or its expected count.
-        if let Some(def) = self.get_function_def(&full_name) {
-            Self::check_arity(&full_name, def, args.len())?;
-        }
-
-        handler(args)
-            .map(Some)
-            .map_err(|message| Self::library_error(&full_name, message))
-    }
-
-    /// Resolves the full name `library::function` for a function name or alias.
-    fn resolve_function_name(&self, name: &str) -> Option<String> {
-        if self.functions.contains_key(name) {
-            return Some(name.to_string());
-        }
-        self.function_aliases.get(name).cloned()
-    }
-
-    /// Checks the argument count against declared parameters.
-    fn check_arity(full_name: &str, def: &LibFunctionDef, given: usize) -> RuntimeResult<()> {
-        let required = def
-            .params
-            .iter()
-            .filter(|p| !p.optional && p.default.is_none())
-            .count();
-        let total = def.params.len();
-
-        if given < required || given > total {
-            let expected = if given < required { required } else { total };
+        let given = args.len();
+        if given < call.required || given > call.total {
+            let expected = if given < call.required {
+                call.required
+            } else {
+                call.total
+            };
             return Err(RuntimeError::argument_count(full_name, expected, given));
         }
-        Ok(())
+        (call.handler)(args)
+            .map(Some)
+            .map_err(|message| Self::library_error(full_name, message))
+    }
+
+    fn resolve_function_name<'a>(&'a self, name: &'a str) -> Option<&'a str> {
+        if name.contains("::") && self.functions.contains_key(name) {
+            return Some(name);
+        }
+        self.function_aliases.get(name).map(String::as_str)
     }
 
     /// Converts a handler message into a runtime error.

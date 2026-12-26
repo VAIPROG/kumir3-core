@@ -37,33 +37,32 @@ impl Builtins {
                 Ok(Some(Value::Boolean(ExprEvaluator::is_truthy(&vals[0]))))
             }
 
-            // Type checks
+            // Inspect variables by reference so a type check never copies a table.
             "это_число" | "is_number" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                Ok(Some(Value::Boolean(vals[0].is_number())))
+                let value = Self::read_one(name, args, env)?;
+                Ok(Some(Value::Boolean(value.is_number())))
             }
 
             "это_строка" | "is_string" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                Ok(Some(Value::Boolean(vals[0].is_string())))
+                let value = Self::read_one(name, args, env)?;
+                Ok(Some(Value::Boolean(value.is_string())))
             }
 
             "это_массив" | "is_array" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                Ok(Some(Value::Boolean(vals[0].is_array())))
+                let value = Self::read_one(name, args, env)?;
+                Ok(Some(Value::Boolean(value.is_array())))
             }
 
             "это_пусто" | "is_null" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
+                let value = Self::read_one(name, args, env)?;
                 Ok(Some(Value::Boolean(
-                    vals[0].is_null() || vals[0].is_undefined(),
+                    value.is_null() || value.is_undefined(),
                 )))
             }
 
             "тип" | "type" | "typeof" | "type_of" => {
-                let vals = Self::eval_fixed(name, args, env, 1)?;
-                let type_name = Self::type_name(&vals[0]);
-                Ok(Some(Value::String(type_name)))
+                let value = Self::read_one(name, args, env)?;
+                Ok(Some(Value::String(value.builtin_type_name().to_owned())))
             }
 
             // Error construction: ошибка(message) or ошибка(message, kind)

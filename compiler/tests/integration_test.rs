@@ -645,3 +645,35 @@ fn native_powers_keep_the_fractional_part() {
         "0.5 8 -8 2\nNaN NaN\n",
     );
 }
+
+#[test]
+fn native_kite16_type_checks() {
+    assert_native_output(
+        "type-checks",
+        include_str!("../../examples/set/type_checks.kum"),
+        "да да нет\nда да нет\nда да нет\nтаб лит цел вещ лог сим\n",
+    );
+}
+
+#[test]
+fn native_type_checks_reject_missing_or_extra_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("unused.rs");
+    for call in ["это_число()", "is_array(1,2)", "is_string()", "тип(1,2)"] {
+        let source = format!("алг главный\nнач\nвывод {call}\nкон");
+        let error = Compiler::new().compile_to_rust(&source, &path).unwrap_err();
+        assert!(
+            error.contains("неподдерживаемые аргументы"),
+            "{call}: {error}"
+        );
+    }
+}
+
+#[test]
+fn kite16_search_boundaries_and_mutating_arguments() {
+    assert_native_output(
+        "search",
+        include_str!("../../examples/set/search.kum"),
+        "да да\nнет нет\nда да\nда 6\nда 1 0\n1 да 0\nнет 0 0\nда 99\nнет 8\n",
+    );
+}

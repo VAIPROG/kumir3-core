@@ -28,6 +28,43 @@ impl Number {
 }
 
 impl Value {
+    /// Public KITE 16 name for `тип`. Unlike the static type description,
+    /// collection names omit the element type and never scan their contents.
+    pub fn builtin_type_name(&self) -> &str {
+        match self {
+            Value::Number(Number::I64(_)) => "цел",
+            Value::Number(Number::F64(_)) => "вещ",
+            Value::Number(_) => "число",
+            Value::String(_) => "лит",
+            Value::Boolean(_) => "лог",
+            Value::Char(_) => "сим",
+            Value::Array(_) => "таб",
+            Value::Range { .. } => "диапазон",
+            Value::Bytes(_) => "байты",
+            Value::Pair(_, _) => "пара",
+            Value::Triple(_, _, _) => "тройка",
+            Value::Tuple(_) => "кортеж",
+            Value::Set(_) => "множество",
+            Value::Map(_) => "словарь",
+            Value::Option(_) => "опция",
+            Value::Result(_) => "результат",
+            Value::Pointer(_) => "указатель",
+            Value::Enum { .. } => "перечисление",
+            Value::Object { .. } => "объект",
+            Value::NativeObject { type_name, .. } => type_name,
+            Value::Promise { .. } => "промис",
+            Value::Reference { .. } => "ссылка",
+            Value::Lambda(_) => "лямбда",
+            Value::PartialApp { .. } => "частичное_применение",
+            Value::Generator { .. } => "генератор",
+            Value::Channel { .. } => "канал",
+            Value::Error { .. } => "ошибка",
+            Value::Type(_) => "тип",
+            Value::Null => "пусто",
+            Value::Undefined => "неопределено",
+        }
+    }
+
     /// Returns the static type descriptor for this value.
     pub fn type_kind(&self) -> TypeKind {
         match self {

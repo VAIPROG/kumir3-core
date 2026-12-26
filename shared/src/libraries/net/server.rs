@@ -2,7 +2,7 @@
 //! client sends only a byte at a time. Unsupported framing ends the connection.
 use crate::types::Value;
 use std::{
-    io::{Read, Write},
+    io::{IoSlice, Read, Write},
     net::{Shutdown, TcpStream},
     time::{Duration, Instant},
 };
@@ -35,14 +35,21 @@ impl Frame {
     pub(super) fn feed(&mut self, chunk: &[u8]) -> Result<Option<[String; 3]>, u16> {
         if self.head.is_none() {
             let offset = self.bytes.len().saturating_sub(3);
-            self.bytes.extend_from_slice(chunk);
-            let Some(pos) = self.bytes[offset..]
-                .windows(4)
-                .position(|w| w == b"\r\n\r\n")
-            else {
-                return if self.bytes.len() >= HEADER_LIMIT {
+            // Most requests fit in one read. Parse those headers in place.
+            let fresh = self.bytes.is_empty();
+            let data = if fresh {
+                chunk
+            } else {
+                self.bytes.extend_from_slice(chunk);
+                &self.bytes
+            };
+            let Some(pos) = data[offset..].windows(4).position(|w| w == b"\r\n\r\n") else {
+                return if data.len() >= HEADER_LIMIT {
                     Err(431)
                 } else {
+                    if fresh {
+                        self.bytes.extend_from_slice(chunk);
+                    }
                     Ok(None)
                 };
             };
@@ -50,8 +57,12 @@ impl Frame {
             if end > HEADER_LIMIT {
                 return Err(431);
             }
-            self.head = Some(parse_head(&self.bytes[..end])?);
-            self.bytes.drain(..end);
+            self.head = Some(parse_head(&data[..end])?);
+            if fresh {
+                self.bytes.extend_from_slice(&chunk[end..]);
+            } else {
+                self.bytes.drain(..end);
+            }
         } else {
             self.bytes.extend_from_slice(chunk);
         }
@@ -137,6 +148,10 @@ pub(super) fn deliver(stream: &TcpStream, result: Request) -> Value {
     }
 }
 
+pub(super) fn valid_mime(mime: &str) -> bool {
+    !mime.is_empty() && mime.bytes().all(|b| (32..=126).contains(&b))
+}
+
 pub(super) fn respond(mut stream: &TcpStream, code: u16, mime: &str, body: &str) -> bool {
     let reason = match code {
         200 => "OK",
@@ -152,23 +167,57 @@ pub(super) fn respond(mut stream: &TcpStream, code: u16, mime: &str, body: &str)
         500 => "Internal Server Error",
         _ => "Response",
     };
-    let mut header = format!("HTTP/1.1 {code} {reason}\r\nConnection: close\r\n");
-    if !matches!(code, 204 | 304) {
-        header.push_str(&format!(
-            "Content-Type: {mime}\r\nContent-Length: {}\r\n",
+    let ok = if matches!(code, 204 | 304) {
+        let header = format!("HTTP/1.1 {code} {reason}\r\nConnection: close\r\n\r\n");
+        stream.write_all(header.as_bytes()).is_ok()
+    } else {
+        let header = format!(
+            "HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\r\n",
             body.len()
-        ));
-    }
-    header.push_str("\r\n");
-    let ok = stream.write_all(header.as_bytes()).is_ok()
-        && (matches!(code, 204 | 304) || stream.write_all(body.as_bytes()).is_ok());
+        );
+        write_response(&mut stream, header.as_bytes(), body.as_bytes()).is_ok()
+    };
     let _ = stream.shutdown(Shutdown::Both);
     ok
+}
+
+// One scatter/gather write on the common path. Do not copy large bodies
+// or assume that the platform writes more than the first slice.
+fn write_response(out: &mut impl Write, header: &[u8], body: &[u8]) -> std::io::Result<()> {
+    let mut parts = &mut [IoSlice::new(header), IoSlice::new(body)][..];
+    while !parts.is_empty() {
+        match out.write_vectored(parts) {
+            Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
+            Ok(n) => IoSlice::advance_slices(&mut parts, n),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_writes_preserve_body_and_handle_empty_responses() {
+        struct Short(Vec<u8>);
+        impl Write for Short {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.extend_from_slice(&bytes[..bytes.len().min(2)]);
+                Ok(bytes.len().min(2))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        for body in ["", "ёж"] {
+            let mut sink = Short(Vec::new());
+            write_response(&mut sink, b"abc", body.as_bytes()).unwrap();
+            assert_eq!(sink.0, format!("abc{body}").as_bytes());
+        }
+    }
 
     #[test]
     fn every_split_preserves_the_utf8_body_and_header_boundary() {

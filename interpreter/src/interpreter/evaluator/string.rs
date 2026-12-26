@@ -53,13 +53,17 @@ impl ExprEvaluator {
             "нижний_регистр" | "to_lower" | "lower" => {
                 Ok(Value::String(s.to_lowercase()))
             }
-            "index_of" | "contains" | "occurrences" => {
+            "index_of" | "contains" | "occurrences" | "starts_with" | "ends_with" => {
                 if args.len() != 1 {
                     return Err(RuntimeError::argument_count(method, 1, args.len()));
                 }
                 let substr = evaluate(&args[0])?;
                 if let Value::String(sub) = substr {
-                    if op == "occurrences" {
+                    if op == "starts_with" {
+                        Ok(Value::Boolean(s.starts_with(&sub)))
+                    } else if op == "ends_with" {
+                        Ok(Value::Boolean(s.ends_with(&sub)))
+                    } else if op == "occurrences" {
                         Ok(Value::from(shared::collections::text_occurrences(s, &sub)))
                     } else if op == "index_of" {
                         Ok(Value::from(shared::collections::position(s, &sub)))

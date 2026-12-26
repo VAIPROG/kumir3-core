@@ -245,3 +245,27 @@ fn sorted_endpoints_match_materialized_order_and_preserve_input() {
         );
     }
 }
+
+#[test]
+fn kite16_type_checks() {
+    let output = run(include_str!("../../examples/set/type_checks.kum"));
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "да да нет\nда да нет\nда да нет\nтаб лит цел вещ лог сим\n"
+    );
+    for call in ["это_число()", "is_array(1,2)", "is_string()", "тип(1,2)"] {
+        let invalid = run(&format!("алг главный\nнач\nвывод {call}\nкон"));
+        assert!(!invalid.status.success(), "{call}");
+    }
+}
+
+#[test]
+fn kite16_search_boundaries_and_mutating_arguments() {
+    let output = run(include_str!("../../examples/set/search.kum"));
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "да да\nнет нет\nда да\nда 6\nда 1 0\n1 да 0\nнет 0 0\nда 99\nнет 8\n"
+    );
+}

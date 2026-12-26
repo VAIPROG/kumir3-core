@@ -1,4 +1,5 @@
 """Exercise the example via HTTP, either compiled or interpreted."""
+from contextlib import ExitStack
 import http.client
 import json
 import os
@@ -26,6 +27,23 @@ def check(port):
         request("GET", "/health", None, 200, {"ok": True})
 
     health()
+    # More partial clients than the old 32-slot server could serve.
+    # Complete them after health returns and verify each connection.
+    with ExitStack() as stack:
+        pending = []
+        for _ in range(96):
+            conn = stack.enter_context(socket.create_connection(("127.0.0.1", port), timeout=4))
+            conn.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n")
+            pending.append(conn)
+        health()
+        request("POST", "/echo", b'{"message":42}', 200, {"message":42})
+        for conn in pending:
+            conn.sendall(b"\r\n")
+        for conn in pending:
+            with http.client.HTTPResponse(conn) as response:
+                response.begin()
+                if response.status != 200 or json.loads(response.read()) != {"ok": True}:
+                    raise RuntimeError("incomplete burst response")
     # A complete request must finish before we release the other clients.
     with socket.create_connection(("127.0.0.1", port), timeout=4) as headers, \
          socket.create_connection(("127.0.0.1", port), timeout=4) as body:
@@ -42,7 +60,8 @@ def check(port):
         response.begin()
         if response.status != 200 or json.loads(response.read()) != {"ok": True}:
             raise RuntimeError("delayed headers failed")
-    request("GET", "/other", None, 404, {"error": "not found"})
+    for method, path in [("GET", "/other"), ("GET", "/health?test=1"), ("POST", "/health")]:
+        request(method, path, None, 404, {"error": "not found"})
     for message in ["", "привет 🦀", None, [1, True, {"x": 2}], '"\n\\']:
         obj = {"message": message}
         request("POST", "/echo", json.dumps(obj).encode(), 200, obj)
