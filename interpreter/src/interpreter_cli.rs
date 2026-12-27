@@ -40,7 +40,27 @@ fn main() {
 }
 
 fn run() {
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
+    match cli.command.take() {
+        Some(Commands::Native {
+            file,
+            level,
+            time,
+            args,
+        }) => cli::native(file, level, time || cli.time, args),
+        Some(Commands::Compile {
+            file,
+            output,
+            level,
+        }) => cli::compile(file, output, level),
+        Some(Commands::Run { file, debug, time }) => {
+            cli.file = Some(file);
+            cli.debug |= debug;
+            cli.time |= time;
+        }
+        Some(_) => cli::forward("kumir3-tui", std::env::args_os().skip(1)),
+        None => {}
+    }
 
     let file = cli.file();
 

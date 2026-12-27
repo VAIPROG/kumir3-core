@@ -75,10 +75,16 @@ One detail worth remembering when solving problems is that `части.инде�
 This guide follows `dev`. Download a [successful dev build](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev) for recent changes. Unpack it alongside your program. The interpreter runs without Rust.
 
 ```sh
-./interpreter-cli route.kum
+./kumir3-interpreter route.kum
 ```
 
-On Windows use `.\interpreter-cli.exe route.kum` in PowerShell. For an interactive terminal interface, start `interpreter-tui`.
+On Windows use `.\kumir3-interpreter.exe route.kum` in PowerShell. For an interactive terminal interface, start `kumir3-tui`.
+
+Alpha 7 used `interpreter-cli` and `interpreter-tui`. Keep the renamed tools next to `kumir3-compiler` in development builds.
+
+Start `./kumir3-interpreter repl` or `./kumir3-tui`. Enter `вывод 6 * 7`, then `.save answer.kum`. To select an existing file without executing it, use `.open answer.kum`. Press **F4** to check syntax, **F5** to interpret, **F6** to compile, **F7** to compile and run, or **F8** for session statistics. Set optimization with `.opt 2`.
+
+For a one-off native run use `./kumir3-compiler run --time answer.kum` or `./kumir3-interpreter native --time answer.kum`. Build and execution times go to stderr. The temporary executable is removed after the program exits.
 
 To produce a standalone executable, keep the bundled `runtime` directory beside the compiler. Install a system linker and the Rust version listed in `runtime/toolchain.txt`. For a kit built with 1.100.1, run
 
@@ -100,7 +106,7 @@ Only run trusted programs. Kumir code can modify files, open network connections
 git clone -b dev https://github.com/VAIPROG/kumir3-core.git
 cd kumir3-core
 cargo build --workspace --release --locked
-target/release/interpreter-cli examples/test_integration.kum
+target/release/kumir3-interpreter examples/test_integration.kum
 ```
 
 ### Numbers for contest problems
@@ -112,7 +118,7 @@ Use `нат_8` for a colour channel, `нат_16` for a port and `цел_128` for
 The [practice tracker](examples/backend) saves your checklist between runs. Start it from the repository root and open <http://127.0.0.1:8080/>. Tick a box, save, restart the server and check that the box is still ticked.
 
 ```sh
-target/release/interpreter-cli examples/backend/api.kum
+target/release/kumir3-interpreter examples/backend/api.kum
 ```
 
 From a second terminal, check the health endpoint and send a message.
@@ -137,7 +143,7 @@ The route server reuses HTTP/1.1 connections for up to 100 requests. Try `curl -
 To allow a frontend at `http://localhost:5173` and serve [OpenAPI 3.1](http://127.0.0.1:8080/openapi.json), restart the server with these environment variables. Native binaries use the same settings. Both features are off by default.
 
 ```sh
-KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/interpreter-cli examples/backend/routes.kum
+KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/kumir3-interpreter examples/backend/routes.kum
 ```
 
 Use `@patch` for partial updates and `@delete` for deletion. Run `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` to list supported methods. The example returns text without persisting changes.

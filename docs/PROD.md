@@ -12,7 +12,7 @@
 
 ```sh
 cargo build --workspace --release --locked
-python3 tools/check_api.py target/release/interpreter-cli examples/backend/api.kum
+python3 tools/check_api.py target/release/kumir3-interpreter examples/backend/api.kum
 mkdir -p target/api-image
 cp examples/backend/index.html target/api-image/
 target/release/kumir3-compiler examples/backend/api.kum -o target/api-image/api
@@ -45,7 +45,7 @@ curl -i -H 'Content-Type: application/json' --data '{"message":"привет"}' 
 Запускайте [пример маршрутов](../examples/backend/routes.kum) отдельно от файлового сервиса. Проверка сама выберет свободный порт.
 
 ```sh
-python3 tools/check_routes.py target/release/interpreter-cli examples/backend/routes.kum
+python3 tools/check_routes.py target/release/kumir3-interpreter examples/backend/routes.kum
 target/release/kumir3-compiler examples/backend/routes.kum -O 3 -o target/routes
 python3 tools/check_routes.py target/routes
 ```
@@ -57,7 +57,7 @@ python3 tools/check_routes.py target/routes
 Запустите сервер из корня проекта после сборки.
 
 ```sh
-KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/interpreter-cli examples/backend/routes.kum
+KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/kumir3-interpreter examples/backend/routes.kum
 ```
 
 Во втором терминале проверьте предварительный запрос браузера и сохраните описание API.

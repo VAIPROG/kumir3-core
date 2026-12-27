@@ -6,9 +6,22 @@
 //! cannot be tested. Keeping them separate lets us verify behavior without running
 //! the display.
 
+use super::builds::Builds;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use shared::types::Value;
-use std::time::Duration;
+use std::{
+    io::Write,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+#[derive(Default)]
+pub(super) struct Stats {
+    pub runs: u64,
+    pub errors: u64,
+    pub last: Duration,
+    pub total: Duration,
+    pub bytes: usize,
+}
 
 use crate::editor::InputLine;
 use crate::interpreter::Interpreter;
@@ -36,6 +49,12 @@ impl Panel {
 }
 
 pub(crate) struct ReplApp {
+    pub(super) stats: Stats,
+    pub(super) builds: Builds,
+    pub(super) file: Option<PathBuf>,
+    pub(super) level: u8,
+    strict: bool,
+    source: String,
     interpreter: Interpreter,
     input: InputLine,
     output: Vec<OutputLine>,
@@ -45,6 +64,7 @@ pub(crate) struct ReplApp {
     /// How many lines of output scrolled up from the end. 0 = at the end.
     scroll_back: usize,
     panel: Panel,
+    pub(super) help_offset: usize,
     show_help: bool,
     debug_mode: bool,
     should_quit: bool,
@@ -68,6 +88,12 @@ impl ReplApp {
         // text with examples. Filling it with hints would clutter what the user
         // opened the console to do.
         Self {
+            stats: Stats::default(),
+            builds: Builds::default(),
+            file: None,
+            level: 0,
+            strict: false,
+            source: String::new(),
             interpreter,
             input: InputLine::default(),
             output: Vec::new(),
@@ -76,6 +102,7 @@ impl ReplApp {
             saved_input: String::new(),
             scroll_back: 0,
             panel: Panel::Shown,
+            help_offset: 0,
             show_help: false,
             debug_mode: debug,
             should_quit: false,
@@ -122,7 +149,7 @@ impl ReplApp {
         }
 
         let code = std::mem::take(&mut self.pending);
-        self.run_code(&code);
+        self.run_code(&code, true);
     }
 
     /// Recounts how many constructs are still open after this line.
@@ -151,16 +178,30 @@ impl ReplApp {
         }
     }
 
-    fn run_code(&mut self, code: &str) {
+    fn run_code(&mut self, code: &str, interactive: bool) {
         self.interpreter.clear_output();
         // Interactive execution: text typed on one line should be visible on
         // the next line, so free statements execute in the shared scope, not
         // in a disposable frame.
-        let outcome = self.interpreter.run_interactive(code);
+        let start = Instant::now();
+        let outcome = if interactive {
+            self.interpreter.run_interactive(code)
+        } else {
+            self.interpreter.run(code)
+        };
+        self.stats.last = start.elapsed();
+        self.stats.total += self.stats.last;
+        self.stats.runs += 1;
+        if outcome.is_err() {
+            self.stats.errors += 1;
+        } else if interactive {
+            self.source.push_str(code);
+        }
 
         // Output is shown in both success and error cases: on error it indicates
         // how far execution got, making it easier to find the issue.
         let printed = self.interpreter.get_output();
+        self.stats.bytes += printed.len();
         for line in printed.lines() {
             self.output.push(OutputLine::Normal(line.to_string()));
         }
@@ -206,14 +247,31 @@ impl ReplApp {
                 say(&format!("Режим отладки: {state}"), OutputLine::System);
             }
             ".сброс" | ".reset" => {
+                self.source.clear();
+                self.file = None;
                 self.interpreter = Interpreter::new();
+                self.interpreter.set_strict(self.strict);
                 self.interpreter.set_debug_mode(self.debug_mode);
                 self.pending.clear();
                 self.depth = 0;
                 self.awaiting_body = 0;
                 say("Состояние сброшено", OutputLine::Success);
             }
-            ".загрузить" | ".load" => self.load_file(arg),
+            ".загрузить" | ".load" => self.file_action(arg, "load"),
+            ".check" | ".проверить" => self.file_action(arg, "check"),
+            ".native" | ".нативно" => self.file_action(arg, "native"),
+            ".opt" | ".оптимизация" => match arg.parse::<u8>() {
+                Ok(n @ 0..=3) => {
+                    self.level = n;
+                    say(&format!("Оптимизация -O {n}"), OutputLine::System);
+                }
+                _ => say("Укажите уровень от 0 до 3", OutputLine::Error),
+            },
+            ".run" | ".запуск" => self.file_action(arg, "run"),
+            ".open" | ".открыть" => self.file_action(arg, "open"),
+            ".compile" | ".собрать" => self.file_action(arg, "compile"),
+            ".save" | ".сохранить" => self.file_action(arg, "save"),
+            ".stats" | ".статистика" => self.report(),
 
             // Easter eggs: the console would be duller without them.
             ":q!" | ":q" | ":wq" | ":x" => {
@@ -246,22 +304,121 @@ impl ReplApp {
         }
     }
 
-    fn load_file(&mut self, path: &str) {
-        if path.is_empty() {
-            self.output.push(OutputLine::Error(
-                "Укажите файл: .загрузить путь/к/программе.kum".to_string(),
+    fn report(&mut self) {
+        let s = &self.stats;
+        let b = &self.builds;
+        for text in [
+            format!(
+                "Запусков {} · ошибок {} · вывод {} Б",
+                s.runs, s.errors, s.bytes
+            ),
+            format!(
+                "Последний {:.2?} · всего {:.2?} · среднее {:.2?}",
+                s.last,
+                s.total,
+                s.total.div_f64(s.runs.max(1) as f64)
+            ),
+            format!(
+                "Сборок {} · ошибок {} · последняя {:.2?}",
+                b.count, b.errors, b.last
+            ),
+            format!(
+                "Строк для .save {} · история {}",
+                self.source.lines().count(),
+                self.history.len()
+            ),
+        ] {
+            self.output.push(OutputLine::System(text))
+        }
+    }
+    fn file_action(&mut self, arg: &str, action: &str) {
+        self.scroll_back = 0;
+        let arg = arg.trim_matches('"');
+        let file = if arg.is_empty() {
+            self.file.clone()
+        } else {
+            Some(PathBuf::from(arg))
+        };
+        let Some(path) = file else {
+            self.output.push(OutputLine::Warning(
+                "Выберите файл через .open или сохраните ввод через .save имя.kum".into(),
             ));
             return;
+        };
+        if path.extension().is_none_or(|ext| ext != "kum") {
+            self.output
+                .push(OutputLine::Error("Укажите файл .kum".into()));
+            return;
         }
-        match std::fs::read_to_string(path) {
-            Ok(source) => {
-                self.output
-                    .push(OutputLine::Success(format!("Загружен {path}")));
-                self.run_code(&source);
+        let result = (|| -> std::io::Result<&str> {
+            match action {
+                "save" => {
+                    if self.source.is_empty() || arg.is_empty() {
+                        return Err(std::io::Error::other(
+                            "Нужны выполненные строки и имя нового файла .kum",
+                        ));
+                    }
+                    std::fs::File::create_new(&path)?.write_all(self.source.as_bytes())?;
+                    Ok("Сохранено")
+                }
+                "compile" | "native" => {
+                    path.metadata()?;
+                    self.builds
+                        .start(path.clone(), action == "native", self.level)?;
+                    Ok("Сборка")
+                }
+                _ => {
+                    let source = std::fs::read_to_string(&path)?;
+                    if action == "check" {
+                        let program = shared::parser::parse(&source)
+                            .map_err(|e| std::io::Error::other(e.to_string()))?;
+                        self.output.push(OutputLine::Success(format!(
+                            "Синтаксис верен · строк {} · алгоритмов {} · классов {} · импортов {}",
+                            source.lines().count(),
+                            program.algorithms.len(),
+                            program.classes.len(),
+                            program.imports.len()
+                        )));
+                        return Ok("");
+                    }
+                    if action == "run" || action == "load" {
+                        let dir = path.canonicalize()?;
+                        let previous = if action == "run" {
+                            let mut fresh = Interpreter::new();
+                            fresh.set_debug_mode(self.debug_mode);
+                            fresh.set_strict(self.strict);
+                            Some(std::mem::replace(&mut self.interpreter, fresh))
+                        } else {
+                            None
+                        };
+                        self.interpreter
+                            .set_base_dir(dir.parent().unwrap_or(std::path::Path::new(".")));
+                        self.output
+                            .push(OutputLine::Header(format!("Запуск · {}", path.display())));
+                        let len = self.source.len();
+                        self.run_code(&source, action == "load");
+                        self.source.truncate(len);
+                        if let Some(previous) = previous {
+                            self.interpreter = previous;
+                        }
+                        Ok("")
+                    } else {
+                        Ok("Выбран файл")
+                    }
+                }
             }
-            Err(err) => self
+        })();
+        match result {
+            Ok(msg) => {
+                if !msg.is_empty() {
+                    self.output
+                        .push(OutputLine::System(format!("{msg} · {}", path.display())))
+                }
+                self.file = Some(path);
+            }
+            Err(e) => self
                 .output
-                .push(OutputLine::Error(format!("{path}: {err}"))),
+                .push(OutputLine::Error(format!("{} · {e}", path.display()))),
         }
     }
 
@@ -316,9 +473,19 @@ impl ReplApp {
     // ---------------------------------------------------------------------------
 
     fn handle_key(&mut self, code: KeyCode, mods: KeyModifiers) {
-        // Help closes on any key: it's a reference, not a mode.
         if self.show_help {
-            self.show_help = false;
+            match code {
+                KeyCode::Down | KeyCode::PageDown => {
+                    self.help_offset = (self.help_offset + 1).min(24)
+                }
+                KeyCode::Up | KeyCode::PageUp => {
+                    self.help_offset = self.help_offset.saturating_sub(1)
+                }
+                _ => {
+                    self.help_offset = 0;
+                    self.show_help = false
+                }
+            }
             return;
         }
 
@@ -351,6 +518,14 @@ impl ReplApp {
             (KeyCode::Left, true) => self.input.word_left(),
             (KeyCode::Right, true) => self.input.word_right(),
 
+            (KeyCode::F(4), _) if self.depth == 0 => self.file_action("", "check"),
+            (KeyCode::F(7), _) if self.depth == 0 => self.file_action("", "native"),
+            (KeyCode::F(5), _) if self.depth == 0 => self.file_action("", "run"),
+            (KeyCode::F(6), _) if self.depth == 0 => self.file_action("", "compile"),
+            (KeyCode::F(8), _) => {
+                self.scroll_back = 0;
+                self.report()
+            }
             (KeyCode::F(1), _) => self.show_help = true,
             (KeyCode::F(2), _) => self.panel = self.panel.toggled(),
             (KeyCode::Esc, _) => self.input.clear(),
@@ -430,23 +605,73 @@ fn count_words(line: &str, words: &[&str]) -> usize {
 //                              DISPLAY
 // =============================================================================
 
-pub(crate) fn run_repl_tui(debug: bool) -> Result<(), String> {
-    let mut terminal = init_terminal()?;
+pub(crate) fn run_repl_tui(
+    debug: bool,
+    file: Option<PathBuf>,
+    time: bool,
+    strict: bool,
+) -> Result<(), String> {
     let mut app = ReplApp::new(debug);
+    app.strict = strict;
+    app.interpreter.set_strict(strict);
+    if let Some(path) = file {
+        let source =
+            std::fs::read_to_string(&path).map_err(|e| format!("{} · {e}", path.display()))?;
+        if let Some(dir) = path.parent() {
+            app.interpreter.set_base_dir(dir);
+        }
+        app.output
+            .push(OutputLine::Header(format!("Запуск · {}", path.display())));
+        app.file = Some(path);
+        app.run_code(&source, false);
+        if time {
+            app.report()
+        }
+    }
+    let mut terminal = init_terminal()?;
 
     let result = (|| -> Result<(), String> {
         loop {
+            app.builds.poll(&mut app.output);
+            if let Some(file) = app.builds.launch.take() {
+                restore_terminal()?;
+                let start = Instant::now();
+                let status = std::process::Command::new(file).status();
+                let elapsed = start.elapsed();
+                let message = match &status {
+                    Ok(s) if s.success() => "Готово".into(),
+                    Ok(s) => s.to_string(),
+                    Err(e) => e.to_string(),
+                };
+                println!("\n{message} · {elapsed:.2?} · Enter для возврата");
+                let _ = std::io::stdin().read_line(&mut String::new());
+                terminal = init_terminal()?;
+
+                app.output.push(match status {
+                    Ok(s) if s.success() => {
+                        OutputLine::Success(format!("Нативный запуск · {elapsed:.2?}"))
+                    }
+                    Ok(s) => OutputLine::Error(format!("Нативный запуск · {s}")),
+                    Err(e) => OutputLine::Error(e.to_string()),
+                });
+            }
             terminal
                 .draw(|frame| crate::draw::draw(frame, &app))
                 .map_err(|e| e.to_string())?;
 
-            if event::poll(Duration::from_millis(50)).map_err(|e| e.to_string())?
+            if (!app.builds.busy()
+                || event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())?)
                 && let Event::Key(key) = event::read().map_err(|e| e.to_string())?
                 && key.kind == KeyEventKind::Press
             {
                 app.handle_key(key.code, key.modifiers);
             }
 
+            if app.should_quit && app.builds.busy() {
+                app.should_quit = false;
+                app.output
+                    .push(OutputLine::Warning("Дождитесь окончания сборки".into()));
+            }
             if app.should_quit {
                 return Ok(());
             }
@@ -740,5 +965,67 @@ mod tests {
         assert_eq!(app.input.text(), "вывод 1");
         app.handle_key(KeyCode::Down, KeyModifiers::NONE);
         assert_eq!(app.input.text(), "вывод 2");
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+    #[test]
+    fn session_files_and_statistics() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("первый проект.kum");
+        let mut app = ReplApp::new(false);
+        app.input.set("вывод 42");
+        app.submit();
+        app.input.set("вывод +");
+        app.submit();
+        assert_eq!((app.stats.runs, app.stats.errors), (2, 1));
+        app.run_command(&format!(".сохранить {}", file.display()));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "вывод 42\n");
+        app.run_command(".opt 3");
+        app.run_command(".opt 4");
+        assert_eq!(app.level, 3);
+        std::fs::write(&file, "вывод 17").unwrap();
+        app.run_command(&format!(".save {}", file.display()));
+        assert!(matches!(app.output.last(), Some(OutputLine::Error(_))));
+        app.handle_key(KeyCode::F(4), KeyModifiers::NONE);
+        assert_eq!(app.stats.runs, 2);
+        app.handle_key(KeyCode::F(5), KeyModifiers::NONE);
+        assert!(matches!(app.output.last(),Some(OutputLine::Normal(s)) if s=="17"));
+        assert_eq!(app.stats.runs, 3);
+        app.run_command(".reset");
+        assert!(app.file.is_none() && app.source.is_empty());
+    }
+    #[test]
+    fn responsive_dashboard() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut app = ReplApp::new(false);
+        app.input.set(&"я".repeat(160));
+        for (w, h) in [(12, 4), (20, 6), (40, 10), (80, 24), (120, 36)] {
+            let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+            term.draw(|f| crate::draw::draw(f, &app)).unwrap();
+            let screen = term
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|c| c.symbol())
+                .collect::<String>();
+            if w >= 80 {
+                assert!(
+                    screen.contains("пока ничего не объявлено")
+                        && screen.contains("Алгоритмы")
+                        && screen.contains("F7")
+                );
+            }
+            if w >= 20 {
+                let pos = term.get_cursor_position().unwrap();
+                assert!(pos.x < w && pos.y < h);
+            }
+            app.show_help = true;
+            term.draw(|f| crate::draw::draw(f, &app)).unwrap();
+            app.show_help = false;
+        }
     }
 }

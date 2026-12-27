@@ -33,7 +33,7 @@ fn corpus_root() -> PathBuf {
 
 /// Двоичный файл интерпретатора, собираемый Cargo для этого теста.
 fn interpreter_binary() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_interpreter-cli"))
+    PathBuf::from(env!("CARGO_BIN_EXE_kumir3-interpreter"))
 }
 
 /// Рекурсивно собирает файлы `*.kum` корпуса в устойчивом порядке.

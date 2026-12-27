@@ -112,7 +112,7 @@ async function findPrograms(): Promise<string[]> {
  * где ввод можно задать.
  */
 async function runPrograms(): Promise<boolean> {
-  const binary = join(ROOT, "target", "debug", process.platform === "win32" ? "interpreter-cli.exe" : "interpreter-cli");
+  const binary = join(ROOT, "target", "debug", process.platform === "win32" ? "kumir3-interpreter.exe" : "kumir3-interpreter");
   if (!(await Bun.file(binary).exists())) {
     console.log(`${c.red("✗")} Программы КуМира: не собран ${relative(ROOT, binary)}`);
     return false;

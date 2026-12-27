@@ -75,7 +75,7 @@
 нач
     вывод "Привет, Кумир!"
 кон</code></pre></div>
-      <p>Сохраните файл как <code>hello.kum</code> и запустите <code>interpreter-cli hello.kum</code>.</p>
+      <p>Сохраните файл как <code>hello.kum</code> и запустите <code>kumir3-interpreter hello.kum</code>.</p>
       <p>Попробуйте заменить строку на «Астольфо на связи». Кавычки оставьте на месте. Без них интерпретатор будет разбирать слова как часть программы.</p>
       <a href="./KITE-0008-style-guide.html">Подробнее в KITE 8</a>
     </aside>
@@ -204,8 +204,8 @@
       <table>
         <thead><tr><th>Способ</th><th>Назначение</th><th>Состояние</th></tr></thead>
         <tbody>
-          <tr><td><code>interpreter-cli</code></td><td>Запуск <code>.kum</code>-программы из командной строки.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td><code>interpreter-tui</code></td><td>Текстовый интерактивный интерфейс.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>kumir3-interpreter</code></td><td>Запуск <code>.kum</code>-программы из командной строки.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>kumir3-tui</code></td><td>Текстовый интерактивный интерфейс.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>kumir3-compiler</code></td><td>Нативная сборка через Rust, вывод исходного кода Rust или IR. Цель WASM пока недоступна.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
         </tbody>
       </table>

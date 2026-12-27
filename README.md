@@ -78,20 +78,36 @@ api
 **Linux и macOS**
 
 ```sh
-./interpreter-cli путь.kum
+./kumir3-interpreter путь.kum
 ```
 
 **Windows PowerShell**
 
 ```powershell
-.\interpreter-cli.exe .\путь.kum
+.\kumir3-interpreter.exe .\путь.kum
 ```
 
 | Инструмент | Когда его выбрать |
 | --- | --- |
-| `interpreter-cli` | Запустить файл, проверить вывод или воспроизвести ошибку. |
-| `interpreter-tui` | Поработать в интерактивном текстовом интерфейсе. |
+| `kumir3-interpreter` | Запустить файл, проверить вывод или воспроизвести ошибку. |
+| `kumir3-tui` | Поработать в интерактивном текстовом интерфейсе. |
 | `kumir3-compiler` | Собрать исполняемый файл, посмотреть IR или сгенерированный Rust. |
+
+В Alpha 7 команды назывались `interpreter-cli` и `interpreter-tui`. В сборках `dev` используй новые имена. Компилятор сохранил имя `kumir3-compiler`. Держи все три файла рядом.
+
+### От строки в REPL до запуска программы
+
+Открой `./kumir3-interpreter repl` или `./kumir3-tui`. Введи по очереди три строки.
+
+```text
+вывод 6 * 7
+.save ответ.kum
+.opt 2
+```
+
+Теперь **F4** проверит синтаксис, **F5** выполнит файл через интерпретатор, **F6** соберёт программу, **F7** соберёт и запустит её. **F8** покажет статистику. Для существующего файла начни с `.открыть ответ.kum`. [Все команды и требования к Rust](docs/COMPILER_GUIDE.md#терминал-и-repl).
+
+Для разового запуска без сохранения бинарника используй `./kumir3-compiler run --time ответ.kum`. Время сборки и выполнения попадёт в stderr, ответ программы останется в stdout.
 
 Запускай программы из доверенных источников. Системные библиотеки позволяют читать и менять файлы, открывать сетевые соединения и вызывать системные команды.
 
@@ -163,7 +179,7 @@ rustup run 1.100.1 ./kumir3-compiler путь.kum -O 3 -o route
 ```sh
 KUMIR_WEB="$PWD/examples/backend/index.html" \
 KUMIR_DATA="$PWD/target/progress.json" \
-target/release/interpreter-cli examples/backend/api.kum
+target/release/kumir3-interpreter examples/backend/api.kum
 ```
 
 Открой <http://127.0.0.1:8080/>. Во втором терминале можно обратиться к серверу напрямую.
@@ -229,7 +245,7 @@ curl -i 'http://127.0.0.1:8080/users?city=Saint+Petersburg' -H 'Content-Type: ap
 Чтобы подключить фронтенд с `http://localhost:5173` и получить [OpenAPI 3.1](http://127.0.0.1:8080/openapi.json), перезапустите сервер с двумя переменными окружения. Они работают и в нативной сборке. По умолчанию обе возможности отключены.
 
 ```sh
-KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/interpreter-cli examples/backend/routes.kum
+KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/kumir3-interpreter examples/backend/routes.kum
 ```
 
 Для частичного обновления есть `@изменить` / `@patch`, для удаления — `@удалить` / `@delete`. Команда `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` покажет доступные методы. Пример возвращает текст без сохранения данных.
@@ -289,10 +305,10 @@ cargo test --workspace --locked
 Проверить установку можно на готовой программе.
 
 ```sh
-target/release/interpreter-cli examples/test_integration.kum
+target/release/kumir3-interpreter examples/test_integration.kum
 ```
 
-Для PowerShell используй `.\target\release\interpreter-cli.exe examples\test_integration.kum`.
+Для PowerShell используй `.\target\release\kumir3-interpreter.exe examples\test_integration.kum`.
 
 ### Куда смотреть в исходниках
 

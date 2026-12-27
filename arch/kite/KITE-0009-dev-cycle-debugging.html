@@ -24,9 +24,9 @@
       <dt>Тип</dt>              <dd>Руководство</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-stable">Active</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>2.1.0</dd>
+      <dt>Версия документа</dt> <dd>2.2.0</dd>
       <dt>Создан</dt>           <dd>2026-05-30</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-21</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-27</dd>
     </dl>
     </details>
   </header>
@@ -86,14 +86,16 @@
       <table>
         <thead><tr><th>Способ</th><th>Когда применяется</th></tr></thead>
         <tbody>
-          <tr><td><code>interpreter-cli программа.kum</code></td><td>Обычный запуск и быстрая проверка результата.</td></tr>
-          <tr><td><code>interpreter-tui</code></td><td>Интерактивная работа в текстовом интерфейсе.</td></tr>
+          <tr><td><code>kumir3-interpreter программа.kum</code></td><td>Обычный запуск и быстрая проверка результата.</td></tr>
+          <tr><td><code>kumir3-tui</code></td><td>Интерактивная работа в текстовом интерфейсе.</td></tr>
           <tr><td><code>kumir3-compiler программа.kum -o программа</code></td><td>Нативная сборка через Rust, вывод исходного кода Rust или IR. Цель WASM пока недоступна. <span class="kite-badge is-experimental">экспериментально</span></td></tr>
         </tbody>
       </table>
     </div>
+    <p>В <code>kumir3-interpreter repl</code> выберите файл командой <code>.открыть пример.kum</code>. F4 проверяет синтаксис, F5 запускает интерпретатор, F6 собирает файл, F7 собирает и запускает программу. F8 показывает статистику сеанса. Уровень оптимизации задаётся командой <code>.opt 2</code>.</p>
+    <p>Для разового нативного запуска используйте <code>kumir3-compiler run --time пример.kum</code>. Замеряйте сборку и исполнение отдельно.</p>
     <p>
-      Сначала запустите файл через <code>interpreter-cli</code>. Затем соберите его с <code>-O 0</code> и <code>-O 3</code>. Сравните результаты на одном вводе. Если ошибка проявляется только после оптимизации, приложите обе команды к отчёту.
+      Сначала запустите файл через <code>kumir3-interpreter</code>. Затем соберите его с <code>-O 0</code> и <code>-O 3</code>. Сравните результаты на одном вводе. Если ошибка проявляется только после оптимизации, приложите обе команды к отчёту.
     </p>
   </section>
 
@@ -296,7 +298,7 @@
     <a href="./index.html">Все документы</a>
 
     <span>KITE 9 · Циклы разработки и отладка</span>
-    <span>Kumir3 House · 2026-12-21</span>
+    <span>Kumir3 House · 2026-12-27</span>
   </footer>
 
 </article>

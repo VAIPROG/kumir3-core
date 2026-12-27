@@ -11,6 +11,11 @@ pub(crate) fn init_terminal() -> Result<Terminal<CrosstermBackend<Stdout>>, Stri
     enable_raw_mode().map_err(|e| e.to_string())?;
     stdout()
         .execute(EnterAlternateScreen)
+        .and_then(|out| {
+            out.execute(crossterm::terminal::Clear(
+                crossterm::terminal::ClearType::All,
+            ))
+        })
         .map_err(|e| e.to_string())?;
     Terminal::new(CrosstermBackend::new(stdout())).map_err(|e| e.to_string())
 }

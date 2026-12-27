@@ -7,11 +7,11 @@
 use ratatui::style::{Color, Modifier, Style};
 
 /// Main accent: active panel frame, titles.
-pub(crate) const ACCENT: Color = Color::Cyan;
+pub(crate) const ACCENT: Color = Color::LightMagenta;
 /// Muted accent: inactive panel frames, labels.
 pub(crate) const MUTED: Color = Color::DarkGray;
 /// Success, values.
-pub(crate) const OK: Color = Color::Green;
+pub(crate) const OK: Color = Color::LightGreen;
 /// Errors.
 pub(crate) const ERROR: Color = Color::Red;
 /// Warnings and input continuation mode.

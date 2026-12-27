@@ -36,7 +36,7 @@
 
 ```bash
 cargo build --release --workspace --locked
-target/release/interpreter-cli branch.kum
+target/release/kumir3-interpreter branch.kum
 target/release/kumir3-compiler branch.kum --target ir
 target/release/kumir3-compiler branch.kum --target rust
 ```

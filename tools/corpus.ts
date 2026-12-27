@@ -23,7 +23,7 @@ import { basename, join, relative, sep } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const CORPUS = join(ROOT, "examples", "corpus");
-const BINARY = join(ROOT, "target", "debug", "interpreter-cli.exe");
+const BINARY = join(ROOT, "target", "debug", "kumir3-interpreter.exe");
 /** Значение по умолчанию директивы `| ТАЙМАУТ:` — см. KITE 18 § 3.3. */
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -561,7 +561,7 @@ async function resolveTargets(): Promise<string[]> {
 async function main(): Promise<void> {
   if (!(await Bun.file(BINARY).exists())) {
     console.error(c.red(`нет двоичного файла ${relative(ROOT, BINARY)}`));
-    console.error(c.dim("собрать: cargo build -p kumir3-interpreter --bin interpreter-cli"));
+    console.error(c.dim("собрать: cargo build -p kumir3-interpreter --bin kumir3-interpreter"));
     process.exit(1);
   }
 
