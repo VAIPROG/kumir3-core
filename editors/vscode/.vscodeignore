@@ -1,5 +1,7 @@
 **
-!dist/**
+!dist/*.js
+!dist/ThirdPartyNotices.txt
+!dist/kumir.tmLanguage.json
 !package.json
 !README.md
 !LICENSE

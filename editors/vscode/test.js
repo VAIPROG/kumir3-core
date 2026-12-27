@@ -53,6 +53,53 @@ test(
       contentChanges: [{ text: '"😀" ]' }],
     })
     assert.equal((await response).diagnostics[0].range.start.character, 5)
+    let version = 2
+    const query = async (method, marked) => {
+      const [before, after] = marked.split('§')
+      const lines = before.split('\n')
+      await c.sendNotification('textDocument/didChange', {
+        textDocument: { ...textDocument, version: ++version },
+        contentChanges: [{ text: before + after }],
+      })
+      return c.sendRequest('textDocument/' + method, {
+        textDocument,
+        position: { line: lines.length - 1, character: lines.at(-1).length },
+      })
+    }
+    const labels = async (text) =>
+      (await query('completion', text)).map((i) => i.label)
+    assert.deepEqual(
+      init.capabilities.signatureHelpProvider.triggerCharacters,
+      ['(', ','],
+    )
+    const core = await labels('| использовать сеть\n§')
+    assert.ok(core.includes('abs') && core.includes('отобразить'))
+    assert.ok(!core.includes('json_int'))
+    const net = await labels('use net\n§')
+    assert.ok(net.includes('json_int') && net.includes('json_цел'))
+    const selected = await labels('использовать сеть: json_цел\n§')
+    assert.ok(selected.includes('json_цел') && !selected.includes('json_int'))
+    const hover = await query('hover', 'использовать сеть\njson_ц§ел()')
+    assert.match(hover.contents.value, /json_цел\(.+\) → .+\n.+/)
+    const help = (text) => query('signatureHelp', 'использовать сеть\n' + text)
+    const nested = await help('json_цел("😀,(", json_text("{}", §')
+    assert.equal(nested.activeParameter, 1)
+    assert.match(nested.signatures[0].label, /^json_text/)
+    const outer = await help('json_цел("😀,(", json_text("{}", "/x", ""), §')
+    assert.equal(outer.activeParameter, 2)
+    assert.equal(outer.signatures[0].parameters.length, 3)
+    assert.equal((await help('map([1,2], §')).activeParameter, 1)
+    assert.equal(await help('abs(1)§'), null)
+    for (const text of [
+      'abs("x§")',
+      "abs('§')",
+      'abs("""\nx§""")',
+      'abs(// §',
+      'abs(| §',
+    ]) {
+      assert.equal(await help(text), null)
+      assert.deepEqual(await labels(text), [])
+    }
     response = next()
     await c.sendNotification('textDocument/didClose', { textDocument })
     assert.deepEqual((await response).diagnostics, [])
@@ -87,4 +134,17 @@ test('TextMate: Cyrillic, strings, comments, pipeline', async () => {
     )
   }
   registry.dispose()
+})
+
+test('KITE 16: collections, overloads and system library documentation', () => {
+  const { builtins, libraries } = require('./dist/catalog.json')
+  assert.deepEqual(builtins.первая, builtins.first)
+  assert.ok(builtins.уникальные)
+  assert.deepEqual(
+    builtins.round.map((f) => f.params.length),
+    [1, 2],
+  )
+  for (const lib of libraries) {
+    for (const fn of lib.functions) assert.ok(fn.description, fn.names[0])
+  }
 })

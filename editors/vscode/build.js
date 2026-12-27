@@ -15,6 +15,7 @@ fs.mkdirSync('dist', { recursive: true })
 const write = (name, data) =>
   fs.writeFileSync('dist/' + name, JSON.stringify(data, null, 2))
 write('words.json', words)
+write('catalog.json', require('./catalog').catalog())
 function group(name, kind) {
   const names = Object.keys(words).filter((w) => kind.test(words[w]))
   return { name: name + '.kumir', match: '\\b(?:' + names.join('|') + ')\\b' }

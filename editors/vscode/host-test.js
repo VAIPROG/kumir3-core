@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 exports.run = async () => {
   const doc = await vscode.workspace.openTextDocument({
     language: 'kumir',
-    content: 'алг главный\nнач\nвывод 1\nкон',
+    content: 'использовать сеть\nалг главный\nнач\nвывод json_цел("{}", "/x", 0)\nкон',
   })
   await vscode.window.showTextDocument(doc)
   for (let i = 0; i < 50; i++) {
@@ -14,6 +14,14 @@ exports.run = async () => {
     )
     if (symbols?.length) {
       assert.equal(symbols[0].name, 'главный')
+      const help = await vscode.commands.executeCommand(
+        'vscode.executeSignatureHelpProvider',
+        doc.uri,
+        doc.positionAt(doc.getText().indexOf('0)')),
+        ',',
+      )
+      assert.equal(help.activeParameter, 2)
+      assert.match(help.signatures[0].label, /^json_цел/)
       console.log('KUMIR_HOST_OK')
       return
     }
