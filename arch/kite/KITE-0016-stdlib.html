@@ -25,9 +25,9 @@
       <dt>Тип</dt>              <dd>Справочник</dd>
       <dt>Статус</dt>           <dd><span class="kite-status is-approved">APPROVED</span></dd>
       <dt>Автор</dt>            <dd>Вадим Христенко (VAI-Prog)</dd>
-      <dt>Версия документа</dt> <dd>1.7.0</dd>
+      <dt>Версия документа</dt> <dd>1.8.0</dd>
       <dt>Создан</dt>           <dd>2026-07-22</dd>
-      <dt>Обновлён</dt>         <dd>2026-12-25</dd>
+      <dt>Обновлён</dt>         <dd>2026-12-27</dd>
     </dl>
     </details>
   </header>
@@ -160,8 +160,9 @@
       <code>число</code> означает целое либо вещественное значение.
     </p>
 
-    <p>В столбце «Режим» указана доступность вызова. «Оба» означает, что имя зарегистрировано в интерпретаторе и компилятор принимает вызов с поддерживаемыми типами. «Интерпретатор» означает, что нативный компилятор не поддерживает эту сигнатуру. Гарантии совместимости указаны отдельно.</p>
-    <p>В нативном режиме для встроенных функций используйте однородные таблицы с известным типом элемента. Для чисел доступны <code>цел_64</code>, <code>вещ_64</code> и результаты операций <code>вещ_128</code>. Функции строк не принимают диапазоны в нативном режиме. Для библиотек проверяется полный импорт и полная сигнатура. Типы параметров и результата должны поддерживаться компилятором.</p>
+    <p>«Оба» в столбце «Режим» означает, что вызов доступен в интерпретаторе и нативной сборке с указанными ниже ограничениями. Метка стабильности относится к контракту функции.</p>
+    <p>Компилятор принимает однородные таблицы. Для функций высшего порядка (§6) укажите имя алгоритма или лямбду без аннотаций типов. Предикат возвращает <code>лог</code>, накопитель свёртки сохраняет свой тип. Для сортировки используйте числовой, символьный или строковый ключ. Передача лямбды через переменную и диапазоны в строковых функциях требуют интерпретатора.</p>
+    <p>Системные библиотеки подключаются полным импортом. В нативной сборке доступны чтение возвращённых словарей по ключу и вложенная индексация результата <code>json_разбор</code>. Для арифметики над динамическим значением укажите преобразование, например <code>целое(ответ["цена"])</code>.</p>
     <p>При импорте <code>время</code> используйте <code>sleep_sec</code> для секунд и <code>пауза_мс</code> для миллисекунд. Встроенный <code>sleep</code> принимает миллисекунды. В модуле <code>система</code> имя <code>система()</code> выбирает сведения об ОС. Для кода возврата команды используйте <code>os_system(команда)</code>.</p>
     <p>Метка KITE относится к описанному контракту. В реестре модулей флаг <code>stable</code> установлен у <code>время</code>. У <code>система</code> и <code>файлы</code> он снят, при этом действуют гарантии для опубликованных сигнатур §§8–9.</p>
     <h3>2.3. Метки стабильности</h3>
@@ -248,37 +249,37 @@
       <table>
         <thead><tr><th>Имя (псевдонимы)</th><th>Сигнатура</th><th>Описание</th><th>Метка</th><th>Режим</th></tr></thead>
         <tbody>
-          <tr><td><code>abs</code></td><td><code>(x) → число</code></td><td>Модуль числа (сохраняет тип). Имя <code>модуль</code> недоступно — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>sqrt</code> · <code>корень</code> · <code>квадратный_корень</code></td><td><code>(x) → вещ</code></td><td>Квадратный корень.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>sin</code></td><td><code>(x) → вещ</code></td><td>Синус (радианы).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>cos</code></td><td><code>(x) → вещ</code></td><td>Косинус (радианы).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>tan</code> · <code>tg</code></td><td><code>(x) → вещ</code></td><td>Тангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>abs</code></td><td><code>(x) → число</code></td><td>Модуль числа (сохраняет тип). Имя <code>модуль</code> недоступно — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>sqrt</code> · <code>корень</code> · <code>квадратный_корень</code></td><td><code>(x) → вещ</code></td><td>Квадратный корень.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>sin</code></td><td><code>(x) → вещ</code></td><td>Синус (радианы).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>cos</code></td><td><code>(x) → вещ</code></td><td>Косинус (радианы).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>tan</code> · <code>tg</code></td><td><code>(x) → вещ</code></td><td>Тангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>asin</code> · <code>arcsin</code></td><td><code>(x) → вещ</code></td><td>Арксинус в радианах. Вне [−1, 1] — ошибка области определения.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>acos</code> · <code>arccos</code></td><td><code>(x) → вещ</code></td><td>Арккосинус в радианах. Вне [−1, 1] — ошибка области определения.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
-          <tr><td><code>atan</code> · <code>arctg</code> · <code>arctan</code></td><td><code>(x) → вещ</code></td><td>Арктангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>ctg</code> · <code>cot</code></td><td><code>(x) → вещ</code></td><td>Котангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>arcctg</code> · <code>arccot</code></td><td><code>(x) → вещ</code></td><td>Арккотангенс, непрерывная ветвь на (0, π): <code>π/2 − arctg(x)</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>sh</code> · <code>sinh</code></td><td><code>(x) → вещ</code></td><td>Гиперболический синус.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>ch</code> · <code>cosh</code></td><td><code>(x) → вещ</code></td><td>Гиперболический косинус.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>th</code> · <code>tanh</code></td><td><code>(x) → вещ</code></td><td>Гиперболический тангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>atan2</code> · <code>arctg2</code></td><td><code>(y, x) → вещ</code></td><td>Арктангенс частного с учётом четверти.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>ln</code> · <code>log</code></td><td><code>(x&gt;0) → вещ</code></td><td>Натуральный логарифм; при <code>x ≤ 0</code> — ошибка.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>log10</code> · <code>lg</code></td><td><code>(x&gt;0) → вещ</code></td><td>Десятичный логарифм; при <code>x ≤ 0</code> — ошибка.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>exp</code></td><td><code>(x) → вещ</code></td><td>Экспонента e<sup>x</sup>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>atan</code> · <code>arctg</code> · <code>arctan</code></td><td><code>(x) → вещ</code></td><td>Арктангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>ctg</code> · <code>cot</code></td><td><code>(x) → вещ</code></td><td>Котангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>arcctg</code> · <code>arccot</code></td><td><code>(x) → вещ</code></td><td>Арккотангенс, непрерывная ветвь на (0, π): <code>π/2 − arctg(x)</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>sh</code> · <code>sinh</code></td><td><code>(x) → вещ</code></td><td>Гиперболический синус.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>ch</code> · <code>cosh</code></td><td><code>(x) → вещ</code></td><td>Гиперболический косинус.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>th</code> · <code>tanh</code></td><td><code>(x) → вещ</code></td><td>Гиперболический тангенс.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>atan2</code> · <code>arctg2</code></td><td><code>(y, x) → вещ</code></td><td>Арктангенс частного с учётом четверти.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>ln</code> · <code>log</code></td><td><code>(x&gt;0) → вещ</code></td><td>Натуральный логарифм; при <code>x ≤ 0</code> — ошибка.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>log10</code> · <code>lg</code></td><td><code>(x&gt;0) → вещ</code></td><td>Десятичный логарифм; при <code>x ≤ 0</code> — ошибка.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>exp</code></td><td><code>(x) → вещ</code></td><td>Экспонента e<sup>x</sup>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>pow</code> · <code>степень</code></td><td><code>(осн, показ) → вещ_128</code></td><td>Результат типа <code>вещ_128</code>, как у <code>**</code> (KITE 13 §3.7). Для отрицательного основания и дробной степени результат равен <code>NaN</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
-          <tr><td><code>floor</code> · <code>пол</code></td><td><code>(x) → цел</code></td><td>Округление вниз.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>ceil</code> · <code>потолок</code></td><td><code>(x) → цел</code></td><td>Округление вверх.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>цел_часть</code> · <code>trunc</code></td><td><code>(x) → цел</code></td><td>Целая часть (усечение к нулю): <code>цел_часть(−3.7) → −3</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>frac</code> · <code>дробь</code></td><td><code>(x) → вещ</code></td><td>Дробная часть: <code>дробь(3.5) → 0.5</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>div</code> · <code>цел_деление</code></td><td><code>(a, b) → цел</code></td><td>Целочисленное деление как функция (оператор-слово — <code>див</code>).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>остаток</code> · <code>rem</code></td><td><code>(a, b) → цел</code></td><td>Остаток как функция. Имена <code>mod</code>/<code>модуль</code> недоступны (§&nbsp;2.5); оператор остаётся <code>мод</code>/<code>%</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>round</code> · <code>округлить</code> · <code>округл</code></td><td><code>(x [, знаков]) → цел / вещ</code></td><td>Округление до целого или до N знаков.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>min</code> · <code>минимум</code> · <code>мин</code></td><td><code>(a, b, …) → число</code></td><td>Минимум из аргументов (не менее одного).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>max</code> · <code>максимум</code> · <code>макс</code></td><td><code>(a, b, …) → число</code></td><td>Максимум из аргументов (не менее одного).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>sign</code> · <code>знак</code> · <code>sgn</code></td><td><code>(x) → цел (−1/0/1)</code></td><td>Знак числа.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>пи</code> · <code>pi</code></td><td><code>() → вещ</code></td><td>Константа π.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>е</code> · <code>e</code></td><td><code>() → вещ</code></td><td>Константа e.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>случайное</code> · <code>случ</code> · <code>random</code> · <code>rand</code></td><td><code>() / (n) / (a, b) → число</code></td><td>Псевдослучайное число: без аргументов — вещественное в [0, 1).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>floor</code> · <code>пол</code></td><td><code>(x) → цел</code></td><td>Округление вниз.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>ceil</code> · <code>потолок</code></td><td><code>(x) → цел</code></td><td>Округление вверх.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>цел_часть</code> · <code>trunc</code></td><td><code>(x) → цел</code></td><td>Целая часть (усечение к нулю): <code>цел_часть(−3.7) → −3</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>frac</code> · <code>дробь</code></td><td><code>(x) → вещ</code></td><td>Дробная часть: <code>дробь(3.5) → 0.5</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>div</code> · <code>цел_деление</code></td><td><code>(a, b) → цел</code></td><td>Целочисленное деление как функция (оператор-слово — <code>див</code>).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>остаток</code> · <code>rem</code></td><td><code>(a, b) → цел</code></td><td>Остаток как функция. Имена <code>mod</code>/<code>модуль</code> недоступны (§&nbsp;2.5); оператор остаётся <code>мод</code>/<code>%</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>round</code> · <code>округлить</code> · <code>округл</code></td><td><code>(x [, знаков]) → цел / вещ</code></td><td>Округление до целого или до N знаков.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>min</code> · <code>минимум</code> · <code>мин</code></td><td><code>(a, b, …) → число</code></td><td>Минимум из аргументов (не менее одного).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>max</code> · <code>максимум</code> · <code>макс</code></td><td><code>(a, b, …) → число</code></td><td>Максимум из аргументов (не менее одного).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>sign</code> · <code>знак</code> · <code>sgn</code></td><td><code>(x) → цел (−1/0/1)</code></td><td>Знак числа.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>пи</code> · <code>pi</code></td><td><code>() → вещ</code></td><td>Константа π.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>е</code> · <code>e</code></td><td><code>() → вещ</code></td><td>Константа e.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>случайное</code> · <code>случ</code> · <code>random</code> · <code>rand</code></td><td><code>() / (n) / (a, b) → число</code></td><td>Без аргументов — вещественное в [0, 1). Один аргумент задаёт целое в [0, n), два — целое в [a, b]. Границы представлены типом цел_64. Пустой диапазон вызывает ошибку.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
         </tbody>
       </table>
     </div>
@@ -334,11 +335,11 @@
       <table>
         <thead><tr><th>Имя (псевдонимы)</th><th>Сигнатура</th><th>Описание</th><th>Метка</th><th>Режим</th></tr></thead>
         <tbody>
-          <tr><td><code>печать</code></td><td><code>(…) → пусто</code></td><td>Печать значений через пробел без перевода строки. Имя <code>print</code> недоступно — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>печатьстр</code> · <code>println</code> · <code>вывод_строки</code></td><td><code>(…) → пусто</code></td><td>Печать с переводом строки.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>нс</code> · <code>newline</code> · <code>nl</code> · <code>новая_строка</code></td><td><code>() → пусто</code></td><td>Вывод пустой строки.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>время</code> · <code>time</code></td><td><code>() → вещ</code></td><td>Секунды с эпохи Unix (каноническое место — библиотека <code>время</code>, §&nbsp;7).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>sleep</code></td><td><code>(мс)</code></td><td>Блокирующая пауза в миллисекундах. Требуется неотрицательное целое число. Русское <code>пауза</code> и <code>ждать</code> — ключевые слова, вызовом функции не являются (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>печать</code></td><td><code>(…) → пусто</code></td><td>Печать значений через пробел без перевода строки. Имя <code>print</code> недоступно — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>печатьстр</code> · <code>println</code> · <code>вывод_строки</code></td><td><code>(…) → пусто</code></td><td>Печать с переводом строки.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>нс</code> · <code>newline</code> · <code>nl</code> · <code>новая_строка</code></td><td><code>() → лит</code></td><td>Возвращает строку из одного символа перевода строки.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>время</code> · <code>time</code></td><td><code>() → вещ</code></td><td>Секунды с эпохи Unix (каноническое место — библиотека <code>время</code>, §&nbsp;7).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
+          <tr><td><code>sleep</code></td><td><code>(мс)</code></td><td>Блокирующая пауза в миллисекундах. Требуется неотрицательное целое число. Русское <code>пауза</code> и <code>ждать</code> — ключевые слова, вызовом функции не являются (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
         </tbody>
       </table>
     </div>
@@ -371,7 +372,7 @@
       <table>
         <thead><tr><th>Имя (псевдонимы)</th><th>Сигнатура</th><th>Описание</th><th>Метка</th><th>Режим</th></tr></thead>
         <tbody>
-          <tr><td><code>массив</code></td><td><code>(…) → таб</code></td><td>Собрать массив из аргументов. Имена <code>таб</code>/<code>array</code> недоступны — ключевые слова (§&nbsp;2.5).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>массив</code></td><td><code>(…) → таб</code></td><td>Собрать массив из аргументов. Имена <code>таб</code>/<code>array</code> недоступны — ключевые слова (§&nbsp;2.5).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
           <tr><td><code>добавить</code> · <code>push</code> · <code>append</code></td><td><code>(массив, элемент) → таб</code></td><td>Добавить элемент (возвращает новый массив).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
           <tr><td><code>удалить_последний</code> · <code>pop</code></td><td><code>(массив) → элемент</code></td><td>Вернуть последний элемент без изменения таблицы. Для пустой таблицы — ошибка.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
           <tr><td><code>первый</code> · <code>первая</code> · <code>первое</code> · <code>first</code> · <code>head</code></td><td><code>(массив/строка) → элемент/сим</code></td><td>Первый элемент.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
@@ -385,30 +386,30 @@
           <tr><td><code>содержит</code> · <code>contains</code></td><td><code>(массив/строка, x) → лог</code></td><td>Ищет элемент в однородной таблице или подстроку в строке. Пустая подстрока входит в любую строку.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>индекс</code> · <code>index_of</code></td><td><code>(массив/строка, x) → цел</code></td><td>Позиция первого совпадения с&nbsp;1, при отсутствии 0. В строке считаются символы Unicode. Для пустой подстроки ответ 1.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>empty</code> · <code>пуст</code> · <code>пуста</code> · <code>пустая</code> · <code>пустое</code> · <code>пустой</code> · <code>is_empty</code></td><td><code>(массив/строка) → лог</code></td><td>Проверяет отсутствие элементов таблицы или символов строки. Русское <code>пусто</code> недоступно — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
-          <tr><td><code>целое</code> · <code>to_int</code></td><td><code>(x) → цел</code></td><td>Приведение к целому. <code>цел</code>/<code>int</code> — ключевые слова (§&nbsp;2.5).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>вещественное</code> · <code>to_float</code></td><td><code>(x) → вещ</code></td><td>Приведение к вещественному. <code>вещ</code>/<code>float</code> — ключевые слова.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>строка</code> · <code>to_string</code></td><td><code>(x) → лит</code></td><td>Приведение к строке. <code>лит</code>/<code>str</code> — ключевые слова.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>логическое</code> · <code>to_bool</code></td><td><code>(x) → лог</code></td><td>Приведение к логическому (истинность). <code>лог</code>/<code>bool</code> — ключевые слова.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>целое</code> · <code>to_int</code></td><td><code>(x) → цел</code></td><td>Приведение к целому. <code>цел</code>/<code>int</code> — ключевые слова (§&nbsp;2.5).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>вещественное</code> · <code>to_float</code></td><td><code>(x) → вещ</code></td><td>Приведение к вещественному. <code>вещ</code>/<code>float</code> — ключевые слова.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>строка</code> · <code>to_string</code></td><td><code>(x) → лит</code></td><td>Приведение к строке. <code>лит</code>/<code>str</code> — ключевые слова.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>логическое</code> · <code>to_bool</code></td><td><code>(x) → лог</code></td><td>Приведение к логическому (истинность). <code>лог</code>/<code>bool</code> — ключевые слова.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
           <tr><td><code>это_число</code> · <code>is_number</code></td><td><code>(x) → лог</code></td><td>Целые и вещественные значения дают <code>да</code>. Строка <code>"42"</code> даёт <code>нет</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>это_строка</code> · <code>is_string</code></td><td><code>(x) → лог</code></td><td>Строка, в том числе пустая, даёт <code>да</code>. Отдельный символ даёт <code>нет</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
           <tr><td><code>это_массив</code> · <code>is_array</code></td><td><code>(x) → лог</code></td><td>Таблица, в том числе пустая, даёт <code>да</code>. Буфер байтов даёт <code>нет</code>.</td><td><span class="kite-badge is-available">стабильно</span></td><td>Оба</td></tr>
-          <tr><td><code>это_пусто</code> · <code>is_null</code></td><td><code>(x) → лог</code></td><td>Предикат «значение пусто».</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>это_пусто</code> · <code>is_null</code></td><td><code>(x) → лог</code></td><td>Предикат «значение пусто».</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
           <tr><td><code>тип</code> · <code>typeof</code> · <code>type_of</code></td><td><code>(x) → лит</code></td><td>Строковое имя типа значения (<code>тип(1) → "цел"</code>). Имя <code>type</code> — ключевое слово.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
-          <tr><td><code>ошибка</code> · <code>error</code></td><td><code>(сообщение [, вид]) → ошибка</code></td><td>Конструктор значения-ошибки; вид по умолчанию — <code>"ошибка"</code>.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>пара</code> · <code>pair</code></td><td><code>(a, b) → кортеж</code></td><td>Пара значений.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>тройка</code> · <code>triple</code></td><td><code>(a, b, c) → кортеж</code></td><td>Тройка значений.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>кортеж</code> · <code>tuple</code></td><td><code>(…) → кортеж</code></td><td>Кортеж произвольной длины.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>некоторое</code> · <code>some</code></td><td><code>(v) → опция</code></td><td>Опция со значением. Пустая опция <code>ничего</code>/<code>none</code> — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>есть</code> · <code>is_some</code></td><td><code>(опция) → лог</code></td><td>Опция содержит значение?</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>извлечь</code> · <code>unwrap</code></td><td><code>(опция) → значение</code></td><td>Развернуть опцию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>отобразить</code> · <code>map</code></td><td><code>(таб, f) → таб</code></td><td>Применяет функцию к каждому элементу.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>отобрать</code> · <code>отфильтровать</code> · <code>filter</code></td><td><code>(таб, p) → таб</code></td><td>Сохраняет элементы, для которых предикат истинен.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>свернуть</code> · <code>fold</code> · <code>reduce</code></td><td><code>(таб, начало, f) → значение</code></td><td>Слева направо вычисляет f(накопитель, элемент).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>любой_из</code> · <code>any</code></td><td><code>(таб, p) → лог</code></td><td>Хотя бы один элемент удовлетворяет условию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>все_из</code> · <code>all</code></td><td><code>(таб, p) → лог</code></td><td>Все элементы удовлетворяют условию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>найти_первый</code> · <code>find_first</code></td><td><code>(таб, p) → опция</code></td><td>Первый подходящий элемент или пустая опция.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>количество</code> · <code>count</code></td><td><code>(таб, p) → цел</code></td><td>Число элементов, прошедших проверку.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
-          <tr><td><code>сортировать_по</code> · <code>sort_by</code></td><td><code>(таб, f) → таб</code></td><td>Сортирует по вычисленному ключу.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Интерпретатор</td></tr>
+          <tr><td><code>ошибка</code> · <code>error</code></td><td><code>(сообщение [, вид]) → ошибка</code></td><td>Конструктор значения-ошибки; вид по умолчанию — <code>"ошибка"</code>.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>пара</code> · <code>pair</code></td><td><code>(a, b) → кортеж</code></td><td>Пара значений.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>тройка</code> · <code>triple</code></td><td><code>(a, b, c) → кортеж</code></td><td>Тройка значений.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>кортеж</code> · <code>tuple</code></td><td><code>(…) → кортеж</code></td><td>Кортеж произвольной длины.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>некоторое</code> · <code>some</code></td><td><code>(v) → опция</code></td><td>Опция со значением. Пустая опция <code>ничего</code>/<code>none</code> — ключевое слово (§&nbsp;2.5).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>есть</code> · <code>is_some</code></td><td><code>(опция) → лог</code></td><td>Опция содержит значение?</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>извлечь</code> · <code>unwrap</code></td><td><code>(опция) → значение</code></td><td>Развернуть опцию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>отобразить</code> · <code>map</code></td><td><code>(таб, f) → таб</code></td><td>Применяет функцию к каждому элементу.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>отобрать</code> · <code>отфильтровать</code> · <code>filter</code></td><td><code>(таб, p) → таб</code></td><td>Сохраняет элементы, для которых предикат истинен.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>свернуть</code> · <code>fold</code> · <code>reduce</code></td><td><code>(таб, начало, f) → значение</code></td><td>Слева направо вычисляет f(накопитель, элемент).</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>любой_из</code> · <code>any</code></td><td><code>(таб, p) → лог</code></td><td>Хотя бы один элемент удовлетворяет условию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>все_из</code> · <code>all</code></td><td><code>(таб, p) → лог</code></td><td>Все элементы удовлетворяют условию.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>найти_первый</code> · <code>find_first</code></td><td><code>(таб, p) → опция</code></td><td>Первый подходящий элемент или пустая опция.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>количество</code> · <code>count</code></td><td><code>(таб, p) → цел</code></td><td>Число элементов, прошедших проверку.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
+          <tr><td><code>сортировать_по</code> · <code>sort_by</code></td><td><code>(таб, f) → таб</code></td><td>Сортирует по вычисленному ключу.</td><td><span class="kite-badge is-experimental">экспериментально</span></td><td>Оба</td></tr>
         </tbody>
       </table>
     </div>
@@ -431,16 +432,16 @@
           <tr><td><code>текущее_время_сек</code> <span>(now, now_sec)</span></td><td><code>() → цел_64</code></td><td>Секунды с эпохи.</td><td>Оба</td></tr>
           <tr><td><code>текущее_время_мкс</code> <span>(now_us, time_us)</span></td><td><code>() → цел_64</code></td><td>Микросекунды с эпохи.</td><td>Оба</td></tr>
           <tr><td><code>текущее_время_нс</code> <span>(now_ns, time_ns)</span></td><td><code>() → цел_64</code></td><td>Наносекунды с эпохи.</td><td>Оба</td></tr>
-          <tr><td><code>текущий_год</code> <span>(year, current_year)</span></td><td><code>() → цел_32</code></td><td>Текущий год (UTC).</td><td>Интерпретатор</td></tr>
-          <tr><td><code>текущий_месяц</code> <span>(month, current_month)</span></td><td><code>() → нат_8</code></td><td>Месяц 1..12.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>текущий_день</code> <span>(day, current_day)</span></td><td><code>() → нат_8</code></td><td>День месяца 1..31.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>текущий_час</code> <span>(hour, current_hour)</span></td><td><code>() → нат_8</code></td><td>Час 0..23.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>текущая_минута</code> <span>(minute, current_minute)</span></td><td><code>() → нат_8</code></td><td>Минута 0..59.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>текущая_секунда</code> <span>(second, current_second)</span></td><td><code>() → нат_8</code></td><td>Секунда 0..59.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>текущий_день_недели</code> <span>(weekday, current_weekday)</span></td><td><code>() → нат_8</code></td><td>ISO-день недели (1=пн … 7=вс).</td><td>Интерпретатор</td></tr>
-          <tr><td><code>високосный_год</code> <span>(is_leap_year, leap_year)</span></td><td><code>(год: цел_32) → лог</code></td><td>Проверка високосности.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>дней_в_месяце</code> <span>(days_in_month)</span></td><td><code>(год: цел_32, месяц: нат_8) → нат_8</code></td><td>Число дней в месяце.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>дней_в_году</code> <span>(days_in_year)</span></td><td><code>(год: цел_32) → нат_16</code></td><td>365 или 366.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>текущий_год</code> <span>(year, current_year)</span></td><td><code>() → цел_32</code></td><td>Текущий год (UTC).</td><td>Оба</td></tr>
+          <tr><td><code>текущий_месяц</code> <span>(month, current_month)</span></td><td><code>() → нат_8</code></td><td>Месяц 1..12.</td><td>Оба</td></tr>
+          <tr><td><code>текущий_день</code> <span>(day, current_day)</span></td><td><code>() → нат_8</code></td><td>День месяца 1..31.</td><td>Оба</td></tr>
+          <tr><td><code>текущий_час</code> <span>(hour, current_hour)</span></td><td><code>() → нат_8</code></td><td>Час 0..23.</td><td>Оба</td></tr>
+          <tr><td><code>текущая_минута</code> <span>(minute, current_minute)</span></td><td><code>() → нат_8</code></td><td>Минута 0..59.</td><td>Оба</td></tr>
+          <tr><td><code>текущая_секунда</code> <span>(second, current_second)</span></td><td><code>() → нат_8</code></td><td>Секунда 0..59.</td><td>Оба</td></tr>
+          <tr><td><code>текущий_день_недели</code> <span>(weekday, current_weekday)</span></td><td><code>() → нат_8</code></td><td>ISO-день недели (1=пн … 7=вс).</td><td>Оба</td></tr>
+          <tr><td><code>високосный_год</code> <span>(is_leap_year, leap_year)</span></td><td><code>(год: цел_32) → лог</code></td><td>Проверка високосности.</td><td>Оба</td></tr>
+          <tr><td><code>дней_в_месяце</code> <span>(days_in_month)</span></td><td><code>(год: цел_32, месяц: нат_8) → нат_8</code></td><td>Число дней в месяце.</td><td>Оба</td></tr>
+          <tr><td><code>дней_в_году</code> <span>(days_in_year)</span></td><td><code>(год: цел_32) → нат_16</code></td><td>365 или 366.</td><td>Оба</td></tr>
           <tr><td><code>разница_сек</code> <span>(diff_seconds, diff_sec)</span></td><td><code>(шт1: цел_64, шт2: цел_64) → цел_64</code></td><td>Разница штампов в секундах.</td><td>Оба</td></tr>
           <tr><td><code>разница_дней</code> <span>(diff_days)</span></td><td><code>(шт1: цел_64, шт2: цел_64) → цел_64</code></td><td>Разница штампов в днях.</td><td>Оба</td></tr>
           <tr><td><code>добавить_сек</code> <span>(add_seconds, add_sec)</span></td><td><code>(шт: цел_64, секунды: цел_64) → цел_64</code></td><td>Прибавить секунды к штампу.</td><td>Оба</td></tr>
@@ -451,18 +452,18 @@
           <tr><td><code>текущее_время_строка</code> <span>(time_str, current_time_str)</span></td><td><code>() → лит</code></td><td>Время HH:MM:SS.</td><td>Оба</td></tr>
           <tr><td><code>из_штампа_сек</code> <span>(from_timestamp, from_ts)</span></td><td><code>(сек: цел_64) → лит</code></td><td>Секунды эпохи → ISO-дата UTC.</td><td>Оба</td></tr>
           <tr><td><code>в_штамп_сек</code> <span>(to_timestamp, ts)</span></td><td><code>(iso: лит) → цел_64</code></td><td>ISO-дата UTC → секунды эпохи.</td><td>Оба</td></tr>
-          <tr><td><code>разобрать_штамп_сек</code> <span>(ts_parts, split_timestamp)</span></td><td><code>(сек: цел_64) → словарь</code></td><td>Компоненты штампа.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>разобрать_iso</code> <span>(iso_parts, split_iso)</span></td><td><code>(iso: лит) → словарь</code></td><td>Компоненты ISO-строки.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>создать_штамп</code> <span>(make_timestamp, create_timestamp)</span></td><td><code>(год, месяц, день, час, минута, секунда) → цел_64</code></td><td>Штамп из компонентов даты-времени.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>создать_штамп_дата</code> <span>(make_date, date_to_timestamp)</span></td><td><code>(год: цел_32, месяц: нат_8, день: нат_8) → цел_64</code></td><td>Штамп из даты (00:00:00).</td><td>Интерпретатор</td></tr>
-          <tr><td><code>дни_недели</code> <span>(weekdays, weekday_names)</span></td><td><code>() → словарь</code></td><td>1..7 → русские названия.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>дни_недели_кратко</code> <span>(weekdays_short)</span></td><td><code>() → словарь</code></td><td>1..7 → краткие (пн, вт…).</td><td>Интерпретатор</td></tr>
-          <tr><td><code>месяцы</code> <span>(months, month_names)</span></td><td><code>() → словарь</code></td><td>1..12 → русские названия.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>месяцы_кратко</code> <span>(months_short)</span></td><td><code>() → словарь</code></td><td>1..12 → краткие (янв, фев…).</td><td>Интерпретатор</td></tr>
-          <tr><td><code>sleep_sec</code> <span>(пауза_сек)</span></td><td><code>(сек: нат_64)</code></td><td>Блокирующая пауза в секундах.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>пауза_мс</code> <span>(sleep_ms)</span></td><td><code>(мс: нат_64)</code></td><td>Пауза в миллисекундах.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>пауза_мин</code> <span>(sleep_min)</span></td><td><code>(мин: нат_64)</code></td><td>Пауза в минутах.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>пауза_мкс</code> <span>(sleep_us, sleep_micros)</span></td><td><code>(мкс: нат_64)</code></td><td>Пауза в микросекундах.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>разобрать_штамп_сек</code> <span>(ts_parts, split_timestamp)</span></td><td><code>(сек: цел_64) → словарь</code></td><td>Компоненты штампа.</td><td>Оба</td></tr>
+          <tr><td><code>разобрать_iso</code> <span>(iso_parts, split_iso)</span></td><td><code>(iso: лит) → словарь</code></td><td>Компоненты ISO-строки.</td><td>Оба</td></tr>
+          <tr><td><code>создать_штамп</code> <span>(make_timestamp, create_timestamp)</span></td><td><code>(год, месяц, день, час, минута, секунда) → цел_64</code></td><td>Штамп из компонентов даты-времени.</td><td>Оба</td></tr>
+          <tr><td><code>создать_штамп_дата</code> <span>(make_date, date_to_timestamp)</span></td><td><code>(год: цел_32, месяц: нат_8, день: нат_8) → цел_64</code></td><td>Штамп из даты (00:00:00).</td><td>Оба</td></tr>
+          <tr><td><code>дни_недели</code> <span>(weekdays, weekday_names)</span></td><td><code>() → словарь</code></td><td>1..7 → русские названия.</td><td>Оба</td></tr>
+          <tr><td><code>дни_недели_кратко</code> <span>(weekdays_short)</span></td><td><code>() → словарь</code></td><td>1..7 → краткие (пн, вт…).</td><td>Оба</td></tr>
+          <tr><td><code>месяцы</code> <span>(months, month_names)</span></td><td><code>() → словарь</code></td><td>1..12 → русские названия.</td><td>Оба</td></tr>
+          <tr><td><code>месяцы_кратко</code> <span>(months_short)</span></td><td><code>() → словарь</code></td><td>1..12 → краткие (янв, фев…).</td><td>Оба</td></tr>
+          <tr><td><code>sleep_sec</code> <span>(пауза_сек)</span></td><td><code>(сек: нат_64)</code></td><td>Блокирующая пауза в секундах.</td><td>Оба</td></tr>
+          <tr><td><code>пауза_мс</code> <span>(sleep_ms)</span></td><td><code>(мс: нат_64)</code></td><td>Пауза в миллисекундах.</td><td>Оба</td></tr>
+          <tr><td><code>пауза_мин</code> <span>(sleep_min)</span></td><td><code>(мин: нат_64)</code></td><td>Пауза в минутах.</td><td>Оба</td></tr>
+          <tr><td><code>пауза_мкс</code> <span>(sleep_us, sleep_micros)</span></td><td><code>(мкс: нат_64)</code></td><td>Пауза в микросекундах.</td><td>Оба</td></tr>
           <tr><td><code>таймер_старт</code> <span>(timer_start, start_timer)</span></td><td><code>() → цел_64</code></td><td>Отметка (мс) для замера.</td><td>Оба</td></tr>
           <tr><td><code>таймер_прошло_мс</code> <span>(timer_elapsed_ms)</span></td><td><code>(старт: цел_64) → цел_64</code></td><td>Прошло мс от отметки.</td><td>Оба</td></tr>
           <tr><td><code>таймер_прошло_сек</code> <span>(timer_elapsed, timer_elapsed_sec)</span></td><td><code>(старт: цел_64) → цел_64</code></td><td>Прошло секунд от отметки.</td><td>Оба</td></tr>
@@ -494,7 +495,7 @@
           <tr><td><code>окружение</code> <span>(env, env_get, получить_окружение)</span></td><td><code>(имя: лит) → лит</code></td><td>Значение переменной окружения.</td><td>Оба</td></tr>
           <tr><td><code>установить_окружение</code> <span>(env_set, set_env)</span></td><td><code>(имя: лит, значение: лит)</code></td><td>Установить переменную окружения.</td><td>Оба</td></tr>
           <tr><td><code>удалить_окружение</code> <span>(env_unset, unset_env)</span></td><td><code>(имя: лит)</code></td><td>Удалить переменную окружения.</td><td>Оба</td></tr>
-          <tr><td><code>все_окружение</code> <span>(env_all, get_all_env, environ)</span></td><td><code>() → словарь</code></td><td>Все переменные окружения.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>все_окружение</code> <span>(env_all, get_all_env, environ)</span></td><td><code>() → словарь</code></td><td>Все переменные окружения.</td><td>Оба</td></tr>
           <tr><td><code>есть_окружение</code> <span>(env_exists, has_env)</span></td><td><code>(имя: лит) → лог</code></td><td>Проверка существования переменной.</td><td>Оба</td></tr>
           <tr><td><code>текущая_директория</code> <span>(cwd, getcwd, pwd)</span></td><td><code>() → лит</code></td><td>Рабочая директория.</td><td>Оба</td></tr>
           <tr><td><code>сменить_директорию</code> <span>(chdir, cd, set_cwd)</span></td><td><code>(путь: лит)</code></td><td>Сменить рабочую директорию.</td><td>Оба</td></tr>
@@ -509,8 +510,8 @@
           <tr><td><code>расширение_файла</code> <span>(extension, ext, file_ext)</span></td><td><code>(путь: лит) → лит</code></td><td>Расширение файла.</td><td>Оба</td></tr>
           <tr><td><code>соединить_пути</code> <span>(join_path, path_join)</span></td><td><code>(путь1: лит, путь2: лит) → лит</code></td><td>Соединить два пути.</td><td>Оба</td></tr>
           <tr><td><code>без_расширения</code> <span>(stem, file_stem)</span></td><td><code>(путь: лит) → лит</code></td><td>Имя файла без расширения.</td><td>Оба</td></tr>
-          <tr><td><code>выполнить</code> <span>(run, exec, shell)</span></td><td><code>(команда: лит) → словарь</code></td><td>Запуск команды: code, stdout, stderr.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>system</code> <span>(os_system)</span></td><td><code>(команда: лит) → цел_32</code></td><td>Команда, вернуть код возврата.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>выполнить</code> <span>(run, exec, shell)</span></td><td><code>(команда: лит) → словарь</code></td><td>Запуск команды: code, stdout, stderr.</td><td>Оба</td></tr>
+          <tr><td><code>system</code> <span>(os_system)</span></td><td><code>(команда: лит) → цел_32</code></td><td>Команда, вернуть код возврата.</td><td>Оба</td></tr>
           <tr><td><code>вывод_команды</code> <span>(popen, getoutput, command_output)</span></td><td><code>(команда: лит) → лит</code></td><td>Команда, вернуть stdout.</td><td>Оба</td></tr>
           <tr><td><code>успех_команды</code> <span>(run_success, command_success)</span></td><td><code>(команда: лит) → лог</code></td><td>Да, если код возврата 0.</td><td>Оба</td></tr>
           <tr><td><code>имя_ос</code> <span>(os_name, platform, система)</span></td><td><code>() → лит</code></td><td>windows / linux / macos.</td><td>Оба</td></tr>
@@ -521,11 +522,11 @@
           <tr><td><code>разделитель_пути</code> <span>(path_sep, pathsep)</span></td><td><code>() → лит</code></td><td>Разделитель пути (/ или \).</td><td>Оба</td></tr>
           <tr><td><code>разделитель_путей</code> <span>(pathlist_sep, path_delimiter)</span></td><td><code>() → лит</code></td><td>Разделитель в PATH (; или :).</td><td>Оба</td></tr>
           <tr><td><code>разделитель_строк</code> <span>(line_sep, linesep, newline)</span></td><td><code>() → лит</code></td><td>Системный перевод строки.</td><td>Оба</td></tr>
-          <tr><td><code>количество_ядер</code> <span>(cpu_count, num_cpus, cores)</span></td><td><code>() → нат_64</code></td><td>Логические ядра CPU.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>количество_ядер</code> <span>(cpu_count, num_cpus, cores)</span></td><td><code>() → нат_64</code></td><td>Логические ядра CPU.</td><td>Оба</td></tr>
           <tr><td><code>аргументы_командной_строки</code> <span>(argv, args, command_args)</span></td><td><code>() → таб</code></td><td>Аргументы командной строки.</td><td>Оба</td></tr>
           <tr><td><code>путь_к_исполняемому</code> <span>(exe_path, executable)</span></td><td><code>() → лит</code></td><td>Путь к исполняемому файлу.</td><td>Оба</td></tr>
-          <tr><td><code>информация_о_системе</code> <span>(system_info, sysinfo)</span></td><td><code>() → словарь</code></td><td>Сводка о системе.</td><td>Интерпретатор</td></tr>
-          <tr><td><code>идентификатор_процесса</code> <span>(pid, process_id)</span></td><td><code>() → нат_64</code></td><td>ID текущего процесса.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>информация_о_системе</code> <span>(system_info, sysinfo)</span></td><td><code>() → словарь</code></td><td>Сводка о системе.</td><td>Оба</td></tr>
+          <tr><td><code>идентификатор_процесса</code> <span>(pid, process_id)</span></td><td><code>() → нат_64</code></td><td>ID текущего процесса.</td><td>Оба</td></tr>
         </tbody>
       </table>
     </div>
@@ -564,7 +565,7 @@
           <tr><td><code>это_директория</code> <span>(is_dir, is_directory)</span></td><td><code>(путь: лит) → лог</code></td><td>Путь — директория?</td><td>Оба</td></tr>
           <tr><td><code>это_ссылка</code> <span>(is_symlink)</span></td><td><code>(путь: лит) → лог</code></td><td>Путь — символическая ссылка?</td><td>Оба</td></tr>
           <tr><td><code>размер_файла</code> <span>(file_size, size)</span></td><td><code>(путь: лит) → цел_64</code></td><td>Размер файла в байтах.</td><td>Оба</td></tr>
-          <tr><td><code>информация_о_файле</code> <span>(stat, file_info)</span></td><td><code>(путь: лит) → словарь</code></td><td>Полная информация о файле.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>информация_о_файле</code> <span>(stat, file_info)</span></td><td><code>(путь: лит) → словарь</code></td><td>Полная информация о файле.</td><td>Оба</td></tr>
           <tr><td><code>канонический_путь</code> <span>(canonical_path, realpath)</span></td><td><code>(путь: лит) → лит</code></td><td>Каноничный абсолютный путь.</td><td>Оба</td></tr>
           <tr><td><code>установить_только_чтение</code> <span>(set_readonly)</span></td><td><code>(путь: лит, только_чтение: лог)</code></td><td>Атрибут «только для чтения».</td><td>Оба</td></tr>
           <tr><td><code>копировать_файл</code> <span>(copy_file)</span></td><td><code>(источник: лит, назначение: лит) → цел_64</code></td><td>Копировать файл.</td><td>Оба</td></tr>
@@ -624,7 +625,7 @@
           <tr><td><code>dns_обратный</code> <span>(dns_reverse, reverse_dns)</span></td><td><code>(ip: лит) → лит</code></td><td>Обратный DNS (PTR).</td><td>Оба</td></tr>
           <tr><td><code>url_кодирование</code> <span>(url_encode, urlencode)</span></td><td><code>(строка: лит) → лит</code></td><td>Percent-encoding.</td><td>Оба</td></tr>
           <tr><td><code>url_декодирование</code> <span>(url_decode, urldecode)</span></td><td><code>(строка: лит) → лит</code></td><td>Percent-decoding.</td><td>Оба</td></tr>
-          <tr><td><code>url_разбор</code> <span>(url_parse, parse_url)</span></td><td><code>(url: лит) → словарь</code></td><td>URL → scheme/host/port/path/query/fragment.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>url_разбор</code> <span>(url_parse, parse_url)</span></td><td><code>(url: лит) → словарь</code></td><td>URL → scheme/host/port/path/query/fragment.</td><td>Оба</td></tr>
           <tr><td><code>base64_кодирование</code> <span>(base64_encode, btoa)</span></td><td><code>(строка: лит) → лит</code></td><td>Кодировать в Base64.</td><td>Оба</td></tr>
           <tr><td><code>base64_декодирование</code> <span>(base64_decode, atob)</span></td><td><code>(строка: лит) → лит</code></td><td>Декодировать из Base64.</td><td>Оба</td></tr>
           <tr><td><code>http_сервер</code> <span>(http_bind)</span></td><td><code>(адрес: лит, лимит: цел) → цел</code></td><td>Конкурентное чтение HTTP. Лимит от 1 до 256 включает чтение и очередь готовых запросов. <a href="./KITE-0019-http-api.html#s2">Пример</a>.</td><td>Оба</td></tr>
@@ -633,7 +634,7 @@
           <tr><td><code>http_прочитать</code> <span>(http_read)</span></td><td><code>(канал: цел) → таб лит</code></td><td>Метод, путь с параметрами, тело UTF-8. При ошибке протокола возвращает пустую таблицу.</td><td>Оба</td></tr>
           <tr><td><code>http_ответить</code> <span>(http_respond)</span></td><td><code>(канал: цел, код: цел, тип: лит, тело: лит) → лог</code></td><td>Отправляет ответ. После обмена закройте канал через сокет_закрыть.</td><td>Оба</td></tr>
           <tr><td><code>json_указатель</code> <span>(json_pointer)</span></td><td><code>(текст: лит, путь: лит) → лит</code></td><td>Фрагмент JSON по указателю, например /items/0. Пустая строка при ошибке.</td><td>Оба</td></tr>
-          <tr><td><code>json_разбор</code> <span>(json_parse, JSON_parse)</span></td><td><code>(строка: лит) → любой</code></td><td>JSON-строка → значение Кумира.</td><td>Интерпретатор</td></tr>
+          <tr><td><code>json_разбор</code> <span>(json_parse, JSON_parse)</span></td><td><code>(строка: лит) → любой</code></td><td>JSON-строка → значение Кумира.</td><td>Оба</td></tr>
           <tr><td><code>json_строка</code> <span>(json_stringify, JSON_stringify)</span></td><td><code>(значение: любой) → лит</code></td><td>Значение Кумира → JSON.</td><td>Оба</td></tr>
           <tr><td><code>локальный_ip</code> <span>(local_ip, my_ip)</span></td><td><code>() → лит</code></td><td>Локальный IP машины.</td><td>Оба</td></tr>
         </tbody>
@@ -719,7 +720,7 @@
     <a href="./index.html">Все документы</a>
 
     <span>KITE 16 · Каталог стандартной библиотеки</span>
-    <span>Kumir3 House · 2026-12-25</span>
+    <span>Kumir3 House · 2026-12-27</span>
   </footer>
 
 </article>

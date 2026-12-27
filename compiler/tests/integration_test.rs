@@ -716,3 +716,27 @@ fn native_sized_stores_check_bounds() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("диапазона"));
     }
 }
+
+#[test]
+fn invalid_kite16_callbacks_fail_before_codegen() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("invalid.rs");
+    for expr in [
+        "отобрать([1], x => x + 1)",
+        "fold([1], 1, x => x)",
+        "fold([1], 1, (a,x) => x > a)",
+        "map(42, x => x)",
+        "unwrap(42)",
+        "sin()",
+        "min()",
+        "random(1,2,3)",
+        "days_in_month(2024, \"x\")",
+    ] {
+        let program = format!("использовать время\nалг главный\nнач\nвывод {expr}\nкон\n");
+        assert!(
+            Compiler::new().compile_to_rust(&program, &file).is_err(),
+            "{expr}"
+        );
+        assert!(!file.exists());
+    }
+}

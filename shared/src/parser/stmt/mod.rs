@@ -145,6 +145,26 @@ impl Parser {
 
             // ── Output: вывод a, b, c ───────────────────────────────
             Token::Output => self.parse_output(),
+            // KITE 7 §3.3. Only reserve the complete stream statement.
+            Token::Ident(stream)
+                if matches!(
+                    stream.as_str(),
+                    "стдошибки" | "stderr" | "стдвыв" | "stdout"
+                ) && matches!(self.peek_n(1), Token::Dot)
+                    && matches!(self.peek_n(2), Token::Output) =>
+            {
+                let diagnostic = matches!(stream.as_str(), "стдошибки" | "stderr");
+                self.advance();
+                self.advance();
+                let output = self.parse_output()?;
+                if diagnostic && let Stmt::Output(values) = output {
+                    return Ok(Stmt::ExprStmt(crate::types::Expr::Call(
+                        "@stderr".into(),
+                        values,
+                    )));
+                }
+                Ok(output)
+            }
 
             // ── Assert: утв condition ───────────────────────────────
             Token::Assert => {

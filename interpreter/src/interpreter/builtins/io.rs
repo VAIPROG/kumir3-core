@@ -15,6 +15,14 @@ impl Builtins {
         env: &mut Environment,
     ) -> RuntimeResult<Option<Value>> {
         match name {
+            "@stderr" => {
+                let values = Self::eval_args(args, env)?;
+                eprintln!(
+                    "{}",
+                    values.iter().map(ToString::to_string).collect::<String>()
+                );
+                Ok(Some(Value::Null))
+            }
             // Utilities
             "печать" | "print" => {
                 let vals = Self::eval_args(args, env)?;

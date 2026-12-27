@@ -10,15 +10,52 @@ fn library_error(symbol: &str, message: &str) -> ! {
 pub fn library_call(symbol: &str, args: &[Value]) -> Value {
     let (lib, name) = symbol.split_once("::").expect("library symbol");
     if lib == "core" {
+        if let Some(op) = name.strip_prefix("math_") {
+            return shared::math::builtins::call(op, args).unwrap_or_else(|e| library_error(symbol, &e.msg()));
+        }
         use shared::strings::StringOperations as Strings;
         use Value::{String as Text, Array, Char};
         let integer = |v: &Value| v.as_int().unwrap_or_else(|| library_error(symbol, "Ожидается целое"));
         let checked = |r: shared::strings::StringResult<String>| Text(r.unwrap_or_else(|e| library_error(symbol, &e.msg())));
         return match (name, args) {
-            ("asin" | "acos", [Value::Number(x)]) => shared::math::MathOperators::inverse_trig(name, x.to_f128())
-                .unwrap_or_else(|e| library_error(symbol, &e.msg())),
-            ("pow", [a, b]) => shared::math::MathOperators::pow(a.clone(), b.clone(), false)
-                .unwrap_or_else(|e| library_error(symbol, &e.msg())),
+            ("pair", [a,b]) => Value::Pair(Box::new(a.clone()), Box::new(b.clone())),
+            ("triple", [a,b,c]) => Value::Triple(Box::new(a.clone()), Box::new(b.clone()), Box::new(c.clone())),
+            ("tuple", values) => Value::Tuple(values.to_vec()),
+            ("error", [message, rest @ ..]) => Value::error(message.to_string(), rest.first().map(ToString::to_string).unwrap_or_else(|| "ошибка".into())),
+            ("some", [v]) => Value::Option(Box::new(Some(v.clone()))),
+            ("is_some", [Value::Option(v)]) => Value::Boolean(v.is_some()),
+            ("unwrap", [Value::Option(v)]) => v.as_ref().clone().unwrap_or_else(|| library_error(symbol, "Попытка извлечь значение из пустой опции")),
+            ("array", values) => Array(values.to_vec()),
+            ("to_string", [x]) => Text(x.to_string()),
+            ("to_bool", [x]) => Value::Boolean(x.is_truthy()),
+            ("is_null", [x]) => Value::Boolean(x.is_null() || x.is_undefined()),
+            ("to_int", [x]) => Value::from(x.as_int()
+                .or_else(|| x.as_bool().map(i64::from))
+                .or_else(|| x.as_str()?.parse().ok())
+                .unwrap_or_else(|| library_error(symbol, "Ожидается целое"))),
+            ("to_float", [x]) => Value::from(x.as_float()
+                .or_else(|| x.as_str()?.parse().ok())
+                .unwrap_or_else(|| library_error(symbol, "Ожидается число"))),
+            ("stderr", values) => {
+                eprintln!("{}", values.iter().map(ToString::to_string).collect::<String>());
+                Value::Null
+            }
+            ("write" | "writeln", values) => {
+                for (i,value) in values.iter().enumerate() {
+                    if i != 0 { print!(" "); }
+                    print!("{value}");
+                }
+                if name == "writeln" { println!(); }
+                Value::Null
+            }
+            ("newline", []) => Text("\n".to_owned()),
+            ("time", []) => Value::from(std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64()),
+            ("sleep", [ms]) => {
+                let millis = u64::try_from(integer(ms)).unwrap_or_else(|_| library_error(symbol, "Пауза не может быть отрицательной"));
+                std::thread::sleep(std::time::Duration::from_millis(millis));
+                Value::Null
+            }
             ("is_number", [x]) => Value::Boolean(x.is_number()),
             ("is_string", [x]) => Value::Boolean(x.is_string()),
             ("is_array", [x]) => Value::Boolean(x.is_array()),
@@ -81,6 +118,11 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
             .unwrap_or_else(|| library_error(symbol, "Нет обработчика"));
         f.call(args).unwrap_or_else(|error| library_error(symbol, &error))
     })
+}
+
+pub fn read_key(value:&Value, key:Value)->Value{
+    if let (Value::Array(_),Some(i))=(value,key.as_int()){return table_read(value,i)}
+    value.get_by_key(&key).unwrap_or_else(||library_error("словарь","Ключ не найден")).clone()
 }
 
 fn table_index(index: i64, len: usize) -> usize {

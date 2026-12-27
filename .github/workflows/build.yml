@@ -237,6 +237,7 @@ jobs:
           python -B tools/package_runtime.py dist
           ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
           python tools/check_kite_strings.py "target/${{ matrix.target }}/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
+          python tools/check_kite_parity.py "target/${{ matrix.target }}/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
 
       - name: Package (Unix)
         if: runner.os != 'Windows'
