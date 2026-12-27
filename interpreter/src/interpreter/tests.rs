@@ -823,6 +823,18 @@ fn test_short_lambda_multi_param() {
 }
 
 #[test]
+fn composed_closures_capture_operands_in_order() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/compose.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "4\n[8, 10]\n11\n[8, 10]"
+    );
+}
+
+#[test]
 fn local_closures_capture_by_value() {
     let mut interpreter = Interpreter::new();
     interpreter

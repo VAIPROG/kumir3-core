@@ -742,6 +742,15 @@ fn invalid_kite16_callbacks_fail_before_codegen() {
 }
 
 #[test]
+fn composed_closures_capture_operands_in_order() {
+    assert_native_output(
+        "composed-closures",
+        include_str!("../../examples/compose.kum"),
+        "4\n[8, 10]\n11\n[8, 10]\n",
+    );
+}
+
+#[test]
 fn local_closures_capture_by_value() {
     assert_native_output(
         "local-closures",
@@ -756,6 +765,8 @@ fn invalid_local_closures_fail_before_codegen() {
     let file = dir.path().join("invalid.rs");
     for body in [
         "пусть f := x => x\nвывод f()",
+        "пусть f := 7 >> abs\nвывод f(2)",
+        "пусть x := 3\nпусть f := abs >> x\nвывод f(2)",
         "пусть f := x => x\nвывод f(1, 2)",
         "пусть f := x => x\nвывод f",
         "пусть f := x => x\nf := 1",

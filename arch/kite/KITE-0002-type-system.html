@@ -251,7 +251,7 @@
         <thead><tr><th>Имя</th><th>En</th><th>Что это</th><th>Стабильность</th></tr></thead>
         <tbody>
           <tr><td><code>функция(…) -&gt; T</code></td><td>Function</td><td>Тип функции или алгоритма.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td><code>лямбда(…) -&gt; T</code></td><td>Lambda</td><td>Анонимная функция с захватом окружения.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>лямбда(…) -&gt; T</code></td><td>Lambda</td><td>Анонимная функция с захватом окружения по значению. Ограничения нативной сборки приведены в <a href="./KITE-0013-expression-semantics.html">KITE 13</a>.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td>частичное применение</td><td>PartialApp</td><td>Функция с частью применённых аргументов.</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
         </tbody>
       </table>
@@ -353,7 +353,7 @@
           <tr><td><code>|&gt;</code></td><td>Конвейер вызовов.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>див</code> · <code>мод</code></td><td>Целочисленное деление и остаток; <code>/</code> даёт вещественное.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>?</code></td><td>Ранний возврат: <em>Некоторое(v)</em> разворачивается до <code>v</code>; <em>Ничего</em>, <code>пусто</code> и значение-ошибка дают ранний возврат объемлющего алгоритма (<a href="./KITE-0014-error-handling.html">KITE 14</a>&nbsp;§&nbsp;3.5).</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
-          <tr><td><code>&gt;&gt;</code></td><td>Композиция функций: <code>f &gt;&gt; g</code> даёт лямбду одного параметра, эквивалентную <code>g(f(x))</code>, и вкладывается. Не-функция в операнде ДОЛЖНА давать ошибку.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>&gt;&gt;</code></td><td>Композиция функций: <code>f &gt;&gt; g</code> даёт лямбду одного параметра, эквивалентную <code>g(f(x))</code>, и вкладывается. Не-функция в операнде ДОЛЖНА давать ошибку.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>1..10</code> · <code>1..=10</code></td><td>Литералы диапазонов без верхней границы и с ней.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>… шаг 2</code></td><td>Шаг диапазона.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>[a, b, c]</code></td><td>Литерал массива; каждый элемент вычисляется штатным вычислителем выражений.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
@@ -364,7 +364,7 @@
           <tr><td><code>?.</code></td><td>Безопасный доступ к полю или методу.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>1_000_000</code></td><td>Разделители в числовых литералах: десятичных, шестнадцатеричных, восьмеричных и двоичных.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
           <tr><td><code>пусть (a, b) := пара</code></td><td>Деструктуризация при объявлении.</td><td><span class="kite-badge is-proposed">предложено</span></td></tr>
-          <tr><td><code>x =&gt; x + 1</code></td><td>Краткая запись лямбды.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
+          <tr><td><code>x =&gt; x + 1</code></td><td>Краткая запись лямбды.</td><td><span class="kite-badge is-experimental">экспериментально</span></td></tr>
           <tr><td><code>если … то … иначе …</code></td><td>Условное выражение.</td><td><span class="kite-badge is-available">стабильно</span></td></tr>
         </tbody>
       </table>
