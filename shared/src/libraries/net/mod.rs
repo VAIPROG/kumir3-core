@@ -77,6 +77,7 @@ pub fn create_net_library() -> LibraryDef {
         // === JSON ===
         json_parse_fn(),
         json_pointer_fn(),
+        json_pointers_fn(),
         json_valid_fn(),
         json_type_fn(),
         json_stringify_fn(),
