@@ -80,6 +80,8 @@ One detail worth remembering when solving problems is that `части.инде�
 вывод fold(scores, 0, (total, x) => total + x)
 ```
 
+[Local closures](examples/local_closures.kum) capture by value in both engines. After `пусть f := x => x + a`, changing `a` leaves the result of `f(5)` unchanged. Pass `f` to `map` or another local lambda.
+
 Both engines print `[3, 4]` and `10`. The [full example](examples/set/collections.kum) also covers stable sorting, search and named callbacks. Use `stderr.вывод "Scores: ", scores` to keep diagnostics out of the judged output.
 
 ## <img src=".github/assets/emoji/stars.png" width="42" alt=""> Run or compile
