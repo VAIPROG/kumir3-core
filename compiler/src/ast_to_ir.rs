@@ -42,6 +42,13 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
     })
 }
 
+#[derive(Clone)]
+struct LocalClosure {
+    params: Vec<String>,
+    body: Box<Expr>,
+    captures: HashMap<String, VarId>,
+}
+
 /// Конвертер AST → IR.
 pub struct AstToIr {
     /// Счётчик переменных
@@ -51,6 +58,9 @@ pub struct AstToIr {
     block_counter: u32,
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
+    closures: HashMap<VarId, LocalClosure>,
+    call_depth: usize,
+    expansions: usize,
     imports: HashMap<String, String>,
     task_mode: bool,
     route: bool,
@@ -69,6 +79,9 @@ impl AstToIr {
             loop_depth: 0,
             block_counter: 0,
             var_map: HashMap::new(),
+            closures: HashMap::new(),
+            call_depth: 0,
+            expansions: 0,
             imports: HashMap::new(),
             task_mode: false,
             route: false,
@@ -140,6 +153,8 @@ impl AstToIr {
         self.route = !alg.attributes.is_empty();
         // Сбрасываем состояние для новой функции
         self.var_map.clear();
+        self.closures.clear();
+        self.expansions = 0;
         self.constants.clear();
         self.var_counter = 0;
         self.block_counter = 0;
@@ -228,6 +243,9 @@ impl AstToIr {
 
     /// KITE 4 §3.5. Запись через ввод подчиняется тем же правилам, что и присваивание.
     fn writable(&self, name: &str) -> Result<Option<VarId>, String> {
+        if self.closure_id(name).is_some() {
+            return Err(format!("Нельзя переназначить локальную лямбду '{name}'"));
+        }
         let var = self.var_map.get(name).copied();
         if var.is_some_and(|id| self.constants.contains(&id)) {
             return Err(format!("Нельзя изменить константу '{name}'"));
@@ -346,6 +364,11 @@ impl AstToIr {
             let (then_value, else_value) = (left[name], right[name]);
             if then_value == else_value {
                 continue;
+            }
+            if self.closures.contains_key(&then_value) || self.closures.contains_key(&else_value) {
+                return Err(format!(
+                    "Выбор лямбды '{name}' в ветвях пока не поддерживается"
+                ));
             }
             let constant = self.constants.contains(&then_value);
             if constant != self.constants.contains(&else_value) {
@@ -634,7 +657,11 @@ impl AstToIr {
                 init,
                 modifiers,
             } => {
-                let init_var = self.convert_expr(init, func, block_id)?;
+                let init_var = self.local_value(init, func, block_id)?;
+                if self.closures.contains_key(&init_var) {
+                    self.var_map.insert(name.clone(), init_var);
+                    return Ok(());
+                }
                 let var = self.alloc_var();
                 self.var_map.insert(name.clone(), var);
                 if modifiers.constant {
@@ -784,10 +811,91 @@ impl AstToIr {
                 .iter()
                 .all(|e| matches!(e, Expr::Variable(_) | Expr::Literal(_)))
             && let Some(&slot) = self.var_map.get(name)
+            && !self.closures.contains_key(&slot)
         {
             return Ok(slot);
         }
         self.convert_expr(expr, func, block)
+    }
+
+    // A closure handle is local to lowering. Only its captured values enter IR.
+    fn closure_id(&self, name: &str) -> Option<VarId> {
+        self.var_map
+            .get(name)
+            .copied()
+            .filter(|id| self.closures.contains_key(id))
+    }
+
+    fn local_value(
+        &mut self,
+        expr: &Expr,
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<VarId, String> {
+        match expr {
+            Expr::Variable(name) if self.closure_id(name).is_some() => Ok(self.var_map[name]),
+            Expr::Lambda {
+                params,
+                body,
+                param_types: None,
+                return_type: None,
+            } => {
+                let bound = HashSet::from_iter(params.iter().cloned());
+                if bound.len() != params.len() {
+                    return Err("Повтор параметра лямбды".into());
+                }
+                let mut free: Vec<_> = body.free_vars(&bound).into_iter().collect();
+                free.sort_unstable();
+                let mut captures = HashMap::new();
+                for name in free {
+                    if let Some(&src) = self.var_map.get(&name) {
+                        let snapshot = if self.closures.contains_key(&src) {
+                            src
+                        } else {
+                            let dest = self.alloc_var();
+                            func.push_to_block(block, IrInstruction::Load { dest, src });
+                            dest
+                        };
+                        captures.insert(name, snapshot);
+                    }
+                }
+                let id = self.alloc_var();
+                self.closures.insert(
+                    id,
+                    LocalClosure {
+                        params: params.clone(),
+                        body: body.clone(),
+                        captures,
+                    },
+                );
+                Ok(id)
+            }
+            Expr::Call(name, args) if self.closure_id(name).is_some() => {
+                let id = self.var_map[name];
+                let closure = self.closures[&id].clone();
+                if closure.params.len() != args.len() {
+                    return Err(format!(
+                        "{name}: ожидается аргументов {}",
+                        closure.params.len()
+                    ));
+                }
+                if self.call_depth >= 32 || self.expansions >= 4096 {
+                    return Err("Превышен предел развёртывания локальных лямбд".into());
+                }
+                self.expansions += 1;
+                let mut frame = closure.captures;
+                for (param, arg) in closure.params.into_iter().zip(args) {
+                    frame.insert(param, self.local_value(arg, func, block)?);
+                }
+                let caller = std::mem::replace(&mut self.var_map, frame);
+                self.call_depth += 1;
+                let result = self.local_value(&closure.body, func, block);
+                self.call_depth -= 1;
+                self.var_map = caller;
+                result
+            }
+            _ => self.convert_expr(expr, func, block),
+        }
     }
 
     fn convert_expr(
@@ -797,6 +905,13 @@ impl AstToIr {
         block_id: BlockId,
     ) -> Result<VarId, String> {
         match expr {
+            Expr::Variable(name) | Expr::Call(name, _) if self.closure_id(name).is_some() => {
+                let id = self.local_value(expr, func, block_id)?;
+                if self.closures.contains_key(&id) {
+                    return Err(format!("Ожидается результат вызова лямбды '{name}'"));
+                }
+                Ok(id)
+            }
             Expr::Literal(val) => {
                 let dest = self.alloc_var();
                 let ir_value = self.convert_value(val)?;
@@ -943,6 +1058,12 @@ impl AstToIr {
                             index + 1
                         ));
                     };
+                    // A lowered frame contains snapshots and temporaries, not writable slots.
+                    if self.call_depth != 0 {
+                        return Err(format!(
+                            "{name}: выходной параметр в локальной лямбде пока не поддерживается"
+                        ));
+                    }
                     let slot = self.var_map[var.as_str()];
                     if self.constants.contains(&slot) {
                         return Err(format!("{name}: нельзя изменить константу {var}"));
@@ -1160,8 +1281,8 @@ impl AstToIr {
                     .to_string(),
             ),
 
-            // [KITE-0002] Lambdas are not yet supported by the compiler backend.
-            Expr::Lambda { .. } => Err("Лямбды пока не поддерживаются компилятором".to_string()),
+            // Non-escaping lambdas are handled by local_value and lower_transform.
+            Expr::Lambda { .. } => Err("В этом контексте лямбда не поддерживается".to_string()),
 
             _ => Err(format!("Неподдерживаемое выражение: {:?}", expr)),
         }

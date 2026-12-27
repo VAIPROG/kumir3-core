@@ -823,6 +823,15 @@ fn test_short_lambda_multi_param() {
 }
 
 #[test]
+fn local_closures_capture_by_value() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/local_closures.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "15 24 [11, 12]\n12 14");
+}
+
+#[test]
 fn test_lambda_capture() {
     let source = r#"
 алг Тест

@@ -740,3 +740,33 @@ fn invalid_kite16_callbacks_fail_before_codegen() {
         assert!(!file.exists());
     }
 }
+
+#[test]
+fn local_closures_capture_by_value() {
+    assert_native_output(
+        "local-closures",
+        include_str!("../../examples/local_closures.kum"),
+        "15 24 [11, 12]\n12 14\n",
+    );
+}
+
+#[test]
+fn invalid_local_closures_fail_before_codegen() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("invalid.rs");
+    for body in [
+        "пусть f := x => x\nвывод f()",
+        "пусть f := x => x\nвывод f(1, 2)",
+        "пусть f := x => x\nвывод f",
+        "пусть f := x => x\nf := 1",
+        "пусть f := x => x + a\nцел a := 4\nвывод f(2)",
+        "пусть f := x => x\nвывод f(f)",
+    ] {
+        let source = format!("алг главный\nнач\n{body}\nкон\n");
+        assert!(
+            Compiler::new().compile_to_rust(&source, &file).is_err(),
+            "{body}"
+        );
+        assert!(!file.exists());
+    }
+}
