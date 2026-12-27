@@ -37,6 +37,8 @@ Try Kumir for **one contest**, even if you switch back afterwards. Start with a 
 
 ## <img src=".github/assets/emoji/wink.png" width="42" alt=""> Read your first program
 
+The [VS Code and VSCodium extension](editors/vscode/README.md) provides syntax highlighting, completion and go-to-definition for `.kum` files. It includes a standalone LSP server.
+
 Save this as `route.kum` in UTF-8. The program splits a path on the slash and checks whether one of the parts is exactly `api`.
 
 ```kumir

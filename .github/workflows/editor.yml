@@ -1,0 +1,38 @@
+name: Kumir language server
+on:
+  pull_request:
+    paths: ['editors/vscode/**', 'shared/tests/golden/keywords.snapshot', '.github/workflows/editor.yml']
+  push:
+    branches: [dev, main]
+    paths: ['editors/vscode/**', 'shared/tests/golden/keywords.snapshot', '.github/workflows/editor.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vsix:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kumir3-vsix
+          path: editors/vscode/*.vsix
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kumir3-lsp
+          path: |
+            editors/vscode/dist/server.js
+            editors/vscode/dist/ThirdPartyNotices.txt
+            editors/vscode/LICENSE
+            editors/vscode/README.md
