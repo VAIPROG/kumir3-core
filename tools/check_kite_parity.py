@@ -115,6 +115,9 @@ def check(interpreter, compiler):
     exercise(interpreter, compiler, "\n".join(lines), expected)
     print(f"KITE 16 §§3,5,6: {len(seen)} names passed in both modes")
 
+    order = (root / "examples/set/json_fields.kum").read_text(encoding="utf8")
+    exercise(interpreter, compiler, order, ["Чай", "91", "нет"])
+
     example = (root / "examples/set/collections.kum").read_text(encoding="utf8")
     exercise(interpreter, compiler, example, [
         "[9, 1, 16, 4]", "[3, 4]", "10", "да", "да", "2", "3",
@@ -176,6 +179,8 @@ stderr.вывод "Диагностика"
 вывод json_int("\"42\"", "", -3)
 вывод json_вещ("[1.25]", "/0", 0.0) * 2.0
 вывод json_float("null", "", 3.5)
+вывод json_float("2.5", "", 0.0) - 1
+вывод 1 + json_float("2.5", "", 0.0)
 вывод json_лог("false", "", да)
 вывод json_bool("{}", "/missing", да)
 вывод json_лит("{\"a/b\":\"ёж\"}", "/a~1b", "?") + "!"
@@ -188,7 +193,7 @@ stderr.вывод "Диагностика"
         "понедельник", "январь", "да", "да", "file", "42", "example.com",
         "да", "нет", "нет", "null", "да", "да", "object", "array", "boolean",
         "number", "string", "null", "[1,2]", "YWJj", "abc", "ёж +/%", "file.kum", "kum",
-        "43", "9007199254740993", "-1", "-2", "-3", "2.5", "3.5", "нет", "да",
+        "43", "9007199254740993", "-1", "-2", "-3", "2.5", "3.5", "1.5", "3.5", "нет", "да",
         "ёж!", "ошибка", "да",
     ], ["Ошибка: 17", "Диагностика"])
 
