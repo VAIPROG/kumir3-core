@@ -1192,6 +1192,27 @@ impl AstToIr {
                 method,
                 args,
             } => {
+                if let Expr::Variable(prefix) = object.as_ref()
+                    && !self.var_map.contains_key(prefix)
+                    && let Some(id) = self.imports.get(&format!("@namespace:{prefix}"))
+                    && let Some(target) = self.imports.get(&format!("@{id}.{method}")).cloned()
+                {
+                    let args = args
+                        .iter()
+                        .map(|arg| self.convert_expr(arg, func, block_id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let dest = self.alloc_var();
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::Call {
+                            write_back: Vec::new(),
+                            dest: Some(dest),
+                            func: FuncId(target),
+                            args,
+                        },
+                    );
+                    return Ok(dest);
+                }
                 if method == "__index__" {
                     let object_var = self.convert_expr(object, func, block_id)?;
                     return self.lower_keys(object_var, args, func, block_id);

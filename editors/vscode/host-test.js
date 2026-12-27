@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 exports.run = async () => {
   const doc = await vscode.workspace.openTextDocument({
     language: 'kumir',
-    content: 'использовать сеть\nалг главный\nнач\nвывод json_цел("{}", "/x", 0)\nкон',
+    content: 'использовать сеть как веб\nалг главный\nнач\nвывод веб.json_цел("{}", "/x", 0)\nкон',
   })
   await vscode.window.showTextDocument(doc)
   for (let i = 0; i < 50; i++) {
