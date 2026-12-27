@@ -502,12 +502,44 @@ pub fn json_pointer_fn() -> LibFunctionDef {
                 return Err("Ожидаются две строки".into());
             };
             let json = serde_json::from_str::<serde_json::Value>(input).ok();
-            Ok(Value::String(
-                json.as_ref()
-                    .and_then(|v| v.pointer(path))
-                    .map(|v| v.to_string())
-                    .unwrap_or_default(),
-            ))
+            Ok(fragment(json.as_ref(), path))
+        })
+}
+
+fn fragment(root: Option<&serde_json::Value>, path: &str) -> Value {
+    Value::String(
+        root.and_then(|v| v.pointer(path))
+            .map(|v| v.to_string())
+            .unwrap_or_default(),
+    )
+}
+
+/// Resolve all paths against one parse without retaining request data.
+pub fn json_pointers_fn() -> LibFunctionDef {
+    let strings = TypeKind::Array(Box::new(TypeKind::String));
+    LibFunctionDef::new("json_указатели")
+        .with_aliases(vec![Arc::from("json_pointers")])
+        .with_description("Фрагменты JSON в порядке указателей за один разбор документа")
+        .with_param(LibParamDef::value("текст", TypeKind::String))
+        .with_param(LibParamDef::value("пути", strings.clone()))
+        .returns(strings)
+        .as_pure()
+        .with_handler(|args| {
+            let [Value::String(input), Value::Array(paths)] = args else {
+                return Err("Ожидаются текст JSON и таблица путей".into());
+            };
+            if paths.is_empty() {
+                return Ok(Value::Array(Vec::new()));
+            }
+            let root = serde_json::from_str::<serde_json::Value>(input).ok();
+            let mut results = Vec::with_capacity(paths.len());
+            for path in paths {
+                let Value::String(path) = path else {
+                    return Err("Каждый путь JSON должен быть строкой".into());
+                };
+                results.push(fragment(root.as_ref(), path));
+            }
+            Ok(Value::Array(results))
         })
 }
 
@@ -590,6 +622,33 @@ mod json_tests {
             assert!(parse.call(&[bad.into()]).is_err());
         }
         assert!(json_stringify_fn().call(&[Value::from(f64::NAN)]).is_err());
+    }
+
+    #[test]
+    fn batch_matches_individual_pointers() {
+        let batch = json_pointers_fn();
+        let single = json_pointer_fn();
+        for input in [r#"{"a/b":[null,"я"],"~":true}"#, "bad"] {
+            let paths = ["", "/a~1b/1", "/~0", "/missing", "/a~1b/0", "/~0"];
+            let expected = paths
+                .iter()
+                .map(|path| single.call(&[input.into(), (*path).into()]).unwrap())
+                .collect();
+            let args = [
+                input.into(),
+                Value::Array(paths.into_iter().map(Value::from).collect()),
+            ];
+            assert_eq!(batch.call(&args).unwrap(), Value::Array(expected));
+        }
+        assert_eq!(
+            batch.call(&["{}".into(), Value::Array(vec![])]).unwrap(),
+            Value::Array(vec![])
+        );
+        assert!(
+            batch
+                .call(&["{}".into(), Value::Array(vec![Value::Null])])
+                .is_err()
+        );
     }
 
     #[test]
