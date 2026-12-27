@@ -69,11 +69,92 @@ def persistent(port):
             raise RuntimeError(result[:512])
 
 
+def cors_openapi(port, enabled):
+    origin = "https://app.example"
+    other = "https://app.example.evil.invalid"
+
+    def send(method, path, status, source=origin, **extra):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            headers = {"Origin": source, **extra}
+            connection.request(method, path, headers=headers)
+            response = connection.getresponse()
+            data = response.read()
+            if response.status != status:
+                raise RuntimeError((method, path, status, response.status, data[:128]))
+            allow = response.getheader("Access-Control-Allow-Origin")
+            expected = source if enabled and source == origin and status != 403 else None
+            if allow != expected:
+                raise RuntimeError((path, headers, response.getheaders()))
+            if expected and (response.getheader("Access-Control-Allow-Credentials") != "true"
+                             or "Origin" not in response.getheader("Vary", "")):
+                raise RuntimeError(response.getheaders())
+            return data, response
+        finally:
+            connection.close()
+
+    preflight = {"Access-Control-Request-Method": "POST",
+                 "Access-Control-Request-Headers": "content-type, X-Request-ID"}
+    if not enabled:
+        send("GET", "/openapi.json", 404)
+        send("OPTIONS", "/users", 204, **preflight)
+        return
+    _, options = send("OPTIONS", "/users", 204, **preflight)
+    if (options.getheader("Access-Control-Allow-Methods") != "OPTIONS, POST"
+            or options.getheader("Access-Control-Allow-Headers") != "content-type, x-request-id"
+            or "Access-Control-Request-Headers" not in options.getheader("Vary", "")):
+        raise RuntimeError(options.getheaders())
+    send("OPTIONS", "/users", 403, other, **preflight)
+    send("OPTIONS", "/users", 403, **{"Access-Control-Request-Method": "DELETE"})
+    send("OPTIONS", "/users", 403, **{**preflight, "Access-Control-Request-Headers": "X-No"})
+    send("OPTIONS", "/notes/1", 204, **{"Access-Control-Request-Method": "PATCH"})
+    send("GET", "/hello/team", 200, other)
+    send("GET", "/hello/team", 200, "null")
+    send("GET", "/missing", 404)
+    send("GET", "/users", 405)
+    send("GET", "/lookup", 400)
+    data, response = send("GET", "/openapi.json", 200)
+    spec = json.loads(data)
+    paths = spec["paths"]
+    users = paths["/users"]["post"]
+    path = paths["/notes/{номер}"]
+    if (response.getheader("Content-Type") != "application/json"
+            or spec["openapi"] != "3.1.0" or spec["info"] != {"title": "PROD", "version": "v2"}
+            or path["parameters"][0]["name"] != "номер" or not path["parameters"][0]["required"]
+            or set(path) != {"parameters", "put", "patch", "delete"}
+            or "application/json" not in users["requestBody"]["content"]
+            or "application/json" not in users["responses"]["201"]["content"]
+            or "/user/name" not in users["requestBody"]["description"]
+            or set(users["responses"]["201"]["content"]["application/json"]["schema"]["properties"]) != {"city", "name"}
+            or "X-Request-Id" not in users["responses"]["201"]["headers"]
+            or not {"201", "422", "400"}.issubset(users["responses"])
+            or {(p["in"], p["name"]) for p in users["parameters"]}
+               != {("query", "city"), ("header", "X-Request-Id")}
+            or paths["/theme"]["get"]["parameters"][0]["in"] != "cookie"
+            or "/openapi.json" in paths):
+        raise RuntimeError("Incorrect OpenAPI contract")
+    body, head = send("HEAD", "/openapi.json", 200)
+    if body or int(head.getheader("Content-Length")) != len(data):
+        raise RuntimeError("invalid HEAD /openapi.json")
+
+
 def exercise_routes(command):
+    for enabled in [False, True]:
+        exercise_mode(command, enabled)
+
+
+def exercise_mode(command, enabled):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     env = dict(os.environ, KUMIR_BIND=f"127.0.0.1:{port}", KUMIR_WORKERS="2")
+    for key in list(env):
+        if key.startswith(("KUMIR_OPENAPI", "KUMIR_CORS_")):
+            del env[key]
+    if enabled:
+        env.update(KUMIR_CORS_ORIGINS="https://app.example,http://localhost:5173",
+                   KUMIR_CORS_CREDENTIALS="1", KUMIR_OPENAPI="1",
+                   KUMIR_OPENAPI_TITLE="PROD", KUMIR_OPENAPI_VERSION="v2")
     process = subprocess.Popen(command, env=env)
 
     def request(method, path, body, status, expected, allow=None):
@@ -138,6 +219,9 @@ def exercise_routes(command):
                 time.sleep(0.05)
         else:
             raise RuntimeError("router failed to start")
+        cors_openapi(port, enabled)
+        if not enabled:
+            return
         request("GET", "/hello/Astolfo?color=pink", "", 200, "Привет, Astolfo!")
         request("GET", "/hello/", "", 404, "")
         request("GET", "/hello/a/b", "", 404, "")

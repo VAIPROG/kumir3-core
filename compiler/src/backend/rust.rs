@@ -333,6 +333,10 @@ impl RustBackend {
         if !module.routes.is_empty() {
             code.push_str("fn make_router()->shared::libraries::net::web::Router{\n    let mut router=shared::libraries::net::web::Router::default();\n");
             for route in &module.routes {
+                code.push_str(&format!(
+                    "    router.describe({:?});\n",
+                    route.documentation
+                ));
                 let params = match (route.parameter, route.body) {
                     (true, true) => "_param,_body",
                     (true, false) => "_param",

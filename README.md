@@ -226,6 +226,12 @@ curl -i 'http://127.0.0.1:8080/users?city=Saint+Petersburg' -H 'Content-Type: ap
 
 Сервер `http_запуск` поддерживает HTTP/1.1 Keep-Alive. Попробуй `curl -i -b 'theme=dark' http://127.0.0.1:8080/theme`. В примере `http_куки("theme")` читает выбор пользователя, PUT задаёт тему, DELETE сбрасывает её. Для передачи Secure cookie в браузере нужен HTTPS.
 
+Чтобы подключить фронтенд с `http://localhost:5173` и получить [OpenAPI 3.1](http://127.0.0.1:8080/openapi.json), перезапустите сервер с двумя переменными окружения. Они работают и в нативной сборке. По умолчанию обе возможности отключены.
+
+```sh
+KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/interpreter-cli examples/backend/routes.kum
+```
+
 Для частичного обновления есть `@изменить` / `@patch`, для удаления — `@удалить` / `@delete`. Команда `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` покажет доступные методы. Пример возвращает текст без сохранения данных.
 
 В [примере с каналом](examples/tasks/channels.kum) одна задача отправляет число, другая отменяется до старта. Оба примера экспериментальные.
