@@ -40,11 +40,18 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
         IrType::Struct(name)
             if matches!(
                 name.as_str(),
-                crate::system::RESPONSE | crate::system::HEADERS | crate::system::BYTES
+                crate::system::RESPONSE
+                    | crate::system::HEADERS
+                    | crate::system::BYTES
+                    | crate::system::INT_MAP
+                    | crate::system::TEXT_MAP
+                    | crate::system::MIXED_MAP
+                    | crate::system::DYNAMIC
             ) =>
         {
             ("Value", "Value::Null")
         }
+        IrType::Option(_) => ("Value", "Value::Option(Box::new(None))"),
         IrType::Array(_) => ("Value", "Value::Array(Vec::new())"),
         IrType::String => ("String", "String::new()"),
         _ => return Err(format!("Rust: тип {typ:?} пока не поддерживается")),
@@ -59,6 +66,7 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
                     *writes.entry(*slot).or_default() += 1;
                 }
             }
+            IrInstruction::Transform(call) => collect_writes(&call.body, writes),
             IrInstruction::ShortCircuit { rhs, .. } => collect_writes(rhs, writes),
             IrInstruction::ArrayWrite { array: dest, .. } | IrInstruction::Store { dest, .. } => {
                 *writes.entry(*dest).or_default() += 1;
@@ -196,6 +204,16 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
             op, left, right, ..
         } if mixed_comparison(op, left, right, types) || extended_real(left, right, types) => true,
         IrInstruction::BinaryOp {
+            op: BinaryOp::Mul,
+            left,
+            right,
+            ..
+        } if types.get(left) == Some(&IrType::String)
+            || types.get(right) == Some(&IrType::String) =>
+        {
+            true
+        }
+        IrInstruction::BinaryOp {
             op: BinaryOp::Sub,
             left,
             ..
@@ -221,6 +239,7 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
             else_body,
             ..
         } => uses_runtime(then_body, types) || uses_runtime(else_body, types),
+        IrInstruction::Transform(_) => true,
         IrInstruction::ShortCircuit { rhs, .. } => uses_runtime(rhs, types),
         _ => false,
     })
@@ -234,6 +253,20 @@ fn bind_result(
     expr: &str,
 ) -> Result<(), String> {
     let accessor = match types.get(&d) {
+        Some(t) if t.is_sized_integer() => {
+            let ty = scalar(t)?.0;
+            let conversion = if t.is_unsigned() {
+                "to_u128"
+            } else {
+                "to_i128"
+            };
+            code.push_str(&format!("    let v{} = {expr}.as_number().and_then(|n| n.{conversion}()).and_then(|n| {ty}::try_from(n).ok()).unwrap_or_else(|| library_error({symbol:?}, \"Число вне диапазона {ty}\"));\n",d.0));
+            return Ok(());
+        }
+        Some(IrType::Float32) => {
+            code.push_str(&format!("    let v{} = {expr}.as_number().and_then(|n| n.to_f32()).unwrap_or_else(|| library_error({symbol:?}, \"Ожидается вещ_32\"));\n",d.0));
+            return Ok(());
+        }
         Some(IrType::Int) => "as_int",
         Some(IrType::Bool) => "as_bool",
         Some(IrType::Float) => "as_float",
@@ -243,7 +276,7 @@ fn bind_result(
         }
         Some(IrType::Char) => "as_char",
         Some(IrType::String) => "as_string",
-        Some(IrType::Struct(_) | IrType::Array(_)) => {
+        Some(IrType::Struct(_) | IrType::Array(_) | IrType::Option(_)) => {
             code.push_str(&format!("    let v{} = {expr};\n", d.0));
             return Ok(());
         }
@@ -565,6 +598,50 @@ impl RustBackend {
         Ok(())
     }
 
+    fn transform(
+        &self,
+        call: &shared::codegen::ir::TableCall,
+        types: &ValueTypes,
+        code: &mut String,
+    ) -> Result<(), String> {
+        use shared::codegen::ir::TableOp::*;
+        let (d, s, r) = (call.dest.0, call.source.0, call.result.0);
+        let init = match call.op {
+            Map | Sort => "Vec::with_capacity(items.len())".into(),
+            Filter => "Vec::new()".into(),
+            Fold => format!("v{}.clone()", call.seed.expect("fold seed").0),
+            Any => "false".into(),
+            All => "true".into(),
+            Count => "0i64".into(),
+            Find => "None".into(),
+        };
+        code.push_str(&format!("    let v{d} = {{ let items=v{s}.as_array().expect(\"таблица\"); let mut v{d}={init}; for item in items {{\n"));
+        bind_result(code, call.item, types, "таблица", "item.clone()")?;
+        for instr in &call.body {
+            self.generate_instruction(instr, types, code)?
+        }
+        let step = match call.op {
+            Map => format!("v{d}.push(Value::from(v{r}));"),
+            Filter => format!("if v{r} {{v{d}.push(item.clone());}}"),
+            Fold => format!("v{d}=v{r};"),
+            Any => format!("if v{r} {{v{d}=true;break;}}"),
+            All => format!("if !v{r} {{v{d}=false;break;}}"),
+            Count => format!("v{d}+=i64::from(v{r});"),
+            Find => format!("if v{r} {{v{d}=Some(item.clone());break;}}"),
+            Sort => format!("v{d}.push((Value::from(v{r}),item.clone()));"),
+        };
+        let finish = match call.op {
+            Map | Filter => format!("Value::Array(v{d})"),
+            Find => format!("Value::Option(Box::new(v{d}))"),
+            Sort => format!(
+                "v{d}.sort_by(|a,b|a.0.cmp(&b.0)); Value::Array(v{d}.into_iter().map(|(_,x)|x).collect())"
+            ),
+            _ => format!("v{d}"),
+        };
+        code.push_str(&format!("    {step} }} {finish} }};\n"));
+        Ok(())
+    }
+
     /// Генерирует Rust код для инструкции.
     fn generate_instruction(
         &self,
@@ -628,6 +705,7 @@ impl RustBackend {
                 };
                 code.push_str(&format!("    let v{} = {};\n", dest.0, val_str));
             }
+            IrInstruction::Transform(call) => self.transform(call, types, code)?,
             IrInstruction::ShortCircuit {
                 dest,
                 op,
@@ -655,6 +733,21 @@ impl RustBackend {
                 left,
                 right,
             } => {
+                let operation = match (op, types.get(left), types.get(right)) {
+                    (BinaryOp::Add, Some(IrType::Array(_)), Some(IrType::Array(_))) => Some("add"),
+                    (BinaryOp::Sub, Some(IrType::Array(_)), Some(IrType::Array(_))) => Some("sub"),
+                    (BinaryOp::Mul, Some(IrType::String), _)
+                    | (BinaryOp::Mul, _, Some(IrType::String)) => Some("mul"),
+                    (BinaryOp::Div, Some(IrType::String), _) => Some("div"),
+                    _ => None,
+                };
+                if let Some(method) = operation {
+                    let expr = format!(
+                        "shared::math::MathOperators::{method}(Value::from(v{}.clone()),Value::from(v{}.clone()),false).unwrap_or_else(|e|library_error({method:?},&e.msg()))",
+                        left.0, right.0
+                    );
+                    return bind_result(code, *dest, types, method, &expr);
+                }
                 if let (Some(a), Some(b)) = (types.get(left), types.get(right))
                     && a.is_integer()
                     && b.is_integer()
@@ -835,6 +928,10 @@ impl RustBackend {
                 ));
             }
             IrInstruction::ArrayGet { dest, array, index } => {
+                if matches!(types.get(array), Some(IrType::Struct(_))) {
+                    let expr = format!("read_key(&v{},Value::from(v{}.clone()))", array.0, index.0);
+                    return bind_result(code, *dest, types, "словарь", &expr);
+                }
                 bind_result(
                     code,
                     *dest,

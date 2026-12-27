@@ -70,6 +70,16 @@ Try inserting `вывод части.перевернуть().соединить
 
 One detail worth remembering when solving problems is that `части.индекс("api")` returns 2. Search counts from one and returns zero for a missing item. Subscripts start at zero, so the matching string lives at `части[1]`.
 
+### Filter and fold
+
+```kumir
+пусть scores := массив(3, 1, 4, 2)
+вывод filter(scores, x => x > 2)
+вывод fold(scores, 0, (total, x) => total + x)
+```
+
+Both engines print `[3, 4]` and `10`. The [full example](examples/set/collections.kum) also covers stable sorting, search and named callbacks. Use `stderr.вывод "Scores: ", scores` to keep diagnostics out of the judged output.
+
 ## <img src=".github/assets/emoji/stars.png" width="42" alt=""> Run or compile
 
 This guide follows `dev`. Download a [successful dev build](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev) for recent changes. Unpack it alongside your program. The interpreter runs without Rust.

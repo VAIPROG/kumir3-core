@@ -31,9 +31,38 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
     for (symbol, aliases) in [
         ("@core::push", &["добавить", "push", "append"][..]),
         ("@core::pop", &["удалить_последний", "pop"][..]),
-        ("@core::asin", &["asin", "arcsin"][..]),
-        ("@core::acos", &["acos", "arccos"][..]),
-        ("@core::pow", &["pow", "степень"][..]),
+        ("@hof::map", &["отобразить", "map"][..]),
+        ("@hof::filter", &["отобрать", "отфильтровать", "filter"][..]),
+        ("@hof::fold", &["свернуть", "fold", "reduce"][..]),
+        ("@hof::any", &["любой_из", "any"][..]),
+        ("@hof::all", &["все_из", "all"][..]),
+        ("@hof::find", &["найти_первый", "find_first"][..]),
+        ("@hof::count", &["количество", "count"][..]),
+        ("@hof::sort", &["сортировать_по", "sort_by"][..]),
+        ("@core::pair", &["пара", "pair"][..]),
+        ("@core::triple", &["тройка", "triple"][..]),
+        ("@core::tuple", &["кортеж", "tuple"][..]),
+        ("@core::error", &["ошибка", "error"][..]),
+        ("@core::some", &["некоторое", "some"][..]),
+        ("@core::is_some", &["есть", "is_some"][..]),
+        ("@core::unwrap", &["извлечь", "unwrap"][..]),
+        ("@core::array", &["массив"][..]),
+        ("@core::to_int", &["целое", "to_int"][..]),
+        ("@core::to_float", &["вещественное", "to_float"][..]),
+        ("@core::to_string", &["строка", "to_string"][..]),
+        ("@core::to_bool", &["логическое", "to_bool"][..]),
+        ("@core::is_null", &["это_пусто", "is_null"][..]),
+        ("@core::write", &["печать"][..]),
+        (
+            "@core::writeln",
+            &["печатьстр", "println", "вывод_строки"][..],
+        ),
+        (
+            "@core::newline",
+            &["нс", "newline", "nl", "новая_строка"][..],
+        ),
+        ("@core::time", &["время", "time"][..]),
+        ("@core::sleep", &["sleep"][..]),
         ("@core::is_number", &["это_число", "is_number"][..]),
         ("@core::is_string", &["это_строка", "is_string"][..]),
         ("@core::is_array", &["это_массив", "is_array"][..]),
@@ -89,6 +118,11 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
             names.insert((*alias).into(), symbol.into());
         }
     }
+    for &(op, aliases) in shared::math::builtins::OPERATIONS {
+        for &alias in aliases {
+            names.insert(alias.into(), format!("@core::math_{op}"));
+        }
+    }
     for &(op, aliases) in shared::collections::OPERATIONS {
         for &alias in aliases {
             names.insert(alias.into(), format!("@core::{op}"));
@@ -113,27 +147,95 @@ fn library_type(kind: &TypeKind) -> Result<IrType, String> {
     match kind {
         TypeKind::Array(elem) if **elem == TypeKind::UInt8 => Ok(buffer()),
         TypeKind::Array(elem) if **elem == TypeKind::Int64 => Ok(integers()),
-        // The library ABI still exchanges only the scalar representations
-        // supported by bind_result. A native local alone does not add an ABI.
-        _ => {
-            let ty = scalar_type(kind)?;
-            if ty.is_sized_integer() || ty == IrType::Float32 {
-                return Err(format!(
-                    "Тип библиотеки {} пока не поддерживается",
-                    kind.russian_name()
-                ));
+        TypeKind::Map(key, value) => match (&**key, &**value) {
+            (TypeKind::Int64, TypeKind::String) => Ok(IrType::Struct(INT_MAP.into())),
+            (TypeKind::String, TypeKind::String) => Ok(IrType::Struct(TEXT_MAP.into())),
+            (TypeKind::String, TypeKind::Auto | TypeKind::Any) => {
+                Ok(IrType::Struct(MIXED_MAP.into()))
             }
-            Ok(ty)
+            _ => Err("Неизвестный тип словаря".into()),
+        },
+        _ => scalar_type(kind),
+    }
+}
+
+fn math_signature(op: &str, args: &[IrType]) -> Result<IrType, String> {
+    use IrType::{Float, Float128, Int};
+    let range = shared::math::builtins::arity(op);
+    if !range.contains(&args.len()) {
+        return Err(format!("{op}: неверное число аргументов ({})", args.len()));
+    }
+    if matches!(op, "min" | "max") && args.iter().all(|x| *x == IrType::String) {
+        return Ok(IrType::String);
+    }
+    if !args.iter().all(IrType::is_numeric) {
+        return Err(format!("{op}: ожидаются числа"));
+    }
+    match op {
+        "pi" | "e" => Ok(Float),
+        "random" if args.is_empty() => Ok(Float),
+        "random" | "div" | "rem" if !args.iter().all(IrType::is_integer) => {
+            Err(format!("{op}: ожидаются целые числа"))
         }
+        "random" | "floor" | "ceil" | "trunc" | "sign" => Ok(Int),
+        "round" => match args {
+            [_] => Ok(Int),
+            [_, digits] if digits.is_integer() => Ok(Float),
+            _ => Err("round: число знаков должно быть целым".into()),
+        },
+        "sqrt" | "ctg" | "pow" => Ok(Float128),
+        "abs" | "min" | "max" | "div" | "rem" => {
+            let first = &args[0];
+            if args.iter().all(|x| x == first) {
+                Ok(first.clone())
+            } else if args.iter().all(IrType::is_unsigned) {
+                Ok(IrType::UInt128)
+            } else if args.iter().all(IrType::is_integer) {
+                Ok(IrType::Int128)
+            } else {
+                Ok(Float128)
+            }
+        }
+        _ => Ok(Float),
     }
 }
 
 pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
     if let Some(builtin) = symbol.strip_prefix("@core::") {
         use IrType::{Array, Char, Int, String as Text};
+        if let Some(op) = builtin.strip_prefix("math_") {
+            return math_signature(op, args);
+        }
+        if args
+            .iter()
+            .any(|x| matches!(x, IrType::Void | IrType::Promise(_) | IrType::Unknown))
+        {
+            return Err(format!("{builtin}: требуется значение"));
+        }
         return match (builtin, args) {
-            ("asin" | "acos", [x]) if x.is_numeric() => Ok(IrType::Float),
-            ("pow", [base, exp]) if base.is_numeric() && exp.is_numeric() => Ok(IrType::Float128),
+            ("pair", [_, _]) | ("triple", [_, _, _]) | ("tuple", _) | ("error", [_] | [_, _]) => {
+                Ok(dynamic())
+            }
+            ("some", [x]) => Ok(IrType::Option(Box::new(x.clone()))),
+            ("is_some", [IrType::Option(_)]) => Ok(IrType::Bool),
+            ("unwrap", [IrType::Option(x)]) => Ok((**x).clone()),
+            ("stderr" | "write" | "writeln", _) => Ok(IrType::Void),
+            ("array", items) if items.is_empty() || items.iter().all(|t| *t == items[0]) => Ok(
+                Array(Box::new(items.first().cloned().unwrap_or(IrType::Unknown))),
+            ),
+            ("to_int", [x])
+                if x.is_numeric() || matches!(x, Text | IrType::Bool) || *x == dynamic() =>
+            {
+                Ok(Int)
+            }
+            ("to_float", [x]) if x.is_numeric() || *x == Text || *x == dynamic() => {
+                Ok(IrType::Float)
+            }
+            ("to_string", [_]) => Ok(Text),
+            ("is_null" | "to_bool", [_]) => Ok(IrType::Bool),
+            ("newline", []) => Ok(Text),
+            ("time", []) => Ok(IrType::Float),
+            ("sleep", [x]) if x.is_integer() => Ok(IrType::Void),
             ("contains" | "starts_with" | "ends_with", [Text, Text])
             | ("empty", [Array(_) | Text]) => Ok(IrType::Bool),
             ("contains", [Array(elem), item]) if **elem == *item || **elem == IrType::Unknown => {
@@ -159,7 +261,7 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
             ("is_number" | "is_string" | "is_array" | "type_of", [arg])
                 if arg.is_numeric()
                     || matches!(arg, IrType::Bool | Char | Text | Array(_))
-                    || *arg == buffer() =>
+                    || matches!(arg, IrType::Struct(_) | IrType::Option(_)) =>
             {
                 Ok(if builtin == "type_of" {
                     Text
@@ -205,6 +307,9 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         ));
     }
     for (p, t) in f.params.iter().zip(args) {
+        if symbol == "@net::json_строка" && *t == dynamic() {
+            continue;
+        }
         if symbol == "@net::json_строка"
             && matches!(
                 t,
@@ -224,13 +329,17 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
             "@files::запись_байтов" | "@net::tcp_записать_байты" | "@net::udp_послать_байты"
         ) && (expected == buffer() || expected == integers())
             && (*t == buffer() || *t == integers());
-        if p.mode != ParamMode::In || (expected != *t && !byte_input) {
+        let time_integer = lib == "time" && expected.is_integer() && t.is_integer();
+        if p.mode != ParamMode::In || (expected != *t && !byte_input && !time_integer) {
             return Err(format!(
                 "{name}: параметр {} требует тип {}",
                 p.name,
                 p.type_kind.russian_name()
             ));
         }
+    }
+    if symbol == "@net::json_разбор" {
+        return Ok(dynamic());
     }
     if matches!(
         symbol,
@@ -243,6 +352,14 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
         None if f.is_procedure => Ok(IrType::Void),
         _ => Err(format!("{name}: неизвестный результат")),
     }
+}
+
+pub const INT_MAP: &str = "map.int.text";
+pub const TEXT_MAP: &str = "map.text.text";
+pub const MIXED_MAP: &str = "map.text.value";
+pub const DYNAMIC: &str = "core.Value";
+pub fn dynamic() -> IrType {
+    IrType::Struct(DYNAMIC.into())
 }
 
 pub const RESPONSE: &str = "net.Response";
@@ -258,7 +375,8 @@ pub fn field_type(object: &IrType, field: &str) -> Result<IrType, String> {
             "заголовки" | "headers" => Ok(IrType::Struct(HEADERS.into())),
             _ => Err(format!("Нет поля HTTP-ответа: {field}")),
         },
-        IrType::Struct(name) if name == HEADERS => Ok(IrType::String),
+        IrType::Struct(name) if name == HEADERS || name == TEXT_MAP => Ok(IrType::String),
+        IrType::Struct(name) if name == MIXED_MAP || name == DYNAMIC => Ok(dynamic()),
         _ => Err("Индексация пока поддерживается только для HTTP-ответов".into()),
     }
 }

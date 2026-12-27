@@ -259,7 +259,13 @@ impl MathOperators {
                 "умножение строки на отрицательное число",
             ));
         }
-        let cnt = if count == 0 { 0 } else { count as usize };
+        let cnt = usize::try_from(count).map_err(|_| MathErr::Overflow)?;
+        if cnt
+            .checked_mul(s.len())
+            .is_none_or(|n| n > isize::MAX as usize)
+        {
+            return Err(MathErr::Overflow);
+        }
         Ok(Value::String(s.repeat(cnt)))
     }
 
@@ -320,7 +326,7 @@ impl MathOperators {
                 "деление строки на отрицательное число",
             ));
         }
-        let n = count as usize;
+        let n = usize::try_from(count).map_err(|_| MathErr::Overflow)?;
         // Split into n parts as equally as possible using character count
         let chars: Vec<char> = s.chars().collect();
         let len = chars.len();
@@ -332,7 +338,8 @@ impl MathOperators {
         }
         let base = len / n;
         let mut rem = len % n;
-        let mut parts: Vec<Value> = Vec::with_capacity(n);
+        let mut parts: Vec<Value> = Vec::new();
+        parts.try_reserve_exact(n).map_err(|_| MathErr::Overflow)?;
         let mut idx = 0usize;
         for _ in 0..n {
             let mut part_len = base;

@@ -150,16 +150,16 @@ pub fn days_from_civil(year: i32, month: u8, day: u8) -> Result<i64, String> {
         return Err(format!("День {} выходит за пределы месяца", day));
     }
 
-    let y = year - (month <= 2) as i32;
-    let m = month as i32;
-    let d = day as i32;
+    let y = i64::from(year) - i64::from(month <= 2);
+    let m = i64::from(month);
+    let d = i64::from(day);
 
-    let era = if y >= 0 { y } else { y - 399 }.div_euclid(400);
+    let era = y.div_euclid(400);
     let yoe = y - era * 400;
     let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
 
-    Ok(era as i64 * 146_097 + doe as i64 - 719_468)
+    Ok(era * 146_097 + doe - 719_468)
 }
 
 /// Converts a UNIX timestamp to date-time components.
@@ -375,7 +375,9 @@ pub fn is_leap_year_fn() -> LibFunctionDef {
         .returns(TypeKind::Bool)
         .with_handler(|args| {
             let year = expect_number(args, 0, "год")?;
-            Ok(Value::Boolean(is_leap_year(year as i32)))
+            Ok(Value::Boolean(is_leap_year(
+                i32::try_from(year).map_err(|_| "Вне диапазона: год")?,
+            )))
         })
 }
 
@@ -388,8 +390,10 @@ pub fn days_in_month_fn() -> LibFunctionDef {
         .with_param(LibParamDef::value("месяц", TypeKind::UInt8))
         .returns(TypeKind::UInt8)
         .with_handler(|args| {
-            let year = expect_number(args, 0, "год")? as i32;
-            let month = expect_number(args, 1, "месяц")? as u8;
+            let year =
+                i32::try_from(expect_number(args, 0, "год")?).map_err(|_| "Вне диапазона: год")?;
+            let month = u8::try_from(expect_number(args, 1, "месяц")?)
+                .map_err(|_| "Вне диапазона: месяц")?;
             let days =
                 days_in_month(year, month).ok_or_else(|| "Некорректный месяц".to_string())?;
             Ok(Value::Number(Number::U8(days)))
@@ -404,7 +408,8 @@ pub fn days_in_year_fn() -> LibFunctionDef {
         .with_param(LibParamDef::value("год", TypeKind::Int32))
         .returns(TypeKind::UInt16)
         .with_handler(|args| {
-            let year = expect_number(args, 0, "год")? as i32;
+            let year =
+                i32::try_from(expect_number(args, 0, "год")?).map_err(|_| "Вне диапазона: год")?;
             Ok(Value::Number(Number::U16(days_in_year(year))))
         })
 }
@@ -467,4 +472,23 @@ pub fn add_days_fn() -> LibFunctionDef {
             let days = expect_number(args, 1, "дни")?;
             Ok(Value::Number(Number::I64(ts + days * SECONDS_PER_DAY)))
         })
+}
+
+#[cfg(test)]
+mod calendar_bounds {
+    use super::*;
+    #[test]
+    fn narrow_date_fields_never_wrap() {
+        let year = Value::from(2024_i64);
+        assert!(
+            days_in_month_fn()
+                .call(&[year, Value::from(258_i64)])
+                .is_err()
+        );
+        assert!(days_in_year_fn().call(&[Value::from(i64::MAX)]).is_err());
+        for year in [i32::MIN, -400, -1, 0, 1970, 2024, i32::MAX] {
+            let days = days_from_civil(year, 1, 1).unwrap();
+            assert_eq!(civil_from_days(days), (year, 1, 1, 1));
+        }
+    }
 }

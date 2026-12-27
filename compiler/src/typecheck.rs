@@ -244,6 +244,48 @@ impl TypeChecker {
                 }
                 continue;
             }
+            if let IrInstruction::Transform(call) = instr {
+                use shared::codegen::ir::TableOp::*;
+                let Some(IrType::Array(elem)) = types.get(&call.source).cloned() else {
+                    return Err("Ожидается таблица".into());
+                };
+                let seed = call.seed.and_then(|v| types.get(&v).cloned());
+                let item = if *elem == IrType::Unknown {
+                    seed.clone().unwrap_or(IrType::Int)
+                } else {
+                    *elem
+                };
+                types.insert(call.item, item.clone());
+                if let Some(t) = &seed {
+                    types.insert(call.dest, t.clone());
+                }
+                self.infer_instructions(module, function, &call.body, types)?;
+                let result = types
+                    .get(&call.result)
+                    .cloned()
+                    .ok_or("Нет результата функции")?;
+                if matches!(result, IrType::Void | IrType::Unknown | IrType::Promise(_)) {
+                    return Err("Функция должна вернуть значение".into());
+                }
+                let ty = match call.op {
+                    Map => IrType::Array(Box::new(result)),
+                    Fold if seed.as_ref() == Some(&result) => result,
+                    Fold => return Err("Тип накопителя должен сохраняться".into()),
+                    Sort if result.is_numeric()
+                        || matches!(result, IrType::String | IrType::Char) =>
+                    {
+                        IrType::Array(Box::new(item))
+                    }
+                    Sort => return Err("Несравнимый тип ключа сортировки".into()),
+                    _ if result != IrType::Bool => return Err("Предикат должен вернуть лог".into()),
+                    Filter => IrType::Array(Box::new(item)),
+                    Find => IrType::Option(Box::new(item)),
+                    Any | All => IrType::Bool,
+                    Count => IrType::Int,
+                };
+                types.insert(call.dest, ty);
+                continue;
+            }
             if let IrInstruction::ShortCircuit { rhs, .. } = instr {
                 self.infer_instructions(module, function, rhs, types)?;
             }
@@ -271,7 +313,28 @@ impl TypeChecker {
                     (dest, IrType::Array(Box::new(elem)))
                 }
                 IrInstruction::ArrayGet { dest, array, index } => {
-                    (dest, index_type(lookup(array), lookup(index))?)
+                    let ty = match (lookup(array), lookup(index)) {
+                        (IrType::Struct(name), IrType::String | IrType::Int)
+                            if name == crate::system::DYNAMIC =>
+                        {
+                            crate::system::dynamic()
+                        }
+                        (IrType::Struct(name), IrType::Int) if name == crate::system::INT_MAP => {
+                            IrType::String
+                        }
+                        (IrType::Struct(name), IrType::String)
+                            if name == crate::system::TEXT_MAP =>
+                        {
+                            IrType::String
+                        }
+                        (IrType::Struct(name), IrType::String)
+                            if name == crate::system::MIXED_MAP =>
+                        {
+                            crate::system::dynamic()
+                        }
+                        (a, i) => index_type(a, i)?,
+                    };
+                    (dest, ty)
                 }
                 IrInstruction::ArrayWrite {
                     array,
@@ -358,6 +421,23 @@ impl TypeChecker {
                         | BinaryOp::Le
                         | BinaryOp::Gt
                         | BinaryOp::Ge => IrType::Bool,
+                        BinaryOp::Add | BinaryOp::Sub
+                            if matches!((&a, &b), (IrType::Array(_), IrType::Array(_))) =>
+                        {
+                            unify_elements(a, b)?
+                        }
+                        BinaryOp::Mul
+                            if (a == IrType::String && b.is_integer())
+                                || (b == IrType::String && a.is_integer()) =>
+                        {
+                            IrType::String
+                        }
+                        BinaryOp::Div if a == IrType::String && b.is_integer() => {
+                            IrType::Array(Box::new(IrType::String))
+                        }
+                        BinaryOp::Div if a == IrType::String && b == IrType::String => {
+                            crate::system::dynamic()
+                        }
                         BinaryOp::Div if a.is_numeric() && b.is_numeric() => IrType::Float128,
                         BinaryOp::Div => return Err("Деление требует числовых операндов".into()),
                         BinaryOp::Add

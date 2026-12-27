@@ -916,11 +916,16 @@ impl AstToIr {
                 self.lower_spawn("spawn", name, args, func, block_id)
             }
             Expr::Call(name, args) => {
-                let target = self
-                    .imports
-                    .get(name.as_str())
-                    .cloned()
-                    .unwrap_or_else(|| name.to_string());
+                let target = self.imports.get(name.as_str()).cloned().unwrap_or_else(|| {
+                    if name == "@stderr" {
+                        "@core::stderr".into()
+                    } else {
+                        name.to_string()
+                    }
+                });
+                if let Some(op) = target.strip_prefix("@hof::") {
+                    return self.lower_transform(op, args, func, block_id);
+                }
                 let mut arg_vars = Vec::with_capacity(args.len());
                 for (i, arg) in args.iter().enumerate() {
                     let id = if target.starts_with("@core::") {
@@ -1160,6 +1165,85 @@ impl AstToIr {
 
             _ => Err(format!("Неподдерживаемое выражение: {:?}", expr)),
         }
+    }
+
+    fn lower_transform(
+        &mut self,
+        op: &str,
+        args: &[Expr],
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<VarId, String> {
+        use shared::codegen::ir::{TableCall, TableOp::*};
+        let op = match op {
+            "map" => Map,
+            "filter" => Filter,
+            "fold" => Fold,
+            "any" => Any,
+            "all" => All,
+            "count" => Count,
+            "find" => Find,
+            "sort" => Sort,
+            _ => unreachable!(),
+        };
+        let arity = if op == Fold { 3 } else { 2 };
+        if args.len() != arity {
+            return Err(format!("{op:?}: ожидается аргументов {arity}"));
+        }
+        let source = self.convert_expr(&args[0], func, block)?;
+        let seed = if op == Fold {
+            Some(self.convert_expr(&args[1], func, block)?)
+        } else {
+            None
+        };
+        let dest = self.alloc_var();
+        let item = self.alloc_var();
+        let (params, expr) = match &args[arity - 1] {
+            Expr::Lambda {
+                params,
+                body,
+                param_types: None,
+                return_type: None,
+            } => (params.clone(), *body.clone()),
+            Expr::Variable(name) => {
+                let params = if seed.is_some() {
+                    vec!["@acc".into(), "@item".into()]
+                } else {
+                    vec!["@item".into()]
+                };
+                let call = Expr::Call(
+                    name.clone(),
+                    params.iter().cloned().map(Expr::Variable).collect(),
+                );
+                (params, call)
+            }
+            _ => return Err("Ожидается имя алгоритма или лямбда без аннотаций типов".into()),
+        };
+        if params.len() != arity - 1 || (params.len() == 2 && params[0] == params[1]) {
+            return Err(format!("{op:?}: неверные параметры функции"));
+        }
+        let outer = self.var_map.clone();
+        self.var_map.insert(params[arity - 2].clone(), item);
+        if seed.is_some() {
+            self.var_map.insert(params[0].clone(), dest);
+        }
+        let start = func.blocks[block.0 as usize].instructions.len();
+        let result = self.convert_expr(&expr, func, block)?;
+        self.var_map = outer;
+        let body = func.blocks[block.0 as usize].instructions.split_off(start);
+        func.push_to_block(
+            block,
+            IrInstruction::Transform(Box::new(TableCall {
+                op,
+                dest,
+                source,
+                item,
+                seed,
+                body,
+                result,
+            })),
+        );
+        Ok(dest)
     }
 
     fn lower_keys(

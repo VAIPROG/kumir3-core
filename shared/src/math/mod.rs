@@ -18,6 +18,7 @@
 // =============================================================================
 
 mod arith;
+pub mod builtins;
 mod error;
 mod funcs;
 mod promote;

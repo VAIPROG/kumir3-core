@@ -296,12 +296,18 @@ pub fn make_timestamp_fn() -> LibFunctionDef {
         .with_param(LibParamDef::value("секунда", TypeKind::UInt8))
         .returns(TypeKind::Int64)
         .with_handler(|args| {
-            let y = expect_number(args, 0, "год")? as i32;
-            let m = expect_number(args, 1, "месяц")? as u8;
-            let d = expect_number(args, 2, "день")? as u8;
-            let h = expect_number(args, 3, "час")? as u8;
-            let min = expect_number(args, 4, "минута")? as u8;
-            let s = expect_number(args, 5, "секунда")? as u8;
+            let y =
+                i32::try_from(expect_number(args, 0, "год")?).map_err(|_| "Вне диапазона: год")?;
+            let m = u8::try_from(expect_number(args, 1, "месяц")?)
+                .map_err(|_| "Вне диапазона: месяц")?;
+            let d =
+                u8::try_from(expect_number(args, 2, "день")?).map_err(|_| "Вне диапазона: день")?;
+            let h =
+                u8::try_from(expect_number(args, 3, "час")?).map_err(|_| "Вне диапазона: час")?;
+            let min = u8::try_from(expect_number(args, 4, "минута")?)
+                .map_err(|_| "Вне диапазона: минута")?;
+            let s = u8::try_from(expect_number(args, 5, "секунда")?)
+                .map_err(|_| "Вне диапазона: секунда")?;
             let ts = parts_to_timestamp(y, m, d, h, min, s)?;
             Ok(Value::Number(Number::I64(ts)))
         })
@@ -317,9 +323,12 @@ pub fn make_date_fn() -> LibFunctionDef {
         .with_param(LibParamDef::value("день", TypeKind::UInt8))
         .returns(TypeKind::Int64)
         .with_handler(|args| {
-            let y = expect_number(args, 0, "год")? as i32;
-            let m = expect_number(args, 1, "месяц")? as u8;
-            let d = expect_number(args, 2, "день")? as u8;
+            let y =
+                i32::try_from(expect_number(args, 0, "год")?).map_err(|_| "Вне диапазона: год")?;
+            let m = u8::try_from(expect_number(args, 1, "месяц")?)
+                .map_err(|_| "Вне диапазона: месяц")?;
+            let d =
+                u8::try_from(expect_number(args, 2, "день")?).map_err(|_| "Вне диапазона: день")?;
             let ts = parts_to_timestamp(y, m, d, 0, 0, 0)?;
             Ok(Value::Number(Number::I64(ts)))
         })

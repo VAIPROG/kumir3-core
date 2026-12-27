@@ -55,6 +55,7 @@ pub enum IrType {
     /// Указатель на тип
     Ptr(Box<IrType>),
     Promise(Box<IrType>),
+    Option(Box<IrType>),
     /// Функция (аргументы, возврат)
     Function(Vec<IrType>, Box<IrType>),
     /// Пустой тип (void)
@@ -89,6 +90,7 @@ impl IrType {
             IrType::Ptr(_) => 8,
             IrType::Function(_, _) => 8, // указатель на функцию
             IrType::Void => 0,
+            IrType::Option(_) => std::mem::size_of::<crate::types::Value>(),
             IrType::Promise(_) => std::mem::size_of::<usize>() * 2,
             IrType::Unknown => 0,
         }
@@ -209,9 +211,34 @@ pub enum LoopKind {
     },
 }
 
+/// KITE 16 §6. The callback body is scoped to one iteration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableOp {
+    Map,
+    Filter,
+    Fold,
+    Any,
+    All,
+    Find,
+    Count,
+    Sort,
+}
+
+#[derive(Debug, Clone)]
+pub struct TableCall {
+    pub op: TableOp,
+    pub dest: VarId,
+    pub source: VarId,
+    pub item: VarId,
+    pub seed: Option<VarId>,
+    pub body: Vec<IrInstruction>,
+    pub result: VarId,
+}
+
 /// Инструкция IR (SSA-подобная форма)
 #[derive(Debug, Clone)]
 pub enum IrInstruction {
+    Transform(Box<TableCall>),
     Loop {
         kind: LoopKind,
         body: Vec<IrInstruction>,
