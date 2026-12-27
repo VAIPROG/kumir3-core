@@ -1,10 +1,10 @@
 name: Kumir language server
 on:
   pull_request:
-    paths: ['editors/vscode/**', 'shared/tests/golden/keywords.snapshot', '.github/workflows/editor.yml']
+    paths: ['editors/vscode/**', 'shared/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'arch/kite/KITE-0016-stdlib.html', '.github/workflows/editor.yml']
   push:
     branches: [dev, main]
-    paths: ['editors/vscode/**', 'shared/tests/golden/keywords.snapshot', '.github/workflows/editor.yml']
+    paths: ['editors/vscode/**', 'shared/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'arch/kite/KITE-0016-stdlib.html', '.github/workflows/editor.yml']
   workflow_dispatch:
 permissions:
   contents: read

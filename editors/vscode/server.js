@@ -6,6 +6,7 @@ const {
   SymbolKind,
 } = require('vscode-languageserver/node')
 const { TextDocument } = require('vscode-languageserver-textdocument')
+const stdlib = require('./stdlib')
 const words = require('./dist/words.json')
 const connection = createConnection(process.stdin, process.stdout)
 const docs = new TextDocuments(TextDocument)
@@ -18,6 +19,10 @@ connection.onInitialize(() => ({
   capabilities: {
     textDocumentSync: TextDocumentSyncKind.Full,
     completionProvider: {},
+    signatureHelpProvider: {
+      triggerCharacters: ['(', ','],
+      retriggerCharacters: [')'],
+    },
     documentSymbolProvider: true,
     definitionProvider: true,
     hoverProvider: true,
@@ -33,7 +38,9 @@ function analyze(doc) {
   const diagnostics = [],
     symbols = [],
     stack = [],
-    identifiers = []
+    identifiers = [],
+    events = [],
+    ignored = []
   const error = (i, message) =>
     diagnostics.push({
       range: range(i, 1),
@@ -44,19 +51,31 @@ function analyze(doc) {
   const pairs = { '(': ')', '[': ']', '{': '}' }
   // JS indices and LSP positions both count UTF-16 units.
   const tokens =
-    /"""[\s\S]*?(?:"""|$)|"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|(?:\|(?!>)|\/\/)[^\r\n]*|[\p{L}_][\p{L}\d_]*|[()[\]{}]/gu
+    /"""[\s\S]*?(?:"""|$)|"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|(?:\|(?!>)|\/\/)[^\r\n]*|[\p{L}_][\p{L}\d_]*|[,()[\]{}]/gu
   let declaration = false
   for (const { 0: t, index: i } of text.matchAll(tokens)) {
-    if (t.startsWith('|') || t.startsWith('//')) continue
+    if (t.startsWith('|') || t.startsWith('//')) {
+      ignored.push([i, i + t.length])
+      continue
+    }
     if (t.startsWith('"') || t.startsWith("'")) {
       const quote = t.startsWith('"""') ? '"""' : t[0]
-      if (
+      const unclosed =
         t.length < quote.length * 2 ||
         !t.endsWith(quote) ||
         t.slice(0, -1).match(/\\+$/)?.[0].length % 2 === 1
-      )
-        error(i, 'Незакрытая строка')
+      ignored.push([i, i + t.length - (unclosed ? 0 : 1)])
+      if (unclosed) error(i, 'Незакрытая строка')
       continue
+    }
+    if ('()[]{},'.includes(t)) {
+      const prev = identifiers.at(-1)
+      const name =
+        t === '(' && prev && !text.slice(prev.i + prev.name.length, i).trim()
+          ? prev.name
+          : undefined
+      events.push({ i, t, name })
+      if (t === ',') continue
     }
     if (Object.hasOwn(pairs, t)) stack.push({ i, close: pairs[t] })
     else if (')]}'.includes(t)) {
@@ -89,7 +108,13 @@ function analyze(doc) {
     declaration = false
   }
   for (const { i, close } of stack) error(i, 'Ожидается ' + close)
-  index.set(doc.uri, { symbols, identifiers })
+  index.set(doc.uri, {
+    symbols,
+    identifiers,
+    events,
+    ignored,
+    functions: stdlib.visible(text, identifiers, words),
+  })
   connection.sendDiagnostics({
     uri: doc.uri,
     version: doc.version,
@@ -102,7 +127,7 @@ docs.onDidClose(({ document }) => {
   connection.sendDiagnostics({ uri: document.uri, diagnostics: [] })
 })
 const symbols = (p) => index.get(p.textDocument.uri)?.symbols ?? []
-function lookup(p) {
+function tokenAt(p) {
   const uri = p.textDocument.uri
   const offset = docs.get(uri)?.offsetAt(p.position)
   const token = index
@@ -110,25 +135,57 @@ function lookup(p) {
     ?.identifiers.find(
       ({ name, i }) => i <= offset && offset <= i + name.length,
     )
+  return token
+}
+function lookup(p) {
+  const token = tokenAt(p)
   return symbols(p).find((s) => s.name === token?.name)
 }
 connection.onDocumentSymbol(symbols)
-connection.onCompletion((p) =>
-  keywords.concat(
-    symbols(p).map((s) => ({
-      label: s.name,
-      detail: s.detail,
-      kind: CompletionItemKind.Function,
-    })),
-  ),
-)
+function context(p) {
+  const uri = p.textDocument.uri
+  const state = index.get(uri)
+  const offset = docs.get(uri)?.offsetAt(p.position)
+  if (
+    !state ||
+    state.ignored.some(([start, end]) => start < offset && offset <= end)
+  )
+    return null
+  return { state, offset }
+}
+connection.onSignatureHelp((p) => {
+  const ctx = context(p)
+  return ctx ? stdlib.help(ctx.state, ctx.offset) : null
+})
+connection.onCompletion((p) => {
+  const ctx = context(p)
+  if (!ctx) return []
+  const local = symbols(p).map((s) => ({
+    label: s.name,
+    detail: s.detail,
+    kind: CompletionItemKind.Function,
+  }))
+  const items = [
+    ...keywords,
+    ...stdlib.completions(ctx.state.functions),
+    ...local,
+  ]
+  return Array.from(new Map(items.map((item) => [item.label, item])).values())
+})
 connection.onDefinition((p) => {
   const sym = lookup(p)
   return sym ? { uri: p.textDocument.uri, range: sym.selectionRange } : null
 })
 connection.onHover((p) => {
   const sym = lookup(p)
-  return sym ? { contents: { kind: 'plaintext', value: sym.detail } } : null
+  const name = tokenAt(p)?.name
+  const variants = context(p)?.state.functions.get(name)
+  const value =
+    sym?.detail ??
+    variants
+      ?.map((fn) => stdlib.signature(name, fn) + '\n' + fn.description)
+      .join('\n')
+  return value ? { contents: { kind: 'plaintext', value } } : null
 })
 docs.listen(connection)
 connection.listen()
