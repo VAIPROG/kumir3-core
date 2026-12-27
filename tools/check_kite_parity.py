@@ -151,11 +151,31 @@ stderr.вывод "Диагностика"
 пауза_мс(0)
 вывод json_разбор("{\"a\":[{\"b\":42}]}")["a"][0]["b"]
 вывод url_разбор("https://example.com/hello")["host"]
+вывод json_корректен(" null ")
+вывод json_valid("true false")
+вывод json_valid("[1,]")
+вывод json_тип("{\"x\":null}", "/x")
+вывод json_type("{}", "/x") = ""
+вывод json_type("bad", "") = ""
+вывод json_type("{}", "")
+вывод json_type("[]", "")
+вывод json_type("true", "")
+вывод json_type("[42]", "/0")
+вывод json_type("{\"a/b~\":\"да\"}", "/a~1b~0")
+вывод json_pointer("[null]", "/0")
+вывод json_stringify([1,2])
+вывод base64_encode("abc")
+вывод base64_decode("YWJj")
+вывод url_decode(url_encode("ёж +/%"))
+вывод basename(join_path("dir","file.kum"))
+вывод extension("file.kum")
 кон
 ''', [
         "Ответ 42", "[1, 3, 2]", "[1, 2, 3]", "яяя", "[ёж, жа, б]", "([a, b, c], 2)",
         "7", "нет", "[1, 2]", "[[5, 6], [6, 7]]", "29 366", "да", "0", "1970",
         "понедельник", "январь", "да", "да", "file", "42", "example.com",
+        "да", "нет", "нет", "null", "да", "да", "object", "array", "boolean",
+        "number", "string", "null", "[1,2]", "YWJj", "abc", "ёж +/%", "file.kum", "kum",
     ], ["Ошибка: 17", "Диагностика"])
 
 

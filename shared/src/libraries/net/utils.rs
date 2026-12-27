@@ -397,6 +397,51 @@ fn value_to_json(val: &Value) -> Result<String, String> {
     }
 }
 
+/// Validate with the same number and recursion limits as json_parse.
+pub fn json_valid_fn() -> LibFunctionDef {
+    LibFunctionDef::new("json_корректен")
+        .with_aliases(vec![Arc::from("json_valid")])
+        .with_description("Проверяет, содержит ли строка одно значение JSON")
+        .with_param(LibParamDef::value("текст", TypeKind::String))
+        .returns(TypeKind::Bool)
+        .as_pure()
+        .with_handler(|args| {
+            let [Value::String(input)] = args else {
+                return Err("Ожидается строка".into());
+            };
+            Ok(serde_json::from_str::<serde_json::Value>(input)
+                .is_ok()
+                .into())
+        })
+}
+
+pub fn json_type_fn() -> LibFunctionDef {
+    use serde_json::Value as Json;
+    LibFunctionDef::new("json_тип")
+        .with_aliases(vec![Arc::from("json_type")])
+        .with_description("Тип значения по JSON Pointer или пустая строка при ошибке")
+        .with_param(LibParamDef::value("текст", TypeKind::String))
+        .with_param(LibParamDef::value("путь", TypeKind::String))
+        .returns(TypeKind::String)
+        .as_pure()
+        .with_handler(|args| {
+            let [Value::String(input), Value::String(path)] = args else {
+                return Err("Ожидаются две строки".into());
+            };
+            let json = serde_json::from_str::<Json>(input).ok();
+            let kind = match json.as_ref().and_then(|v| v.pointer(path)) {
+                Some(Json::Null) => "null",
+                Some(Json::Bool(_)) => "boolean",
+                Some(Json::Number(_)) => "number",
+                Some(Json::String(_)) => "string",
+                Some(Json::Array(_)) => "array",
+                Some(Json::Object(_)) => "object",
+                None => "",
+            };
+            Ok(Value::String(kind.into()))
+        })
+}
+
 /// Return a JSON fragment, preserving the distinction between null and missing.
 pub fn json_pointer_fn() -> LibFunctionDef {
     LibFunctionDef::new("json_указатель")
