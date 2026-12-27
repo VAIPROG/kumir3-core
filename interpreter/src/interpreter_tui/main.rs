@@ -15,10 +15,10 @@ mod cli;
 mod interpreter;
 
 mod ast;
+mod builds;
 mod check;
 mod draw;
 mod editor;
-mod file_runner;
 mod info;
 mod repl;
 mod syntax;
@@ -56,20 +56,27 @@ fn run() {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        Some(Commands::Native {
+            file,
+            level,
+            time,
+            args,
+        }) => cli::native(file, level, time || cli.time, args),
+        Some(Commands::Compile {
+            file,
+            output,
+            level,
+        }) => cli::compile(file, output, level),
         Some(Commands::Run { file, debug, time }) => {
-            crate::file_runner::run_file_tui(&file, debug, time)
+            repl::run_repl_tui(debug || cli.debug, Some(file), time || cli.time, cli.strict)
         }
-        Some(Commands::Repl { debug }) => crate::repl::run_repl_tui(debug),
+        Some(Commands::Repl { debug }) => {
+            repl::run_repl_tui(debug || cli.debug, None, false, cli.strict)
+        }
         Some(Commands::Check { file }) => crate::check::run_check_tui(&file),
         Some(Commands::Ast { file }) => crate::ast::run_ast_tui(&file),
         Some(Commands::Info) => crate::info::run_info_tui(),
-        None => {
-            if let Some(file) = cli.file {
-                crate::file_runner::run_file_tui(&file, cli.debug, cli.time)
-            } else {
-                crate::repl::run_repl_tui(cli.debug)
-            }
-        }
+        None => repl::run_repl_tui(cli.debug, cli.file, cli.time, cli.strict),
     };
 
     if let Err(e) = result {

@@ -123,8 +123,8 @@ stable = true
 Из корня репозитория выполните
 
 ```bash
-cargo run --locked --bin interpreter-cli -- examples/test_direct_file.kum
-cargo run --locked --bin interpreter-cli -- examples/test_integration.kum
+cargo run --locked --bin kumir3-interpreter -- examples/test_direct_file.kum
+cargo run --locked --bin kumir3-interpreter -- examples/test_integration.kum
 ```
 
 Оба примера заканчиваются строкой `✓ Все функции работают!`. Запускайте только доверенные библиотеки. Возможности файловой системы и системных команд зависят от прав процесса.

@@ -3,15 +3,15 @@
 Из корня репозитория соберите интерпретатор и запустите Rust-раннер. Для TLS нужен CMake и компилятор C. Сборка инструментов отделена от ядра. Зависимости остаются в `tools/target`.
 
 ```sh
-cargo build --release --locked --bin interpreter-cli
-cargo run --manifest-path tools/Cargo.toml --release --locked -- target/release/interpreter-cli
+cargo build --release --locked --bin kumir3-interpreter
+cargo run --manifest-path tools/Cargo.toml --release --locked -- target/release/kumir3-interpreter
 ```
 
 Второй путь к CLI включает сравнение. В сценариях с файлами порядок сборок меняется на каждом повторе. Чтобы измерить одну операцию, задайте подстроку имени через `KUMIR_BENCH_FILTER`.
 
 ```sh
-KUMIR_BENCH_FILTER=position KUMIR_BENCH_RUNS=21 tools/target/release/kumir-bench ./old/interpreter-cli target/release/interpreter-cli
-KUMIR_BENCH_FILTER=http tools/target/release/kumir-bench target/release/interpreter-cli
+KUMIR_BENCH_FILTER=position KUMIR_BENCH_RUNS=21 tools/target/release/kumir-bench ./old/kumir3-interpreter target/release/kumir3-interpreter
+KUMIR_BENCH_FILTER=http tools/target/release/kumir-bench target/release/kumir3-interpreter
 ```
 
 - Один прогрев, затем по умолчанию семь запусков CLI. Время включает запуск процесса, разбор исходника и выполнение. Вывод сверяется с эталоном. Пиковый RSS измеряется для каждого дочернего процесса, в отчёте указана медиана. Ноль означает, что платформа не предоставила данные.
@@ -27,7 +27,7 @@ KUMIR_BENCH_FILTER=http tools/target/release/kumir-bench target/release/interpre
 
 ```sh
 cargo bench --locked -p shared --bench collections
-KUMIR_BENCH_FILTER=sort tools/target/release/kumir-bench target/release/interpreter-cli
+KUMIR_BENCH_FILTER=sort tools/target/release/kumir-bench target/release/kumir3-interpreter
 ```
 
 Первая команда замеряет создание отсортированной копии из готовой таблицы на 100 001 элементе. Для каждого набора есть прогрев и 21 повтор. Генерация данных, проверка всех элементов и освобождение результата выполняются за пределами таймера. Используются повторяющиеся строки с пустым последним полем, перемешанные уникальные строки и перемешанные целые числа.
@@ -39,11 +39,11 @@ KUMIR_BENCH_FILTER=sort tools/target/release/kumir-bench target/release/interpre
 ```sh
 for workers in 1 2 4; do
   KUMIR_WORKERS=$workers KUMIR_BENCH_RUNS=21 KUMIR_BENCH_FILTER=tasks \
-    cargo run --manifest-path tools/Cargo.toml --release --locked -- target/release/interpreter-cli
+    cargo run --manifest-path tools/Cargo.toml --release --locked -- target/release/kumir3-interpreter
 done
 ```
 
 Раннер проверяет сумму двух диапазонов и повторное чтение правой части. Пара `tasks-serial` и `tasks-pool` выполняет 10 000 итераций, `tasks-large-serial` и `tasks-large-pool` — 200 000. Каждый замер включает запуск CLI, разбор, создание пула при первом обращении и выход из процесса. В программе всего две независимые части. Третий и четвёртый потоки не получают вычислений. Сравнивайте p50, p95 и пиковую память отдельно.
 
-Для динамического маршрута запустите `KUMIR_WORKERS=2 KUMIR_BENCH_FILTER=routes tools/target/release/kumir-bench target/release/interpreter-cli`.
+Для динамического маршрута запустите `KUMIR_WORKERS=2 KUMIR_BENCH_FILTER=routes tools/target/release/kumir-bench target/release/kumir3-interpreter`.
 32 клиента проверяют ответ `Привет, Astolfo!` на каждый GET /hello/Astolfo. Вторым аргументом можно передать нативную сборку `examples/backend/routes.kum`. В серии `hello` каждый запрос открывает новое TCP-соединение. В серии `hello-keep-alive` клиенты переиспользуют соединение до ответа с `Connection: close`. Обе серии читают точное число байтов из Content-Length и включают установку соединения в замер. Для второй серии нужна версия сервера с поддержкой Keep-Alive.

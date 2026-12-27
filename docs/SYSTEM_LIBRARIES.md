@@ -20,7 +20,7 @@
 
 ```bash
 cargo build --workspace --locked
-target/debug/interpreter-cli examples/set/sockets.kum
+target/debug/kumir3-interpreter examples/set/sockets.kum
 target/debug/kumir3-compiler examples/set/sockets.kum -o target/sockets
 target/sockets
 ```

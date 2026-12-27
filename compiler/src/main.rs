@@ -20,13 +20,17 @@ use kumir3_compiler::Compiler;
 // =============================================================================
 
 #[derive(Parser)]
-#[command(name = "kumir3c")]
+#[command(
+    name = "kumir3-compiler",
+    subcommand_negates_reqs = true,
+    args_conflicts_with_subcommands = true
+)]
 #[command(about = "Компилятор языка Кумир 3", long_about = None)]
 #[command(version)]
 struct Cli {
     /// Входной файл .kum
     #[arg(value_name = "FILE")]
-    input: PathBuf,
+    input: Option<PathBuf>,
 
     /// Выходной файл
     #[arg(short, long, value_name = "FILE")]
@@ -75,7 +79,12 @@ enum Commands {
     },
 
     /// Запустить программу после компиляции
+    #[command(visible_alias = "запуск")]
     Run {
+        #[arg(short='O',default_value_t=0,value_parser=clap::value_parser!(u8).range(0..=3))]
+        level: u8,
+        #[arg(long)]
+        time: bool,
         /// Входной файл .kum
         file: PathBuf,
 
@@ -116,12 +125,18 @@ fn main() {
                     process::exit(1);
                 }
             }
-            Commands::Run { file, args } => {
-                if let Err(e) = run_program(&file, &args) {
+            Commands::Run {
+                file,
+                args,
+                level,
+                time,
+            } => match run_program(&file, &args, level, time) {
+                Ok(code) => process::exit(code),
+                Err(e) => {
                     eprintln!("Ошибка выполнения: {}", e);
                     process::exit(1);
                 }
-            }
+            },
             Commands::Info => {
                 print_info();
             }
@@ -141,14 +156,14 @@ fn main() {
 // =============================================================================
 
 fn compile(cli: &Cli) -> Result<(), String> {
-    // Create compiler
+    let input = cli.input.as_ref().ok_or("Не указан файл .kum")?;
     let mut compiler = Compiler::new();
     compiler.set_debug(cli.debug);
     compiler.set_opt_level(cli.opt_level);
 
     // Read source file
-    let source = std::fs::read_to_string(&cli.input)
-        .map_err(|e| format!("Не удалось прочитать файл '{}': {}", cli.input.display(), e))?;
+    let source = std::fs::read_to_string(input)
+        .map_err(|e| format!("Не удалось прочитать файл '{}': {}", input.display(), e))?;
 
     // Syntax check only
     if cli.check {
@@ -159,7 +174,7 @@ fn compile(cli: &Cli) -> Result<(), String> {
 
     // Determine output file
     let output = cli.output.clone().unwrap_or_else(|| {
-        let mut out = cli.input.clone();
+        let mut out = input.clone();
         out.set_extension(match cli.target {
             Target::Exe => {
                 if cfg!(windows) {
@@ -184,7 +199,7 @@ fn compile(cli: &Cli) -> Result<(), String> {
     .into_iter()
     .flatten()
     {
-        match same_file::is_same_file(&cli.input, &path) {
+        match same_file::is_same_file(input, &path) {
             Ok(true) => {
                 return Err(format!(
                     "Нельзя перезаписать исходный файл {}",
@@ -198,7 +213,7 @@ fn compile(cli: &Cli) -> Result<(), String> {
     }
 
     // Compile
-    println!("Компиляция {} → {}", cli.input.display(), output.display());
+    println!("Компиляция {} → {}", input.display(), output.display());
 
     match cli.target {
         Target::Exe => {
@@ -243,13 +258,26 @@ fn build_project(path: &Path, release: bool) -> Result<(), String> {
     Err("Сборка проектов пока не реализована".to_string())
 }
 
-fn run_program(file: &Path, args: &[String]) -> Result<(), String> {
-    println!("Запуск программы {}", file.display());
-    if !args.is_empty() {
-        println!("Аргументы: {:?}", args);
+fn run_program(file: &Path, args: &[String], level: u8, time: bool) -> Result<i32, String> {
+    let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let exe = dir
+        .path()
+        .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let mut compiler = Compiler::new();
+    compiler.set_opt_level(level);
+    let start = std::time::Instant::now();
+    compiler.compile_to_exe(&source, &exe)?;
+    let built = start.elapsed();
+    let start = std::time::Instant::now();
+    let status = process::Command::new(&exe)
+        .args(args)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if time {
+        eprintln!("Сборка {built:.2?} · выполнение {:.2?}", start.elapsed());
     }
-    // TODO: compile and run
-    Err("Запуск программ пока не реализован".to_string())
+    Ok(status.code().unwrap_or(1))
 }
 
 fn print_info() {

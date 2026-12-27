@@ -4,7 +4,7 @@ fn run(source: &str) -> Output {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tasks.kum");
     std::fs::write(&path, source).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_interpreter-cli"))
+    Command::new(env!("CARGO_BIN_EXE_kumir3-interpreter"))
         .arg(path)
         .output()
         .unwrap()

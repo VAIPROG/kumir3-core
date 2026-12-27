@@ -14,18 +14,18 @@ shared = { path = "../shared", version = "0.2.0-alpha.7" }
 clap = {workspace = true}
 ratatui = {workspace = true}
 crossterm = {workspace = true}
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
 # [KITE 18 § 3.6] Режим сравнения `ДОПУСК: регэксп` в раннере учебного корпуса.
 regex = "1.12"
 
 [[bin]]
-name = "interpreter-cli"
+name = "kumir3-interpreter"
 path = "src/interpreter_cli.rs"
 
 [[bin]]
-name = "interpreter-tui"
+name = "kumir3-tui"
 path = "src/interpreter_tui/main.rs"
 
 [lints]

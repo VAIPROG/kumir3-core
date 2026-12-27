@@ -219,7 +219,7 @@ jobs:
           cargo clippy --release --manifest-path tools/Cargo.toml --locked -- -D warnings
           cargo bench --locked -p shared --bench collections --target "${{ matrix.target }}" | tee "$RUNNER_TEMP/collections.txt"
           cargo run --release --locked --manifest-path tools/Cargo.toml -- \
-            "target/${{ matrix.target }}/release/interpreter-cli" | tee "$RUNNER_TEMP/bench.txt"
+            "target/${{ matrix.target }}/release/kumir3-interpreter" | tee "$RUNNER_TEMP/bench.txt"
           {
             echo '### Kumir CLI · Linux x86_64'
             echo '```text'
@@ -232,18 +232,18 @@ jobs:
         run: |
           mkdir -p dist
           cp "target/${{ matrix.target }}/release/kumir3-compiler${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
-          python tools/check_api.py "target/${{ matrix.target }}/release/interpreter-cli${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/api.kum
-          python tools/check_routes.py "target/${{ matrix.target }}/release/interpreter-cli${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/routes.kum
+          python tools/check_api.py "target/${{ matrix.target }}/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/api.kum
+          python tools/check_routes.py "target/${{ matrix.target }}/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/routes.kum
           python -B tools/package_runtime.py dist
           ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
-          python tools/check_kite_strings.py "target/${{ matrix.target }}/release/interpreter-cli$ext" "dist/kumir3-compiler$ext"
+          python tools/check_kite_strings.py "target/${{ matrix.target }}/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
 
       - name: Package (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist
-          cp "target/${{ matrix.target }}/release/interpreter-cli" dist/
-          cp "target/${{ matrix.target }}/release/interpreter-tui" dist/
+          cp "target/${{ matrix.target }}/release/kumir3-interpreter" dist/
+          cp "target/${{ matrix.target }}/release/kumir3-tui" dist/
           cp README.md LICENSE-MIT LICENSE-APACHE dist/ 2>/dev/null || true
           tar -czf "${{ matrix.archive }}" -C dist .
           shasum -a 256 "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
@@ -253,8 +253,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/interpreter-cli.exe" dist/
-          Copy-Item "target/${{ matrix.target }}/release/interpreter-tui.exe" dist/
+          Copy-Item "target/${{ matrix.target }}/release/kumir3-interpreter.exe" dist/
+          Copy-Item "target/${{ matrix.target }}/release/kumir3-tui.exe" dist/
           Copy-Item README.md,LICENSE-MIT,LICENSE-APACHE dist/ -ErrorAction SilentlyContinue
           Compress-Archive -Path dist/* -DestinationPath "${{ matrix.archive }}"
           $hash = (Get-FileHash "${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLower()

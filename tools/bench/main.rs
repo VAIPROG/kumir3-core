@@ -118,7 +118,7 @@ fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let bins: Vec<PathBuf> = env::args_os()
         .skip(1)
-        .map(|p| fs::canonicalize(p).expect("interpreter-cli"))
+        .map(|p| fs::canonicalize(p).expect("kumir3-interpreter"))
         .collect();
     assert!(
         (1..=2).contains(&bins.len()),

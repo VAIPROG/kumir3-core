@@ -8,9 +8,9 @@
 
 ```sh
 cargo build --workspace --release --locked
-target/release/interpreter-cli examples/tasks/queue.kum
-target/release/interpreter-cli examples/tasks/nested.kum
-KUMIR_WORKERS=2 target/release/interpreter-cli examples/tasks/parallel.kum
+target/release/kumir3-interpreter examples/tasks/queue.kum
+target/release/kumir3-interpreter examples/tasks/nested.kum
+KUMIR_WORKERS=2 target/release/kumir3-interpreter examples/tasks/parallel.kum
 target/release/kumir3-compiler examples/tasks/parallel.kum -O 3 -o ./parts
 KUMIR_WORKERS=2 ./parts
 ```

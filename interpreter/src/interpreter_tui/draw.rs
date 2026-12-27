@@ -24,21 +24,28 @@ const PANEL_WIDTH: u16 = 32;
 const MIN_WIDTH_FOR_PANEL: u16 = 76;
 
 pub(crate) fn draw(frame: &mut Frame, app: &ReplApp) {
+    if frame.area().height < 6 || frame.area().width < 20 {
+        frame.render_widget(Paragraph::new("Кумир 3 · 20×6"), frame.area());
+        return;
+    }
     let rows = Layout::vertical([
+        Constraint::Length(1),
         Constraint::Length(1), // header bar
-        Constraint::Min(3),    // output and panel
+        Constraint::Min(0),    // output and panel
         Constraint::Length(3), // input
         Constraint::Length(1), // key hints bar
     ])
     .split(frame.area());
 
     header(frame, rows[0], app);
+    dashboard(frame, rows[1], app);
 
-    let show_panel = app.panel() != Panel::Hidden && rows[1].width >= MIN_WIDTH_FOR_PANEL;
+    let show_panel =
+        app.panel() != Panel::Hidden && rows[2].height >= 7 && rows[2].width >= MIN_WIDTH_FOR_PANEL;
     let body = if show_panel {
-        Layout::horizontal([Constraint::Min(30), Constraint::Length(PANEL_WIDTH)]).split(rows[1])
+        Layout::horizontal([Constraint::Min(30), Constraint::Length(PANEL_WIDTH)]).split(rows[2])
     } else {
-        Layout::horizontal([Constraint::Percentage(100)]).split(rows[1])
+        Layout::horizontal([Constraint::Percentage(100)]).split(rows[2])
     };
 
     output(frame, body[0], app);
@@ -46,11 +53,11 @@ pub(crate) fn draw(frame: &mut Frame, app: &ReplApp) {
         side_panel(frame, body[1], app);
     }
 
-    input(frame, rows[2], app);
-    keys(frame, rows[3], app);
+    input(frame, rows[3], app);
+    keys(frame, rows[4], app);
 
     if app.help_visible() {
-        help(frame);
+        help(frame, app.help_offset);
     }
 }
 
@@ -77,7 +84,17 @@ fn header(frame: &mut Frame, area: Rect, app: &ReplApp) {
                 .bg(theme::ACCENT)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled("  консоль", Style::default().fg(theme::MUTED)),
+        Span::styled(
+            format!(
+                "  {}",
+                app.file
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|s| s.to_string_lossy())
+                    .unwrap_or("REPL".into())
+            ),
+            theme::key_hint(),
+        ),
     ];
     if app.debug() {
         left.push(Span::styled(
@@ -93,6 +110,10 @@ fn header(frame: &mut Frame, area: Rect, app: &ReplApp) {
             format!("не закрыто: {}  ", app.depth()),
             Style::default().fg(theme::WARN),
         ));
+    }
+    if area.width < 56 {
+        frame.render_widget(Line::from(left), area);
+        return;
     }
     let env = app.interpreter_env();
     right.push(Span::styled(
@@ -168,35 +189,65 @@ fn output(frame: &mut Frame, area: Rect, app: &ReplApp) {
 }
 
 /// Empty screen is not empty: it shows where to start.
-fn welcome<'a>() -> Paragraph<'a> {
-    let dim = Style::default().fg(theme::MUTED);
-    let code = Style::default().fg(theme::KEYWORD);
-    Paragraph::new(vec![
-        Line::raw(""),
-        Line::from(Span::styled(
-            "Наберите программу на Кумире и нажмите Enter.",
-            Style::default().fg(Color::White),
-        )),
-        Line::raw(""),
-        Line::from(vec![
-            Span::styled("  например   ", dim),
-            Span::styled("вывод 2 + 3", code),
-        ]),
-        Line::from(vec![
-            Span::styled("             ", dim),
-            Span::styled("цел счётчик := 5", code),
-        ]),
-        Line::raw(""),
-        Line::from(Span::styled(
-            "  F1 — помощь · Tab — дополнить имя · F2 — боковая панель",
-            dim,
-        )),
-    ])
+fn dashboard(frame: &mut Frame, area: Rect, app: &ReplApp) {
+    let b = &app.builds;
+    let s = &app.stats;
+    let mut items = Vec::new();
+    if b.busy() {
+        items.push(Span::styled(
+            format!(" ● Сборка {:.1} с ", b.elapsed().as_secs_f64()),
+            Style::default().fg(theme::WARN),
+        ));
+    }
+    items.extend([
+        Span::styled(format!(" ▶ {} ", s.runs), Style::default().fg(theme::OK)),
+        Span::styled(
+            format!(" {:.2?} ", s.last),
+            Style::default().fg(theme::BUILTIN),
+        ),
+        Span::styled(
+            format!(" Ошибки {} ", s.errors + b.errors),
+            Style::default().fg(if s.errors + b.errors == 0 {
+                theme::MUTED
+            } else {
+                theme::ERROR
+            }),
+        ),
+        Span::styled(format!(" Вывод {} Б ", s.bytes), theme::key_label()),
+        Span::styled(
+            format!(" Сборки {} · O{} ", b.count, app.level),
+            theme::key_hint(),
+        ),
+    ]);
+    if let Some(bytes) = b.bytes {
+        items.push(Span::styled(
+            format!(" {:.2?} · {} Б", b.last, bytes),
+            Style::default().fg(theme::OK),
+        ))
+    }
+    frame.render_widget(Line::from(items), area);
 }
-
-// ---------------------------------------------------------------------------
-//                            БОКОВАЯ КОЛОНКА
-// ---------------------------------------------------------------------------
+fn welcome<'a>() -> Paragraph<'a> {
+    let mut lines = vec![
+        Line::styled("  Быстрый старт", theme::key_hint()),
+        Line::raw(""),
+    ];
+    for (cmd, desc) in [
+        ("вывод 2 + 3", "выполнить строку"),
+        (".save demo.kum", "сохранить ввод"),
+        (".open demo.kum", "выбрать без запуска"),
+        ("F5  /  F6", "запустить / собрать"),
+        ("F7", "собрать и запустить"),
+        ("F8", "статистика сеанса"),
+        ("Tab", "дополнить имя"),
+    ] {
+        lines.push(Line::from(vec![
+            Span::styled(format!("  {cmd:<17}"), Style::default().fg(theme::BUILTIN)),
+            Span::raw(desc),
+        ]));
+    }
+    Paragraph::new(lines)
+}
 
 fn side_panel(frame: &mut Frame, area: Rect, app: &ReplApp) {
     let env = app.interpreter_env();
@@ -314,12 +365,19 @@ fn input(frame: &mut Frame, area: Rect, app: &ReplApp) {
         Style::default().fg(color).add_modifier(Modifier::BOLD),
     )];
     spans.extend(syntax::highlight(&app.input_text()));
-    frame.render_widget(Paragraph::new(Line::from(spans)), inner);
+    if inner.is_empty() {
+        return;
+    }
+    let text = app.input_text();
+    let col = Line::raw(text.chars().take(app.input_cursor()).collect::<String>()).width()
+        + Line::raw(prompt).width();
+    let offset = (col + 1).saturating_sub(inner.width as usize);
+    frame.render_widget(
+        Paragraph::new(Line::from(spans)).scroll((0, offset as u16)),
+        inner,
+    );
 
-    frame.set_cursor_position((
-        inner.x + prompt.chars().count() as u16 + app.input_cursor() as u16,
-        inner.y,
-    ));
+    frame.set_cursor_position((inner.x + (col - offset) as u16, inner.y));
 }
 
 // ---------------------------------------------------------------------------
@@ -332,17 +390,25 @@ fn keys(frame: &mut Frame, area: Rect, app: &ReplApp) {
     } else {
         "скрыть"
     };
-    let keys: [(&str, &str); 6] = [
+    let keys = [
         ("F1", "помощь"),
+        ("F4", "синтаксис"),
+        ("F5", "запуск"),
+        ("F6", "сборка"),
+        ("F7", "нативно"),
+        ("F8", "итоги"),
+        ("^D", "выход"),
         ("F2", panel_label),
         ("Tab", "дополнить"),
         ("^L", "очистить"),
         ("^C", "прервать"),
-        ("^D", "выход"),
     ];
 
     let mut spans = Vec::new();
     for (key, label) in keys {
+        if width_of(&spans) as usize + key.len() + label.chars().count() + 3 > area.width as usize {
+            break;
+        }
         spans.push(Span::styled(format!(" {key} "), theme::key_hint()));
         spans.push(Span::styled(format!("{label} ",), theme::key_label()));
     }
@@ -353,14 +419,14 @@ fn keys(frame: &mut Frame, area: Rect, app: &ReplApp) {
 //                                 ПОМОЩЬ
 // ---------------------------------------------------------------------------
 
-fn help(frame: &mut Frame) {
-    let area = centered(70, 24, frame.area());
+fn help(frame: &mut Frame, offset: usize) {
+    let area = centered(70, 30, frame.area());
     frame.render_widget(Clear, area);
 
     let block = Block::default()
         .title(Span::styled(" Помощь ", theme::title(true)))
         .title_bottom(Span::styled(
-            " любая клавиша — закрыть ",
+            " ↑ ↓ прокрутка · Esc закрыть ",
             Style::default().fg(theme::MUTED),
         ))
         .borders(Borders::ALL)
@@ -384,6 +450,15 @@ fn help(frame: &mut Frame) {
     };
 
     let text = vec![
+        section("Программа"),
+        row(".open файл", "выбрать без запуска"),
+        row(".save файл", "сохранить ввод в новый .kum"),
+        row("F4  .check", "проверить синтаксис"),
+        row("F7  .native", "собрать и запустить"),
+        row(".opt 0..3", "уровень оптимизации"),
+        row("F5  .run", "выполнить выбранный файл"),
+        row("F6  .compile", "собрать рядом с исходником"),
+        row("F8  .stats", "показать статистику"),
         section("Клавиши"),
         row("F1", "эта справка"),
         row("F2", "показать или скрыть боковую колонку"),
@@ -404,8 +479,11 @@ fn help(frame: &mut Frame) {
         row(".выход", "выход"),
     ];
 
+    let offset = offset.min(text.len().saturating_sub(1));
     frame.render_widget(
-        Paragraph::new(text).block(block).wrap(Wrap { trim: false }),
+        Paragraph::new(text.into_iter().skip(offset).collect::<Vec<_>>())
+            .block(block)
+            .wrap(Wrap { trim: false }),
         area,
     );
 }

@@ -12,7 +12,7 @@
 cargo build --locked --workspace
 rustc --edition=2024 --crate-type=cdylib examples/extensions/demo.rs -o target/demo.so
 export KUMIR3_PLUGIN_DEMO="$PWD/target/demo.so"
-target/debug/interpreter-cli examples/extensions/demo.kum
+target/debug/kumir3-interpreter examples/extensions/demo.kum
 target/debug/kumir3-compiler examples/extensions/demo.kum -o target/demo-app
 target/demo-app
 unset KUMIR3_PLUGIN_DEMO
@@ -24,7 +24,7 @@ unset KUMIR3_PLUGIN_DEMO
 cargo build --locked --workspace
 rustc --edition=2024 --crate-type=cdylib examples/extensions/demo.rs -o target/demo.dll
 $env:KUMIR3_PLUGIN_DEMO = (Resolve-Path target/demo.dll).Path
-target/debug/interpreter-cli.exe examples/extensions/demo.kum
+target/debug/kumir3-interpreter.exe examples/extensions/demo.kum
 target/debug/kumir3-compiler.exe examples/extensions/demo.kum -o target/demo-app.exe
 target/demo-app.exe
 Remove-Item Env:KUMIR3_PLUGIN_DEMO
