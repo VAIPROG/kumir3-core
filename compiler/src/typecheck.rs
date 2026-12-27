@@ -466,7 +466,8 @@ impl TypeChecker {
                         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul
                             if a.is_numeric()
                                 && b.is_numeric()
-                                && (a == IrType::Float128
+                                && (a != b
+                                    || a == IrType::Float128
                                     || b == IrType::Float128
                                     || a == IrType::Float32
                                     || b == IrType::Float32

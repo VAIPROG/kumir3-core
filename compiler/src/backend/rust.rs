@@ -155,10 +155,18 @@ fn extended_real(left: &VarId, right: &VarId, types: &ValueTypes) -> bool {
         (a.is_sized_integer() || b.is_sized_integer() || *a==IrType::Float32 || *b==IrType::Float32))
 }
 
-fn mixed_comparison(op: &BinaryOp, left: &VarId, right: &VarId, types: &ValueTypes) -> bool {
+fn mixed_int_float(op: &BinaryOp, left: &VarId, right: &VarId, types: &ValueTypes) -> bool {
     matches!(
         op,
-        BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge
+        BinaryOp::Add
+            | BinaryOp::Sub
+            | BinaryOp::Mul
+            | BinaryOp::Eq
+            | BinaryOp::Ne
+            | BinaryOp::Lt
+            | BinaryOp::Le
+            | BinaryOp::Gt
+            | BinaryOp::Ge
     ) && matches!(
         (types.get(left), types.get(right)),
         (Some(IrType::Float), Some(IrType::Int)) | (Some(IrType::Int), Some(IrType::Float))
@@ -202,7 +210,7 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
     body.iter().any(|i| match i {
         IrInstruction::BinaryOp {
             op, left, right, ..
-        } if mixed_comparison(op, left, right, types) || extended_real(left, right, types) => true,
+        } if mixed_int_float(op, left, right, types) || extended_real(left, right, types) => true,
         IrInstruction::BinaryOp {
             op: BinaryOp::Mul,
             left,
@@ -890,7 +898,7 @@ impl RustBackend {
 
                 if types.get(left) == Some(&IrType::Float128)
                     || types.get(right) == Some(&IrType::Float128)
-                    || mixed_comparison(op, left, right, types)
+                    || mixed_int_float(op, left, right, types)
                     || extended_real(left, right, types)
                 {
                     code.push_str(&format!("    let v{} = shared::f128::F128::from(v{}) {op_str} shared::f128::F128::from(v{});\n",dest.0,left.0,right.0));
