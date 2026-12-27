@@ -58,6 +58,8 @@ pub fn active() -> bool {
 pub fn operation(name: &str) -> Option<&'static str> {
     Some(match name {
         "http_заголовок" | "http_header" => "$http.header",
+        "http_с_куки" | "http_with_cookie" => "$http.set_cookie",
+        "http_куки" | "http_cookie" => "$http.cookie",
         "http_параметр" | "http_query" => "$http.query",
         "http_поле" | "http_field" => "$http.field",
         "http_объект" | "http_object" => "$http.object",
@@ -122,10 +124,47 @@ fn add_header(reply: &mut Reply, name: &str, value: &str) -> Result<(), u16> {
     Ok(())
 }
 
+// Values are never interpolated into arbitrary cookie attributes. An empty
+// value expires the host-only cookie using the same path and security flags.
+fn set_cookie(reply: &mut Reply, name: &str, value: &str) -> Result<(), u16> {
+    if name.is_empty()
+        || name.len() > 128
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        || !value
+            .bytes()
+            .all(|b| matches!(b,0x21|0x23..=0x2b|0x2d..=0x3a|0x3c..=0x5b|0x5d..=0x7e))
+    {
+        return Err(500);
+    }
+    let expires = if value.is_empty() { "; Max-Age=0" } else { "" };
+    let suffix = "; Path=/; Secure; HttpOnly; SameSite=Lax";
+    let size = name.len() + 1 + value.len() + expires.len() + suffix.len();
+    if size > 4096 || reply.extra.len() + size + "Set-Cookie: \r\n".len() > 8192 {
+        return Err(500);
+    }
+    use std::fmt::Write;
+    write!(
+        reply.extra,
+        "Set-Cookie: {name}={value}{expires}{suffix}\r\n"
+    )
+    .unwrap();
+    Ok(())
+}
+
 impl Context {
     fn apply(&mut self, op: &str, status: i64, args: &[&str]) -> Result<String, u16> {
         match (op, args) {
             ("$http.query", [key]) => query(&self.target, key),
+            ("$http.cookie", [name]) => Ok(self
+                .headers
+                .iter()
+                .filter(|(key, _)| key.eq_ignore_ascii_case("Cookie"))
+                .flat_map(|(_, value)| value.split(';'))
+                .filter_map(|pair| pair.trim().split_once('='))
+                .find(|(key, _)| key == name)
+                .map_or_else(String::new, |(_, value)| value.to_owned())),
             ("$http.header", [name]) => Ok(self
                 .headers
                 .iter()
@@ -161,6 +200,10 @@ impl Context {
                 if self.reply.json {
                     serde_json::from_str::<serde_json::Value>(body).map_err(|_| 400u16)?;
                 }
+                Ok((*body).to_owned())
+            }
+            ("$http.set_cookie", [body, name, value]) => {
+                set_cookie(&mut self.reply, name, value)?;
                 Ok((*body).to_owned())
             }
             ("$http.with", [body, name, value]) => {
@@ -200,6 +243,21 @@ mod tests {
         for val in ["bad\r\nX-Other: 1", "bad\0", &"x".repeat(8192)] {
             assert!(add_header(&mut reply, "X-Test", val).is_err());
         }
+        assert!(reply.extra.is_empty());
+    }
+
+    #[test]
+    fn cookie_attributes_cannot_be_injected() {
+        let mut reply = Reply::default();
+        for value in [
+            "bad\r\nX: 1",
+            "a; Domain=example.org",
+            "a,b",
+            &"x".repeat(4096),
+        ] {
+            assert!(set_cookie(&mut reply, "theme", value).is_err());
+        }
+        assert!(set_cookie(&mut reply, "a=b", "x").is_err());
         assert!(reply.extra.is_empty());
     }
 
