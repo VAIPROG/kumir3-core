@@ -51,6 +51,10 @@ pub(super) fn run(
     Ok(ctx.reply)
 }
 
+pub(super) fn mark_json() {
+    CURRENT.with_borrow_mut(|slot| slot.as_mut().expect("HTTP handler scope").reply.json = true);
+}
+
 pub fn active() -> bool {
     CURRENT.with_borrow(Option::is_some)
 }

@@ -99,6 +99,7 @@ impl ExprEvaluator {
             }
             let route = Route::parse(&alg).map_err(RuntimeError::user_exception)?;
             let (parameter, body) = (route.parameter, route.body);
+            router.describe(&route.documentation);
             router.add(&route.method, &route.path, parameter, move |param, text| {
                 let mut args = Vec::with_capacity(alg.params.len());
                 if parameter {

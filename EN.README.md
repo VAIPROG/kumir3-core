@@ -134,6 +134,12 @@ Try `curl -i 'http://127.0.0.1:8080/users?city=New+York' -H 'Content-Type: appli
 
 The route server reuses HTTP/1.1 connections for up to 100 requests. Try `curl -i -b 'theme=dark' http://127.0.0.1:8080/theme`. PUT sets a Secure, HttpOnly cookie and DELETE expires it. Use HTTPS for browser clients.
 
+To allow a frontend at `http://localhost:5173` and serve [OpenAPI 3.1](http://127.0.0.1:8080/openapi.json), restart the server with these environment variables. Native binaries use the same settings. Both features are off by default.
+
+```sh
+KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/interpreter-cli examples/backend/routes.kum
+```
+
 Use `@patch` for partial updates and `@delete` for deletion. Run `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` to list supported methods. The example returns text without persisting changes.
 
 Both modes are experimental. Blocking I/O and waiting for a worker pause the cooperative queue. [Examples and limits](examples/tasks/README.md).

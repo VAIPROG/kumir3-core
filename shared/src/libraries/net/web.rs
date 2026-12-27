@@ -1,6 +1,8 @@
 //! KITE 19. Compile exact routes and one trailing path parameter into two
 //! lookup tables. User algorithms execute in the bounded CPU pool.
 pub mod context;
+mod cors;
+mod openapi;
 use crate::types::{Algorithm, Expr, Number, ParamMode, Stmt, Token, TypeKind, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -13,6 +15,7 @@ pub struct Route {
     pub method: String,
     pub path: String,
     pub algorithm: String,
+    pub documentation: String,
     pub parameter: bool,
     pub body: bool,
 }
@@ -195,6 +198,7 @@ impl Route {
                 path.clone()
             },
             algorithm: alg.name.to_string(),
+            documentation: openapi::describe(alg, method, path, body),
             parameter: param.is_some(),
             body,
         })
@@ -213,8 +217,31 @@ struct Reply {
 
 type Handler = Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>;
 type Methods = HashMap<String, Handler>;
+fn allowed_methods(methods: &Methods) -> Vec<&'static str> {
+    let mut allow = vec!["OPTIONS"];
+    for key in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        if methods.contains_key(key) {
+            allow.push(key);
+            if key == "GET" {
+                allow.push("HEAD");
+            }
+        }
+    }
+    allow
+}
+
+fn enabled(key: &str) -> Result<bool, String> {
+    match std::env::var(key).as_deref() {
+        Ok("1" | "true") => Ok(true),
+        Ok("0" | "false" | "") | Err(std::env::VarError::NotPresent) => Ok(false),
+        _ => Err(format!("{key}: требуется 0 или 1")),
+    }
+}
+
 #[derive(Default)]
 pub struct Router {
+    cors: cors::Policy,
+    docs: Vec<String>,
     exact: HashMap<String, Methods>,
     prefixes: HashMap<String, Methods>,
 }
@@ -235,9 +262,25 @@ impl Router {
             .or_default()
             .insert(method.into(), Arc::new(handler));
     }
-    pub fn run(self, address: &str, limit: i64) -> Result<(), String> {
+    pub fn describe(&mut self, entry: &str) {
+        self.docs.push(entry.to_owned());
+    }
+
+    pub fn run(mut self, address: &str, limit: i64) -> Result<(), String> {
         if self.exact.is_empty() && self.prefixes.is_empty() {
             return Err("Нет маршрутов HTTP".into());
+        }
+        self.cors = cors::Policy::load()?;
+        let docs = std::mem::take(&mut self.docs);
+        if enabled("KUMIR_OPENAPI")? {
+            if self.exact.contains_key("/openapi.json") {
+                return Err("Путь /openapi.json уже занят".into());
+            }
+            let spec = openapi::document(docs)?;
+            self.add("GET", "/openapi.json", false, move |_, _| {
+                context::mark_json();
+                Ok(spec.clone())
+            });
         }
         super::concurrent::run_router(address, limit, self)
     }
@@ -265,15 +308,7 @@ impl Router {
         let head = method == "HEAD";
         let key = if head { "GET" } else { &method };
         let Some(handler) = methods.get(key).cloned() else {
-            let mut allow = vec!["OPTIONS"];
-            for key in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
-                if methods.contains_key(key) {
-                    allow.push(key);
-                    if key == "GET" {
-                        allow.push("HEAD");
-                    }
-                }
-            }
+            let allow = allowed_methods(methods);
             return Ok(Reply {
                 status: if method == "OPTIONS" { 204 } else { 405 },
                 allow: Some(allow.join(", ")),
@@ -296,6 +331,11 @@ impl Router {
         headers: context::Headers,
         keep: bool,
     ) -> bool {
+        let mut cors = String::new();
+        let (result, expose) = match self.cors.check(self, &request, &headers, &mut cors) {
+            Ok(allowed) => (self.dispatch(request, headers).await, allowed),
+            Err(status) => (Err(status), false),
+        };
         let Reply {
             status,
             body,
@@ -303,19 +343,26 @@ impl Router {
             allow,
             json,
             extra,
-        } = self
-            .dispatch(request, headers)
-            .await
-            .unwrap_or_else(|status| Reply {
-                status,
-                ..Reply::default()
-            });
+        } = result.unwrap_or_else(|status| Reply {
+            status,
+            ..Reply::default()
+        });
         let reason = super::server::reason(status);
         let mut header = String::with_capacity(160 + body.len().min(4096));
         use std::fmt::Write;
         write!(header, "HTTP/1.1 {status} {reason}\r\n").unwrap();
         if let Some(methods) = allow {
             write!(header, "Allow: {methods}\r\n").unwrap();
+        }
+        header.push_str(&cors);
+        if expose && !extra.is_empty() {
+            for line in extra.lines() {
+                if let Some((name, _)) = line.split_once(':')
+                    && name.to_ascii_lowercase().starts_with("x-")
+                {
+                    write!(header, "Access-Control-Expose-Headers: {name}\r\n").unwrap();
+                }
+            }
         }
         header.push_str(&extra);
         let mime = if json {

@@ -52,6 +52,26 @@ python3 tools/check_routes.py target/routes
 
 Проверка отправляет 100 запросов по одному соединению, проверяет порядок ответов и смену cookie. Тема интерфейса служит примером пользовательской настройки. Для авторизации нужны отдельная проверка сессии на сервере и HTTPS. Время ответа сравнивайте по [инструкции бенчмарка](../tools/bench/README.md) на одной машине при одинаковом числе клиентов.
 
+## Проверка CORS перед подключением фронтенда
+
+Запустите сервер из корня проекта после сборки.
+
+```sh
+KUMIR_CORS_ORIGINS=http://localhost:5173 KUMIR_OPENAPI=1 target/debug/interpreter-cli examples/backend/routes.kum
+```
+
+Во втором терминале проверьте предварительный запрос браузера и сохраните описание API.
+
+```sh
+curl -i -X OPTIONS http://127.0.0.1:8080/users \
+  -H 'Origin: http://localhost:5173' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type,x-request-id'
+curl -fsS http://127.0.0.1:8080/openapi.json -o openapi.json
+```
+
+Ожидайте `204`, точный адрес фронтенда в `Access-Control-Allow-Origin` и метод `POST` в `Access-Control-Allow-Methods`. Замените порт источника на 5174 и повторите OPTIONS. Сервер должен вернуть `403`.
+
 ## Предлагаемые контрольные точки до старта
 
 | Срок, МСК | Что проверить | Критерий |
