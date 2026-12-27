@@ -24,7 +24,9 @@ fn safe(expr: &Expr, names: &HashSet<String>) -> bool {
         Expr::BinaryOp(a, Token::Plus, b) => safe(a, names) && safe(b, names),
         Expr::Call(name, args) => {
             let valid = match context::operation(name) {
-                Some("$http.header" | "$http.query" | "$http.quote") => args.len() == 1,
+                Some("$http.header" | "$http.query" | "$http.quote" | "$http.cookie") => {
+                    args.len() == 1
+                }
                 Some("$http.field" | "$http.fragment") => args.len() == 2,
                 Some("$http.object" | "$http.compose") => args.len().is_multiple_of(2),
                 _ => false,
@@ -73,7 +75,7 @@ fn response(expr: &Expr, names: &HashSet<String>) -> bool {
                         | 503
                 ) && safe(body, names);
             }
-            (Some("$http.with"), [reply, header, value]) => {
+            (Some("$http.with" | "$http.set_cookie"), [reply, header, value]) => {
                 return safe(header, names) && safe(value, names) && response(reply, names);
             }
             _ => {}
@@ -292,7 +294,8 @@ impl Router {
         stream: &mut tokio::net::TcpStream,
         request: super::server::Request,
         headers: context::Headers,
-    ) {
+        keep: bool,
+    ) -> bool {
         let Reply {
             status,
             body,
@@ -328,18 +331,25 @@ impl Router {
             )
             .unwrap();
         }
-        header.push_str("Connection: close\r\n\r\n");
+        header.push_str(if keep {
+            "Connection: keep-alive\r\n\r\n"
+        } else {
+            "Connection: close\r\n\r\n"
+        });
         let body = if head { "" } else { body.as_str() };
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-            // Keep short responses in one write without copying large bodies.
-            if body.len() <= 4096 {
-                header.push_str(body);
-                return stream.write_all(header.as_bytes()).await;
-            }
-            stream.write_all(header.as_bytes()).await?;
-            stream.write_all(body.as_bytes()).await
-        })
-        .await;
+        matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                // Keep short responses in one write without copying large bodies.
+                if body.len() <= 4096 {
+                    header.push_str(body);
+                    return stream.write_all(header.as_bytes()).await;
+                }
+                stream.write_all(header.as_bytes()).await?;
+                stream.write_all(body.as_bytes()).await
+            })
+            .await,
+            Ok(Ok(()))
+        )
     }
 }
 

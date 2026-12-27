@@ -173,26 +173,21 @@ async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::
         let (mut stream, _) = listener.accept().await?;
         let delivery = delivery.clone();
         tokio::spawn(async move {
-            let mut frame = Frame::default();
-            if matches!(&delivery, Delivery::Router(_)) {
-                frame.headers = Some(Vec::new())
-            }
-            let request = timeout(Duration::from_secs(10), read(&mut stream, &mut frame))
-                .await
-                .unwrap_or(Err(408));
             let (tx, routes) = match delivery {
                 Delivery::Queue(tx, routes) => (tx, routes),
                 Delivery::Router(router) => {
-                    router
-                        .respond(
-                            &mut stream,
-                            request,
-                            frame.headers.take().unwrap_or_default(),
-                        )
-                        .await;
+                    // The permit remains owned for the whole connection.
+                    serve_connection(&mut stream, &router).await;
+                    drop(slot);
                     return;
                 }
             };
+            let request = timeout(
+                Duration::from_secs(10),
+                read(&mut stream, &mut Frame::default(), &[]),
+            )
+            .await
+            .unwrap_or(Err(408));
             if let Ok([method, target, _]) = &request
                 && method == "GET"
             {
@@ -214,7 +209,44 @@ async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::
     }
 }
 
-async fn read(stream: &mut tokio::net::TcpStream, frame: &mut Frame) -> Request {
+const MAX_REQUESTS: usize = 100;
+
+async fn serve_connection(stream: &mut tokio::net::TcpStream, router: &super::web::Router) {
+    let mut tail = Vec::new();
+    let mut frame = Frame::default();
+    let _ = stream.set_nodelay(true);
+    for index in 0..MAX_REQUESTS {
+        // Read the next chunk directly instead of peeking and reading it twice.
+        // A clean idle EOF does not warrant a 408 after the previous response.
+        let mut buf = [0; 4096];
+        let pending = if index != 0 && tail.is_empty() {
+            match timeout(Duration::from_secs(5), stream.read(&mut buf)).await {
+                Ok(Ok(n)) if n > 0 => &buf[..n],
+                _ => return,
+            }
+        } else {
+            tail.as_slice()
+        };
+        frame.headers = Some(Vec::new());
+        let request = timeout(Duration::from_secs(10), read(stream, &mut frame, pending))
+            .await
+            .unwrap_or(Err(408));
+        let keep = request.is_ok() && frame.persistent && index + 1 < MAX_REQUESTS;
+        let headers = frame.headers.take().unwrap_or_default();
+        if !router.respond(stream, request, headers, keep).await || !keep {
+            return;
+        }
+        tail = frame.take_tail();
+    }
+}
+
+async fn read(stream: &mut tokio::net::TcpStream, frame: &mut Frame, pending: &[u8]) -> Request {
+    if !pending.is_empty()
+        && let Some(request) = frame.feed(pending)?
+    {
+        return Ok(request);
+    }
+
     let mut buf = [0; 4096];
     loop {
         let n = stream.read(&mut buf).await.map_err(|_| 408u16)?;

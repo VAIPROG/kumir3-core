@@ -9,6 +9,66 @@ import sys
 import time
 
 
+def persistent(port):
+    # HTTPConnection can reconnect silently. Verify the identity of the socket.
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.connect()
+    original = conn.sock
+    try:
+        for i in range(100):
+            method, data, headers, expected = "GET", "", {}, "light"
+            if i == 0:
+                method, data, expected = "PUT", "dark", "dark"
+            elif i == 1:
+                headers["Cookie"] = "other=1; theme=dark; theme=light"
+                expected = "dark"
+            elif i == 2:
+                method = "DELETE"
+            elif i == 3:
+                headers["Cookie"] = "Theme=light; theme=x=y"
+                expected = "x=y"
+            conn.request(method, "/theme", body=data, headers=headers)
+            response = conn.getresponse()
+            cookie = response.getheader("Set-Cookie")
+            result = response.read()
+            if response.status != 200 or result != expected.encode():
+                raise RuntimeError((i, response.status, result))
+            prefix = {0: "theme=dark", 2: "theme=; Max-Age=0"}.get(i)
+            if cookie != (prefix + "; Path=/; Secure; HttpOnly; SameSite=Lax" if prefix else None):
+                raise RuntimeError((i, cookie))
+            if i < 99 and conn.sock is not original:
+                raise RuntimeError(f"connection changed at {i}")
+            if i == 99 and not response.will_close:
+                raise RuntimeError("connection limit ignored")
+    finally:
+        conn.close()
+
+    def exchange(raw):
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+            sock.sendall(raw)
+            with sock.makefile("rb") as stream:
+                return stream.read()
+
+    # A single read may contain several requests, even across a UTF-8 body.
+    result = exchange(
+        b"POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\n"
+        + "ёж".encode()
+        + b"HEAD /theme HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        + b"GET /theme HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive, ClOsE\r\n\r\n"
+    )
+    if (result.count(b"HTTP/1.1 200 ") != 3 or result.count(b"Connection: keep-alive") != 2
+            or b"\r\n\r\n" + "ёж".encode() + b"HTTP/1.1" not in result
+            or result.count(b"light") != 1 or not result.endswith(b"\r\n\r\nlight")):
+        raise RuntimeError(result[:512])
+    for first, code in [
+        (b"GET /theme HTTP/1.0", 200),
+        (b"POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: bad", 400),
+    ]:
+        result = exchange(first + b"\r\n\r\nGET /theme HTTP/1.0\r\n\r\n")
+        if result.count(b"HTTP/1.1 ") != 1 or not result.startswith(f"HTTP/1.1 {code} ".encode()):
+            raise RuntimeError(result[:512])
+
+
 def exercise_routes(command):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -107,6 +167,7 @@ def exercise_routes(command):
             request("POST", "/envelope", json.dumps({"payload": value}), 200,
                     json.dumps({"data": value, "ok": True, "tag": ""},
                                separators=(",", ":"), ensure_ascii=False))
+        persistent(port)
         profile(1)
         profile(2, invalid=True)
         with ThreadPoolExecutor(max_workers=16) as pool:

@@ -28,11 +28,17 @@ pub(super) type Request = Result<[String; 3], u16>;
 #[derive(Default)]
 pub(super) struct Frame {
     pub(super) headers: Option<super::web::context::Headers>,
+    pub(super) persistent: bool,
     bytes: Vec<u8>,
     head: Option<(String, String, usize)>,
 }
 
 impl Frame {
+    // Only after a complete message. The next read may already be buffered.
+    pub(super) fn take_tail(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.bytes)
+    }
+
     pub(super) fn feed(&mut self, chunk: &[u8]) -> Result<Option<[String; 3]>, u16> {
         if self.head.is_none() {
             let offset = self.bytes.len().saturating_sub(3);
@@ -58,7 +64,11 @@ impl Frame {
             if end > HEADER_LIMIT {
                 return Err(431);
             }
-            self.head = Some(parse_head(&data[..end], self.headers.as_mut())?);
+            self.head = Some(parse_head(
+                &data[..end],
+                self.headers.as_mut(),
+                &mut self.persistent,
+            )?);
             if fresh {
                 self.bytes.extend_from_slice(&chunk[end..]);
             } else {
@@ -71,8 +81,15 @@ impl Frame {
         if self.bytes.len() < *size {
             return Ok(None);
         }
-        self.bytes.truncate(*size);
-        let body = String::from_utf8(std::mem::take(&mut self.bytes)).map_err(|_| 400u16)?;
+        let body = if *size == 0 {
+            String::new()
+        } else {
+            let mut bytes = std::mem::take(&mut self.bytes);
+            if bytes.len() > *size {
+                self.bytes = bytes.split_off(*size);
+            }
+            String::from_utf8(bytes).map_err(|_| 400u16)?
+        };
         let (method, target, _) = self.head.take().unwrap();
         Ok(Some([method, target, body]))
     }
@@ -81,6 +98,7 @@ impl Frame {
 fn parse_head(
     bytes: &[u8],
     mut captured: Option<&mut super::web::context::Headers>,
+    persistent: &mut bool,
 ) -> Result<(String, String, usize), u16> {
     let mut headers = [httparse::EMPTY_HEADER; 64];
     let mut req = httparse::Request::new(&mut headers);
@@ -91,12 +109,20 @@ fn parse_head(
     let target = req.path.filter(|s| s.starts_with('/')).ok_or(400u16)?;
     let mut length = None;
     let mut host = false;
+    *persistent = req.version == Some(1);
     for h in req.headers.iter() {
         if let Some(headers) = captured.as_mut() {
             headers.push((
                 h.name.to_owned(),
                 String::from_utf8_lossy(h.value).into_owned(),
             ));
+        }
+        if h.name.eq_ignore_ascii_case("Connection")
+            && h.value
+                .split(|&b| b == b',')
+                .any(|token| token.trim_ascii().eq_ignore_ascii_case(b"close"))
+        {
+            *persistent = false;
         }
         if h.name.eq_ignore_ascii_case("Transfer-Encoding") {
             return Err(400);
@@ -251,6 +277,33 @@ mod tests {
                 frame.feed(&request[i..]).unwrap().unwrap(),
                 ["POST", "/echo", "ёж"]
             );
+        }
+    }
+
+    #[test]
+    fn pipeline_keeps_every_prefix_of_the_next_request() {
+        let next = b"GET /next HTTP/1.1\r\nHost: local\r\nConnection: keep-alive, CLOSE\r\n\r\n";
+        for body in ["", "ёж"] {
+            let first = format!(
+                "POST / HTTP/1.1\r\nHost: local\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            for i in 0..=next.len() {
+                let mut frame = Frame::default();
+                let data = [first.as_bytes(), &next[..i]].concat();
+                assert_eq!(frame.feed(&data).unwrap().unwrap()[2], body);
+                assert!(frame.persistent);
+                let tail = frame.take_tail();
+                assert_eq!(tail, &next[..i]);
+                let second = frame
+                    .feed(&tail)
+                    .unwrap()
+                    .or_else(|| frame.feed(&next[i..]).unwrap())
+                    .unwrap();
+                assert_eq!(second[1], "/next");
+                assert!(!frame.persistent);
+                assert!(frame.take_tail().is_empty());
+            }
         }
     }
 

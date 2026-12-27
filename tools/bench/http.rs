@@ -4,7 +4,7 @@ use rustls::{
     pki_types::PrivatePkcs8KeyDer,
 };
 use std::{
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
     process::{Child, Command, Stdio},
@@ -128,7 +128,17 @@ pub fn routes(index: usize, bin: &Path, source: &Path, runs: usize) {
     let request = b"GET /hello/Astolfo HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
     let expected = "Привет, Astolfo!";
     let (_server, addr) = start_server(index, bin, source, request, expected);
-    burst(index, addr, "hello", request, expected, runs);
+    burst(index, addr, "hello", request, expected, runs, false);
+    let persistent = b"GET /hello/Astolfo HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    burst(
+        index,
+        addr,
+        "hello-keep-alive",
+        persistent,
+        expected,
+        runs,
+        true,
+    );
 }
 
 pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: bool) {
@@ -144,7 +154,7 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
         ("echo", echo.as_bytes(), json.as_str()),
     ] {
         if !only_tls {
-            burst(index, addr, path, req, expected, runs);
+            burst(index, addr, path, req, expected, runs, false);
         }
         for secure in [false, true] {
             if only_tls && !secure {
@@ -186,9 +196,55 @@ pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: boo
     }
 }
 
-// Each client has one outstanding request and opens a fresh connection.
+// Both modes use the same response reader. Reconnect on an explicit close.
+fn roundtrip(
+    connection: &mut Option<BufReader<TcpStream>>,
+    addr: SocketAddr,
+    request: &[u8],
+    expected: &str,
+    reuse: bool,
+) {
+    let stream = connection.get_or_insert_with(|| {
+        BufReader::new(socket(TcpStream::connect_timeout(&addr, LIMIT).unwrap()))
+    });
+    stream.get_mut().write_all(request).unwrap();
+    let mut line = String::new();
+    stream.read_line(&mut line).unwrap();
+    assert!(line.starts_with("HTTP/1.1 200 "));
+    let mut len = None;
+    let mut close = false;
+    loop {
+        line.clear();
+        assert!(stream.read_line(&mut line).unwrap() > 0);
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(size) = line.strip_prefix("Content-Length: ") {
+            len = Some(size.trim().parse::<usize>().unwrap());
+        }
+        if line.eq_ignore_ascii_case("Connection: close\r\n") {
+            close = true;
+        }
+    }
+    assert_eq!(len, Some(expected.len()));
+    let mut body = vec![0; expected.len()];
+    stream.read_exact(&mut body).unwrap();
+    assert_eq!(body, expected.as_bytes());
+    if !reuse || close {
+        *connection = None;
+    }
+}
+
 // Time the group from a shared barrier, not the sum of client latencies.
-fn burst(index: usize, addr: SocketAddr, path: &str, request: &[u8], expected: &str, runs: usize) {
+fn burst(
+    index: usize,
+    addr: SocketAddr,
+    path: &str,
+    request: &[u8],
+    expected: &str,
+    runs: usize,
+    reuse: bool,
+) {
     const CLIENTS: usize = 32;
     let gate = std::sync::Barrier::new(CLIENTS + 1);
     thread::scope(|scope| {
@@ -196,17 +252,17 @@ fn burst(index: usize, addr: SocketAddr, path: &str, request: &[u8], expected: &
             .map(|_| {
                 scope.spawn(|| {
                     let mut samples = Vec::with_capacity(runs);
+                    let mut connection = None;
+                    let mut reused = false;
                     gate.wait();
                     for _ in 0..runs {
                         let start = Instant::now();
-                        let response = direct(addr, request);
+                        reused |= connection.is_some();
+                        roundtrip(&mut connection, addr, request, expected, reuse);
                         samples.push(start.elapsed());
-                        let (head, body) = std::str::from_utf8(&response)
-                            .unwrap()
-                            .split_once("\r\n\r\n")
-                            .unwrap();
-                        assert!(head.starts_with("HTTP/1.1 200 "));
-                        assert_eq!(body, expected);
+                    }
+                    if reuse && runs > 1 {
+                        assert!(reused, "server did not reuse connections");
                     }
                     (Instant::now(), samples)
                 })

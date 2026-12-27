@@ -132,6 +132,8 @@ Use `алг асинх главный` to opt in. The [FIFO example](examples/ta
 
 Try `curl -i 'http://127.0.0.1:8080/users?city=New+York' -H 'Content-Type: application/json' -H 'X-Request-Id: prod-7' -d '{"user":{"name":"Astolfo"}}'`. The example returns JSON with status 201 and echoes the request ID. Blank names return 422 and malformed JSON returns 400. See `POST /envelope` for nested JSON values.
 
+The route server reuses HTTP/1.1 connections for up to 100 requests. Try `curl -i -b 'theme=dark' http://127.0.0.1:8080/theme`. PUT sets a Secure, HttpOnly cookie and DELETE expires it. Use HTTPS for browser clients.
+
 Use `@patch` for partial updates and `@delete` for deletion. Run `curl -i -X OPTIONS http://127.0.0.1:8080/notes/7` to list supported methods. The example returns text without persisting changes.
 
 Both modes are experimental. Blocking I/O and waiting for a worker pause the cooperative queue. [Examples and limits](examples/tasks/README.md).
