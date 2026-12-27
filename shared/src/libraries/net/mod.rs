@@ -84,6 +84,7 @@ pub fn create_net_library() -> LibraryDef {
         local_ip_fn(),
     ];
 
+    lib.functions.extend(json_fields());
     lib.functions.extend(sockets::functions());
     lib.constants = vec![
         LibConstantDef {

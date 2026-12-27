@@ -330,6 +330,52 @@ pub fn base64_decode_fn() -> LibFunctionDef {
 }
 
 // ========================= JSON =========================
+/// Strict scalar readers share JSON Pointer semantics with json_type.
+pub fn json_fields() -> [LibFunctionDef; 4] {
+    use serde_json::Value as Json;
+
+    fn reader(
+        name: &str,
+        alias: &str,
+        kind: TypeKind,
+        read: fn(&Json) -> Option<Value>,
+    ) -> LibFunctionDef {
+        LibFunctionDef::new(name)
+            .with_aliases(vec![Arc::from(alias)])
+            .with_description(
+                "Значение по JSON Pointer или заданная замена при ошибке или несовпадении типа",
+            )
+            .with_param(LibParamDef::value("текст", TypeKind::String))
+            .with_param(LibParamDef::value("путь", TypeKind::String))
+            .with_param(LibParamDef::value("замена", kind.clone()))
+            .returns(kind)
+            .as_pure()
+            .with_handler(move |args| {
+                let [Value::String(input), Value::String(path), fallback] = args else {
+                    return Err("Ожидаются текст JSON, указатель и замена".into());
+                };
+                Ok(serde_json::from_str::<Json>(input)
+                    .ok()
+                    .and_then(|root| root.pointer(path).and_then(read))
+                    .unwrap_or_else(|| fallback.clone()))
+            })
+    }
+
+    [
+        reader("json_цел", "json_int", TypeKind::Int64, |v| {
+            v.as_i64().map(Value::from)
+        }),
+        reader("json_вещ", "json_float", TypeKind::Float64, |v| {
+            v.as_f64().map(Value::from)
+        }),
+        reader("json_лог", "json_bool", TypeKind::Bool, |v| {
+            v.as_bool().map(Value::from)
+        }),
+        reader("json_лит", "json_text", TypeKind::String, |v| {
+            v.as_str().map(|s| Value::String(s.to_owned()))
+        }),
+    ]
+}
 
 fn decode_json(input: serde_json::Value) -> Result<Value, String> {
     use serde_json::Value as Json;
