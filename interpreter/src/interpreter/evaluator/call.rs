@@ -1,6 +1,6 @@
 use super::ExprEvaluator;
 
-use shared::types::{Algorithm, Expr, LambdaValue, ParamMode, Value};
+use shared::types::{Algorithm, Expr, LambdaValue, ParamMode, TypeKind, Value};
 
 use super::super::builtins::Builtins;
 use super::super::environment::Environment;
@@ -169,6 +169,94 @@ impl ExprEvaluator {
         env.call_library_function(name, &values)
     }
 
+    /// Resolve a bare algorithm name only where a function value is expected.
+    /// Local values take precedence. Synthetic names cannot shadow a user binding.
+    fn eval_bound(
+        expr: &Expr,
+        expected: Option<&TypeKind>,
+        env: &mut Environment,
+    ) -> RuntimeResult<Value> {
+        if matches!(expected, Some(TypeKind::Function { .. }))
+            && let Expr::Variable(name) = expr
+            && !env.has_variable(name)
+            && let Ok(alg) = env.get_algorithm(name)
+        {
+            if alg.effects.is_async
+                || alg.return_type.is_none()
+                || alg.params.iter().any(|p| writes_back(&p.mode))
+            {
+                return Err(RuntimeError::new(
+                    format!("Алгоритм '{name}' нельзя передать как функцию"),
+                    RuntimeErrorKind::TypeMismatch,
+                ));
+            }
+            let params: Vec<_> = (0..alg.params.len()).map(|i| format!("@arg{i}")).collect();
+            let args = params.iter().cloned().map(Expr::Variable).collect();
+            return Ok(Value::Lambda(Box::new(LambdaValue {
+                params,
+                param_types: alg.params.iter().map(|p| p.type_kind.clone()).collect(),
+                return_type: alg.return_type.clone(),
+                body: Box::new(Expr::Call(name.clone(), args)),
+                captures: Default::default(),
+            })));
+        }
+        Self::evaluate(expr, env)
+    }
+
+    pub(crate) fn eval_result(expr: &Expr, env: &mut Environment) -> RuntimeResult<Value> {
+        if let Expr::Variable(name) = expr
+            && !env.has_variable(name)
+            && let Some(frame) = env.current_frame()
+            && let Ok(alg) = env.algorithm_handle(&frame.algorithm_name).cloned()
+        {
+            return Self::eval_bound(expr, alg.return_type.as_ref(), env);
+        }
+        Self::evaluate(expr, env)
+    }
+
+    /// Check callable signatures when crossing a typed algorithm boundary.
+    /// Preserve the concrete signature for later calls of an unannotated lambda.
+    fn bind_function(mut value: Value, expected: Option<&TypeKind>) -> RuntimeResult<Value> {
+        let Some(ty @ TypeKind::Function { params, result }) = expected else {
+            return Ok(value);
+        };
+        let Value::Lambda(lambda) = &mut value else {
+            return Err(RuntimeError::type_mismatch(
+                &ty.to_string(),
+                &value.type_name_ru(),
+            ));
+        };
+        if lambda.params.len() != params.len()
+            || lambda
+                .param_types
+                .iter()
+                .zip(params)
+                .any(|(actual, expected)| actual.as_ref().is_some_and(|t| t != expected))
+            || lambda
+                .return_type
+                .as_ref()
+                .is_some_and(|t| Some(t) != result.as_deref())
+        {
+            return Err(RuntimeError::type_mismatch(
+                &ty.to_string(),
+                &value.type_name_ru(),
+            ));
+        }
+        lambda.param_types = params.iter().cloned().map(Some).collect();
+        lambda.return_type = result.as_deref().cloned();
+        Ok(value)
+    }
+
+    fn check_lambda_value(value: Value, expected: Option<&TypeKind>) -> RuntimeResult<Value> {
+        match expected {
+            Some(TypeKind::Function { .. }) => Self::bind_function(value, expected),
+            Some(ty) if !super::super::ops::TypeOps::type_check(&value, ty) => Err(
+                RuntimeError::type_mismatch(&ty.to_string(), &value.type_name_ru()),
+            ),
+            _ => Ok(value),
+        }
+    }
+
     pub(crate) fn call_algorithm(
         algorithm: &Algorithm,
         args: &[Expr],
@@ -199,13 +287,13 @@ impl ExprEvaluator {
                 // A `рез` parameter carries nothing in, and its argument may well
                 // be a variable that has not been given a value yet — so a failure
                 // to read it is not an error, it is the normal case.
-                match Self::evaluate(&args[i], env) {
+                match Self::eval_bound(&args[i], param.type_kind.as_ref(), env) {
                     Ok(value) => value,
                     Err(_) if matches!(param.mode, ParamMode::Out) => Value::Null,
                     Err(e) => return Err(e),
                 }
             } else if let Some(default) = &param.default {
-                Self::evaluate(default, env)?
+                Self::eval_bound(default, param.type_kind.as_ref(), env)?
             } else {
                 return Err(RuntimeError::argument_count(
                     &algorithm.name,
@@ -213,7 +301,11 @@ impl ExprEvaluator {
                     args.len(),
                 ));
             };
-            bound.push(value);
+            bound.push(if matches!(param.mode, ParamMode::Out) {
+                value
+            } else {
+                Self::bind_function(value, param.type_kind.as_ref())?
+            });
         }
 
         env.push_frame(algorithm.name.as_ref())?;
@@ -240,25 +332,15 @@ impl ExprEvaluator {
         // Take ownership of `знач`, including any large table returned by value.
         let return_value = env.pop_frame().and_then(|frame| frame.result_value);
 
-        // Handle result.
-        match result {
-            Ok(super::super::error::ControlFlow::Return(value)) => {
-                Self::write_back(written, env)?;
-                Ok(value.unwrap_or(Value::Null))
-            }
-            Ok(_) => {
-                Self::write_back(written, env)?;
-                Ok(return_value.unwrap_or(Value::Null))
-            }
-            // [KITE-0002] `?` operator signal: early return of this value.
-            Err(e) if e.is_propagation() => {
-                Self::write_back(written, env)?;
-                Ok(*e.propagate.expect("propagation carries a value"))
-            }
-            // The call failed, so nothing is written back: the caller's variables
-            // keep the values they had before the attempt.
-            Err(e) => Err(e),
-        }
+        let result = match result {
+            Ok(super::super::error::ControlFlow::Return(value)) => value.unwrap_or(Value::Null),
+            Ok(_) => return_value.unwrap_or(Value::Null),
+            Err(e) if e.is_propagation() => *e.propagate.expect("propagation carries a value"),
+            Err(e) => return Err(e),
+        };
+        let value = Self::bind_function(result, algorithm.return_type.as_ref())?;
+        Self::write_back(written, env)?;
+        Ok(value)
     }
 
     /// Assigns `рез` and `аргрез` results into the caller's variables.
@@ -354,8 +436,10 @@ impl ExprEvaluator {
 
         // Arguments are evaluated in the caller's frame.
         let mut arg_values: Vec<Value> = Vec::with_capacity(args.len());
-        for arg in args {
-            arg_values.push(Self::evaluate(arg, env)?);
+        for (i, arg) in args.iter().enumerate() {
+            let expected = lambda.param_types.get(i).and_then(Option::as_ref);
+            let value = Self::eval_bound(arg, expected, env)?;
+            arg_values.push(Self::check_lambda_value(value, expected)?);
         }
 
         // New frame for lambda.
@@ -372,16 +456,17 @@ impl ExprEvaluator {
         }
 
         // Execute lambda body.
-        let result = Self::evaluate(&lambda.body, env);
+        let result = Self::eval_bound(&lambda.body, lambda.return_type.as_ref(), env);
 
         // Pop frame regardless of result.
         env.pop_frame();
 
         // [KITE-0002] `?` operator signal inside lambda body—early return.
-        match result {
-            Err(e) if e.is_propagation() => Ok(*e.propagate.expect("propagation carries a value")),
-            other => other,
-        }
+        let value = match result {
+            Err(e) if e.is_propagation() => *e.propagate.expect("propagation carries a value"),
+            other => other?,
+        };
+        Self::check_lambda_value(value, lambda.return_type.as_ref())
     }
 }
 

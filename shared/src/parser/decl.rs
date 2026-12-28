@@ -332,19 +332,19 @@ impl Parser {
         }
 
         // ── optional return type (before name): алг цел Сумма(...) ──
-        let mut return_type = self.try_parse_type();
+        // A leading parenthesis may also start an anonymous algorithm's parameters.
+        // Speculative type parsing rewinds if the closing ')' has no '->'.
+        let mut return_type = if self.check(&Token::LParen) {
+            self.try_parse_type_with_custom()
+        } else {
+            self.try_parse_type()
+        };
 
         // ── name ──
         let name: Arc<str> = if self.is_ident() {
             Arc::from(self.expect_ident("имя алгоритма")?.as_str())
         } else {
             Arc::from("")
-        };
-
-        let kind = if return_type.is_some() {
-            AlgorithmKind::Function
-        } else {
-            AlgorithmKind::Procedure
         };
 
         // ── parameters ──
@@ -360,6 +360,12 @@ impl Parser {
         if self.match_token(&Token::Colon) {
             return_type = Some(self.parse_type()?);
         }
+
+        let kind = if return_type.is_some() {
+            AlgorithmKind::Function
+        } else {
+            AlgorithmKind::Procedure
+        };
 
         self.skip_newlines();
 

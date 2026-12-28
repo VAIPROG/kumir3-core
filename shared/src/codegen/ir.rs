@@ -88,7 +88,7 @@ impl IrType {
             IrType::Array(_) => 24, // ptr + len + cap
             IrType::Struct(_) => 0, // зависит от полей
             IrType::Ptr(_) => 8,
-            IrType::Function(_, _) => 8, // указатель на функцию
+            IrType::Function(_, _) => 2 * std::mem::size_of::<usize>(),
             IrType::Void => 0,
             IrType::Option(_) => std::mem::size_of::<crate::types::Value>(),
             IrType::Promise(_) => std::mem::size_of::<usize>() * 2,
@@ -238,6 +238,21 @@ pub struct TableCall {
 /// Инструкция IR (SSA-подобная форма)
 #[derive(Debug, Clone)]
 pub enum IrInstruction {
+    /// A callable value. Each capture pairs a private body slot with its source.
+    Closure {
+        dest: VarId,
+        params: Vec<(VarId, IrType)>,
+        captures: Vec<(VarId, VarId)>,
+        body: Vec<IrInstruction>,
+        result: VarId,
+        return_type: IrType,
+    },
+    /// Indirect call through a typed function value.
+    Invoke {
+        dest: VarId,
+        callee: VarId,
+        args: Vec<VarId>,
+    },
     Transform(Box<TableCall>),
     Loop {
         kind: LoopKind,

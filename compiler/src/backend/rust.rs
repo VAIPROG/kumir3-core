@@ -58,6 +58,31 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
     })
 }
 
+// A single Rust type must represent different closures from the two arms
+// of a branch. Cloning the handle preserves its captured environment.
+fn rust_type(typ: &IrType) -> Result<String, String> {
+    if let IrType::Function(params, result) = typ {
+        let args = params
+            .iter()
+            .map(rust_type)
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(format!(
+            "std::sync::Arc<dyn Fn({}) -> {} + Send + Sync>",
+            args.join(", "),
+            rust_type(result)?
+        ));
+    }
+    Ok(scalar(typ)?.0.to_owned())
+}
+
+fn requires_runtime(typ: &IrType) -> bool {
+    match typ {
+        IrType::Function(args, ret) => args.iter().any(requires_runtime) || requires_runtime(ret),
+        IrType::Array(_) | IrType::Float128 | IrType::Struct(_) | IrType::Option(_) => true,
+        _ => false,
+    }
+}
+
 fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
     for instr in body {
         match instr {
@@ -85,8 +110,19 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
                 else_body,
                 ..
             } => {
-                collect_writes(then_body, writes);
-                collect_writes(else_body, writes);
+                // Only one arm runs. A result initialized once on either
+                // path can be bound immutably, including function values.
+                let mut left = HashMap::new();
+                let mut right = HashMap::new();
+                collect_writes(then_body, &mut left);
+                collect_writes(else_body, &mut right);
+                for (slot, count) in left {
+                    let other = right.remove(&slot).unwrap_or_default();
+                    *writes.entry(slot).or_default() += count.max(other);
+                }
+                for (slot, count) in right {
+                    *writes.entry(slot).or_default() += count;
+                }
             }
             _ => {}
         }
@@ -120,6 +156,17 @@ fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
                 }
             }
             IrInstruction::LoadConst { .. } => {}
+            IrInstruction::Closure { captures, .. } => {
+                for (_, id) in captures {
+                    stores.remove(id);
+                }
+            }
+            IrInstruction::Invoke { callee, args, .. } => {
+                stores.remove(callee);
+                for id in args {
+                    stores.remove(id);
+                }
+            }
             IrInstruction::Call { args, .. } => {
                 for id in args {
                     stores.remove(id);
@@ -247,6 +294,16 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
             else_body,
             ..
         } => uses_runtime(then_body, types) || uses_runtime(else_body, types),
+        IrInstruction::Closure {
+            body,
+            params,
+            return_type,
+            ..
+        } => {
+            params.iter().any(|(_, t)| requires_runtime(t))
+                || requires_runtime(return_type)
+                || uses_runtime(body, types)
+        }
         IrInstruction::Transform(_) => true,
         IrInstruction::ShortCircuit { rhs, .. } => uses_runtime(rhs, types),
         _ => false,
@@ -393,11 +450,8 @@ impl RustBackend {
         }
         for func in module.functions.values() {
             let types = checker.value_types(module, func)?;
-            needs_runtime |= matches!(func.return_type, IrType::Array(_) | IrType::Float128)
-                || func
-                    .params
-                    .iter()
-                    .any(|(_, t)| matches!(t, IrType::Array(_) | IrType::Float128))
+            needs_runtime |= requires_runtime(&func.return_type)
+                || func.params.iter().any(|(_, t)| requires_runtime(t))
                 || func
                     .blocks
                     .iter()
@@ -456,17 +510,17 @@ impl RustBackend {
             if writes.contains_key(&VarId(i as u32)) {
                 code.push_str("mut ");
             }
-            code.push_str(&format!("v{i}: {}", scalar(typ)?.0));
+            code.push_str(&format!("v{i}: {}", rust_type(typ)?));
         }
 
-        let (ret, default) = scalar(&func.return_type)?;
+        let ret = rust_type(&func.return_type)?;
         if func.outputs.is_empty() {
             code.push_str(&format!(") -> {ret} {{\n"));
         } else {
             // Early returns exit the closure, leaving the final parameter values available.
             code.push_str(&format!(") -> ({ret}"));
             for &i in &func.outputs {
-                code.push_str(&format!(", {}", scalar(&func.params[i].1)?.0));
+                code.push_str(&format!(", {}", rust_type(&func.params[i].1)?));
             }
             code.push_str(&format!(") {{\n    let result = (|| -> {ret} {{\n"));
         }
@@ -478,6 +532,7 @@ impl RustBackend {
 
         let diverges = matches!(func.blocks.last().and_then(|b|b.instructions.last()),Some(IrInstruction::Loop{kind:LoopKind::Forever,body}) if !breaks_current_loop(body));
         if !diverges && !func.blocks.last().is_some_and(BasicBlock::is_terminated) {
+            let default = scalar(&func.return_type)?.1;
             code.push_str(&format!("    {default}\n"));
         }
         if !func.outputs.is_empty() {
@@ -581,21 +636,25 @@ impl RustBackend {
                 code.push_str("    }\n");
             } else if let IrInstruction::Alloc { dest, typ } = instr {
                 let typ = types.get(dest).unwrap_or(typ);
-                let (rust_type, default) = if matches!(typ, IrType::Promise(_)) {
-                    ("_", "unreachable!()")
-                } else {
-                    scalar(typ)?
-                };
-                let assigned = initialized.contains(dest);
+                // Function slots have no default. A result assigned on both
+                // sides of an if is initialized exactly once on each path.
+                let assigned = initialized.contains(dest)
+                    || matches!(typ, IrType::Promise(_) | IrType::Function(..));
                 let mutable =
                     if writes.get(dest).copied().unwrap_or_default() > usize::from(assigned) {
                         "mut "
                     } else {
                         ""
                     };
-                if assigned || matches!(typ, IrType::Promise(_)) {
+                if assigned {
+                    let rust_type = if matches!(typ, IrType::Promise(_)) {
+                        "_".to_owned()
+                    } else {
+                        rust_type(typ)?
+                    };
                     code.push_str(&format!("    let {mutable}v{}: {rust_type};\n", dest.0));
                 } else {
+                    let default = scalar(typ)?.1;
                     code.push_str(&format!("    let {mutable}v{} = {default};\n", dest.0));
                 }
             } else {
@@ -712,6 +771,57 @@ impl RustBackend {
                     _ => return Err(format!("Неподдерживаемое значение: {:?}", value)),
                 };
                 code.push_str(&format!("    let v{} = {};\n", dest.0, val_str));
+            }
+            IrInstruction::Closure {
+                dest,
+                params,
+                captures,
+                body,
+                result,
+                ..
+            } => {
+                let typ = rust_type(types.get(dest).ok_or("Неизвестная сигнатура замыкания")?)?;
+                code.push_str(&format!("    let v{}: {typ} = {{\n", dest.0));
+                for (inner, outer) in captures {
+                    code.push_str(&format!(
+                        "        let v{} = v{}.clone();\n",
+                        inner.0, outer.0
+                    ));
+                }
+                let mut writes = HashMap::new();
+                collect_writes(body, &mut writes);
+                code.push_str("        std::sync::Arc::new(move |");
+                for (i, (id, ty)) in params.iter().enumerate() {
+                    if i > 0 {
+                        code.push_str(", ");
+                    }
+                    if writes.contains_key(id) {
+                        code.push_str("mut ");
+                    }
+                    code.push_str(&format!("v{}: {}", id.0, rust_type(ty)?));
+                }
+                code.push_str("| {\n");
+                // A write through an output parameter belongs to this invocation.
+                for (id, _) in captures {
+                    if writes.contains_key(id) {
+                        code.push_str(&format!("        let mut v{0} = v{0}.clone();\n", id.0));
+                    }
+                }
+                self.generate_body(body, types, &writes, code)?;
+                let copy = if captures.iter().any(|(id, _)| id == result) {
+                    ".clone()"
+                } else {
+                    ""
+                };
+                code.push_str(&format!("        v{}{copy}\n    }})\n    }};\n", result.0));
+            }
+            IrInstruction::Invoke { dest, callee, args } => {
+                let args = args
+                    .iter()
+                    .map(|id| format!("v{}.clone()", id.0))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                code.push_str(&format!("    let v{} = v{}({args});\n", dest.0, callee.0));
             }
             IrInstruction::Transform(call) => self.transform(call, types, code)?,
             IrInstruction::ShortCircuit {

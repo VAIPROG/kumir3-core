@@ -82,6 +82,21 @@ One detail worth remembering when solving problems is that `части.инде�
 вывод fold(scores, 0, (total, x) => total + x)
 ```
 
+[Function values](examples/function_values.kum) can cross algorithm boundaries in both engines. The experimental signature `(цел) -> цел` describes a function that takes one integer and returns an integer. This factory remembers its offset and prints `[4, 5]` when used with `map`.
+
+```kumir
+алг сдвиг(цел n): (цел) -> цел
+нач
+    знач := x => x + n
+кон
+
+алг главный
+нач
+    пусть плюс_три := сдвиг(3)
+    вывод map([1, 2], плюс_три)
+кон
+```
+
 [Local closures](examples/local_closures.kum) capture by value in both engines. After `пусть f := x => x + a`, changing `a` leaves the result of `f(5)` unchanged. Pass `f` to `map` or another local lambda.
 
 Both engines print `[3, 4]` and `10`. The [full example](examples/set/collections.kum) also covers stable sorting, search and named callbacks. Use `stderr.вывод "Scores: ", scores` to keep diagnostics out of the judged output.

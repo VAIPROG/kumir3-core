@@ -111,6 +111,13 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
 
 impl TypeChecker {
     fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if target != source
+            && (matches!(target, IrType::Function(..)) || matches!(source, IrType::Function(..)))
+        {
+            return Err(format!(
+                "Несовместимые типы функции: {target:?} и {source:?}"
+            ));
+        }
         if target.is_sized_integer()
             || source.is_sized_integer()
             || *target == IrType::Float32
@@ -244,6 +251,65 @@ impl TypeChecker {
                 }
                 continue;
             }
+            if let IrInstruction::Closure {
+                dest,
+                params,
+                captures,
+                body,
+                result,
+                return_type,
+            } = instr
+            {
+                for (inner, outer) in captures {
+                    let ty = types
+                        .get(outer)
+                        .cloned()
+                        .ok_or("Неизвестный тип захваченной переменной")?;
+                    if matches!(ty, IrType::Void | IrType::Unknown | IrType::Promise(_)) {
+                        return Err(format!("Нельзя захватить значение {ty:?}"));
+                    }
+                    types.insert(*inner, ty);
+                }
+                types.extend(params.iter().cloned());
+                self.infer_instructions(module, function, body, types)?;
+                if types.get(result) != Some(return_type) {
+                    return Err(format!(
+                        "Результат лямбды: ожидается {return_type:?}, получен {:?}",
+                        types.get(result)
+                    ));
+                }
+                types.insert(
+                    *dest,
+                    IrType::Function(
+                        params.iter().map(|(_, ty)| ty.clone()).collect(),
+                        Box::new(return_type.clone()),
+                    ),
+                );
+                continue;
+            }
+            if let IrInstruction::Invoke { dest, callee, args } = instr {
+                let Some(IrType::Function(params, result)) = types.get(callee) else {
+                    return Err("Вызов значения, не являющегося функцией".into());
+                };
+                if params.len() != args.len() {
+                    return Err(format!(
+                        "Функция ожидает аргументов: {}, получено {}",
+                        params.len(),
+                        args.len()
+                    ));
+                }
+                for (i, (param, arg)) in params.iter().zip(args).enumerate() {
+                    if types.get(arg) != Some(param) {
+                        return Err(format!(
+                            "Аргумент {}: ожидается {param:?}, получен {:?}",
+                            i + 1,
+                            types.get(arg)
+                        ));
+                    }
+                }
+                types.insert(*dest, *result.clone());
+                continue;
+            }
             if let IrInstruction::Transform(call) = instr {
                 use shared::codegen::ir::TableOp::*;
                 let Some(IrType::Array(elem)) = types.get(&call.source).cloned() else {
@@ -264,7 +330,10 @@ impl TypeChecker {
                     .get(&call.result)
                     .cloned()
                     .ok_or("Нет результата функции")?;
-                if matches!(result, IrType::Void | IrType::Unknown | IrType::Promise(_)) {
+                if matches!(
+                    result,
+                    IrType::Void | IrType::Unknown | IrType::Promise(_) | IrType::Function(..)
+                ) {
                     return Err("Функция должна вернуть значение".into());
                 }
                 let ty = match call.op {
@@ -310,6 +379,9 @@ impl TypeChecker {
                         .iter()
                         .map(lookup)
                         .try_fold(IrType::Unknown, unify_elements)?;
+                    if matches!(elem, IrType::Function(..)) {
+                        return Err("Таблицы функций пока не поддерживаются".into());
+                    }
                     (dest, IrType::Array(Box::new(elem)))
                 }
                 IrInstruction::ArrayGet { dest, array, index } => {
@@ -402,6 +474,9 @@ impl TypeChecker {
                 } => {
                     let a = lookup(left);
                     let b = lookup(right);
+                    if matches!(a, IrType::Function(..)) || matches!(b, IrType::Function(..)) {
+                        return Err("Операция над функцией требует её вызова".into());
+                    }
                     let result = match op {
                         BinaryOp::And | BinaryOp::Or => {
                             let operation = if *op == BinaryOp::And {
@@ -495,6 +570,9 @@ impl TypeChecker {
                 }
                 IrInstruction::UnaryOp { dest, operand, .. } => {
                     let ty = lookup(operand);
+                    if matches!(ty, IrType::Function(..)) {
+                        return Err("Унарный минус неприменим к функции".into());
+                    }
                     if ty.is_unsigned() {
                         return Err("Унарный минус требует знакового числа".into());
                     }
@@ -506,6 +584,13 @@ impl TypeChecker {
                     args,
                     write_back,
                 } => {
+                    if !module.functions.contains_key(&func.0)
+                        && args
+                            .iter()
+                            .any(|v| matches!(lookup(v), IrType::Function(..)))
+                    {
+                        return Err(format!("{}: ожидается результат вызова функции", func.0));
+                    }
                     if args.iter().any(|v| lookup(v) == IrType::Void) {
                         return Err("У процедуры нет результата".into());
                     }
