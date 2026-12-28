@@ -15,10 +15,8 @@ use std::collections::{HashMap, HashSet};
 
 // Only direct algorithm parameters and results accept a table of callbacks.
 fn signature_type(kind: &TypeKind) -> Result<IrType, String> {
-    if let TypeKind::Array(elem) = kind
-        && matches!(**elem, TypeKind::Function { .. })
-    {
-        return Ok(IrType::Array(Box::new(scalar_type(elem)?)));
+    if let TypeKind::Array(elem) = kind {
+        return Ok(IrType::Array(Box::new(signature_type(elem)?)));
     }
     scalar_type(kind)
 }
@@ -911,7 +909,7 @@ impl AstToIr {
 
     fn track_function(&mut self, dest: VarId, typ: &IrType) {
         if let IrType::Array(elem) = typ
-            && matches!(**elem, IrType::Function(..))
+            && crate::typecheck::function_table(typ)
         {
             self.function_tables.insert(dest, (**elem).clone());
         }
@@ -1407,9 +1405,13 @@ impl AstToIr {
                     .map(|e| self.convert_expr(e, func, block_id))
                     .collect::<Result<Vec<_>, _>>()?;
                 let dest = self.alloc_var();
-                if let Some(signature) = elements.first().and_then(|id| self.function_slots.get(id))
-                {
-                    self.function_tables.insert(dest, signature.clone());
+                if let Some(id) = elements.first() {
+                    if let Some(signature) = self.function_slots.get(id) {
+                        self.function_tables.insert(dest, signature.clone());
+                    } else if let Some(elem) = self.function_tables.get(id) {
+                        self.function_tables
+                            .insert(dest, IrType::Array(Box::new(elem.clone())));
+                    }
                 }
                 func.push_to_block(block_id, IrInstruction::ArrayLiteral { dest, elements });
                 Ok(dest)
@@ -1672,7 +1674,8 @@ impl AstToIr {
             callback @ (Expr::Variable(_)
             | Expr::Call(..)
             | Expr::Compose(..)
-            | Expr::ArrayAccess(..)) => {
+            | Expr::ArrayAccess(..)
+            | Expr::MethodCall { .. }) => {
                 let name = if let Expr::Variable(name) = callback {
                     name.clone()
                 } else {
@@ -1738,8 +1741,8 @@ impl AstToIr {
             }
         } else {
             let index = self.convert_expr(key, func, block)?;
-            if let Some(signature) = self.function_tables.get(&object) {
-                self.function_slots.insert(dest, signature.clone());
+            if let Some(elem) = self.function_tables.get(&object).cloned() {
+                self.track_function(dest, &elem);
             }
             IrInstruction::ArrayGet {
                 dest,

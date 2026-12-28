@@ -903,7 +903,10 @@ fn invalid_function_tables_fail_before_codegen() {
     for body in [
         "пусть t := [f, g]",
         "пусть t := [f, 42]",
-        "пусть t := [[f]]",
+        "пусть t := [[f], [g]]",
+        "пусть t := [[f], []]",
+        "пусть t := [[f]]\nt[0] := [g]",
+        "пусть t := [[f]]\nt[0][0] := g",
         "пусть t := [f]\nt[0] := g",
         "пусть t := [f]\nвывод t",
         "пусть t := [f]\nвывод t = t",
@@ -945,4 +948,13 @@ fn function_table_signature_is_checked_before_codegen() {
         assert!(error.to_string().contains("таблиц"), "{error}");
         assert!(!path.exists());
     }
+}
+
+#[test]
+fn nested_function_tables() {
+    assert_native_output(
+        "nested-function-tables",
+        include_str!("../../examples/nested_function_tables.kum"),
+        "14\n[21, 22]\n2\n25\n",
+    );
 }

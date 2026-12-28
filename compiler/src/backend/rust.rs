@@ -1088,11 +1088,14 @@ impl RustBackend {
                 value,
             } => {
                 if types.get(array).is_some_and(function_table) {
-                    let a = array.0;
-                    code.push_str(&format!(
-                        "    {{ let i = table_index(v{}, v{a}.len()); v{a}[i] = v{}.clone(); }}\n",
-                        indices[0].0, value.0
-                    ));
+                    code.push_str(&format!("    {{ let row = &mut v{};\n", array.0));
+                    for index in indices {
+                        code.push_str(&format!(
+                            "    let i = table_index(v{}, row.len()); let row = &mut row[i];\n",
+                            index.0
+                        ));
+                    }
+                    code.push_str(&format!("    *row = v{}.clone(); }}\n", value.0));
                     return Ok(());
                 }
                 let path = indices
