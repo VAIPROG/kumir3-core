@@ -75,7 +75,7 @@ impl TypeChecker {
 pub(crate) type ValueTypes = HashMap<VarId, IrType>;
 
 pub(crate) fn function_table(ty: &IrType) -> bool {
-    matches!(ty, IrType::Array(elem) if matches!(**elem, IrType::Function(..)))
+    matches!(ty, IrType::Array(elem) if matches!(**elem, IrType::Function(..)) || function_table(elem))
 }
 
 // An empty literal has no element type until a sibling or declaration supplies it.
@@ -323,6 +323,7 @@ impl TypeChecker {
                     return Err("Ожидается таблица".into());
                 };
                 if matches!(*elem, IrType::Function(..))
+                    || function_table(&elem)
                     || call
                         .seed
                         .is_some_and(|v| types.get(&v).is_some_and(function_table))
@@ -395,8 +396,10 @@ impl TypeChecker {
                         .iter()
                         .map(lookup)
                         .try_fold(IrType::Unknown, unify_elements)?;
-                    if function_table(&elem) {
-                        return Err("Вложенные таблицы функций пока не поддерживаются".into());
+                    if function_table(&elem) && elements.iter().any(|id| lookup(id) != elem) {
+                        return Err(
+                            "Для каждой строки таблицы функций нужна известная сигнатура".into(),
+                        );
                     }
                     (dest, IrType::Array(Box::new(elem)))
                 }
@@ -433,7 +436,10 @@ impl TypeChecker {
                     for index in indices {
                         elem = index_type(elem, lookup(index))?;
                     }
-                    if indices.is_empty() || unify_elements(elem.clone(), lookup(value))? != elem {
+                    if indices.is_empty()
+                        || (function_table(&elem) && lookup(value) != elem)
+                        || unify_elements(elem.clone(), lookup(value))? != elem
+                    {
                         return Err("Неверный тип элемента таблицы".into());
                     }
                     continue;

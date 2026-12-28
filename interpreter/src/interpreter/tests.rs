@@ -1515,3 +1515,17 @@ fn function_table_checks_unused_elements() {
         "{error}"
     );
 }
+
+#[test]
+fn nested_function_tables() {
+    let source = include_str!("../../../examples/nested_function_tables.kum");
+    let mut interpreter = Interpreter::new();
+    interpreter.run(source).unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "14\n[21, 22]\n2\n25");
+    let bad = source.replace("[сдвиг(n + 2)]", "[1]");
+    let error = Interpreter::new().run(&bad).unwrap_err();
+    assert!(
+        error.to_string().contains("Несоответствие типов"),
+        "{error}"
+    );
+}

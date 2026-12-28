@@ -236,8 +236,15 @@ impl ExprEvaluator {
     }
 
     fn bind_signature(value: &mut Value, expected: Option<&TypeKind>) -> RuntimeResult<()> {
+        fn contains_function(ty: &TypeKind) -> bool {
+            match ty {
+                TypeKind::Function { .. } => true,
+                TypeKind::Array(elem) => contains_function(elem),
+                _ => false,
+            }
+        }
         if let Some(ty @ TypeKind::Array(elem)) = expected
-            && matches!(**elem, TypeKind::Function { .. })
+            && contains_function(elem)
         {
             let Value::Array(items) = value else {
                 return Err(RuntimeError::type_mismatch(
