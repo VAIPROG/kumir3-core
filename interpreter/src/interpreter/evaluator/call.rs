@@ -231,10 +231,29 @@ impl ExprEvaluator {
         mut value: Value,
         expected: Option<&TypeKind>,
     ) -> RuntimeResult<Value> {
+        Self::bind_signature(&mut value, expected)?;
+        Ok(value)
+    }
+
+    fn bind_signature(value: &mut Value, expected: Option<&TypeKind>) -> RuntimeResult<()> {
+        if let Some(ty @ TypeKind::Array(elem)) = expected
+            && matches!(**elem, TypeKind::Function { .. })
+        {
+            let Value::Array(items) = value else {
+                return Err(RuntimeError::type_mismatch(
+                    &ty.to_string(),
+                    &value.type_name_ru(),
+                ));
+            };
+            for item in items {
+                Self::bind_signature(item, Some(elem))?;
+            }
+            return Ok(());
+        }
         let Some(ty @ TypeKind::Function { params, result }) = expected else {
-            return Ok(value);
+            return Ok(());
         };
-        let Value::Lambda(lambda) = &mut value else {
+        let Value::Lambda(lambda) = value else {
             return Err(RuntimeError::type_mismatch(
                 &ty.to_string(),
                 &value.type_name_ru(),
@@ -258,7 +277,7 @@ impl ExprEvaluator {
         }
         lambda.param_types = params.iter().cloned().map(Some).collect();
         lambda.return_type = result.as_deref().cloned();
-        Ok(value)
+        Ok(())
     }
 
     fn check_lambda_value(value: Value, expected: Option<&TypeKind>) -> RuntimeResult<Value> {

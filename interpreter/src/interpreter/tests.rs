@@ -1495,3 +1495,23 @@ fn function_tables_preserve_captures_and_copy_on_assignment() {
         .unwrap();
     assert_eq!(interpreter.get_output().trim_end(), "13\n17\n[21, 22]");
 }
+
+#[test]
+fn function_table_parameters_and_results() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/function_table_params.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "17\n[21, 22]\n[8, 9]");
+}
+
+#[test]
+fn function_table_checks_unused_elements() {
+    let source = include_str!("../../../examples/function_table_params.kum")
+        .replace("выбрать(набор, 1)", "выбрать([1, сдвиг(7)], 1)");
+    let error = Interpreter::new().run(&source).unwrap_err();
+    assert!(
+        error.to_string().contains("Несоответствие типов"),
+        "{error}"
+    );
+}

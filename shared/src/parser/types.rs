@@ -124,7 +124,12 @@ impl Parser {
             // Composite builtins (consume keyword, then recurse for inner type)
             Token::ArrayType => {
                 self.advance();
-                let elem = self.try_parse_type().unwrap_or(TypeKind::Auto);
+                let elem = if self.check(&Token::LParen) {
+                    self.try_parse(|p| p.parse_function_type())
+                } else {
+                    self.try_parse_type()
+                }
+                .unwrap_or(TypeKind::Auto);
                 return Some(TypeKind::Array(Box::new(elem)));
             }
 
@@ -472,6 +477,17 @@ mod tests {
         assert_eq!(parse("цел_7"), None);
         assert_eq!(parse("Точка"), None);
         assert_eq!(parse("нат_"), None);
+    }
+
+    #[test]
+    fn function_table_element_keeps_the_full_signature() {
+        assert_eq!(
+            parse("таб (цел, лит) -> лог"),
+            Some(TypeKind::Array(Box::new(TypeKind::Function {
+                params: vec![TypeKind::Int64, TypeKind::String],
+                result: Some(Box::new(TypeKind::Bool)),
+            })))
+        );
     }
 
     #[test]

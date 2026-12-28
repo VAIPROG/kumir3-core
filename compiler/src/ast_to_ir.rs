@@ -13,6 +13,16 @@ use shared::codegen::ir::{
 use shared::types::{Algorithm, Expr, ParamMode, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
 
+// Only direct algorithm parameters and results accept a table of callbacks.
+fn signature_type(kind: &TypeKind) -> Result<IrType, String> {
+    if let TypeKind::Array(elem) = kind
+        && matches!(**elem, TypeKind::Function { .. })
+    {
+        return Ok(IrType::Array(Box::new(scalar_type(elem)?)));
+    }
+    scalar_type(kind)
+}
+
 pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
     Ok(match kind {
         TypeKind::Function {
@@ -149,7 +159,7 @@ impl AstToIr {
                 .map(|p| {
                     p.type_kind
                         .as_ref()
-                        .map(scalar_type)
+                        .map(signature_type)
                         .transpose()
                         .map(|t| t.unwrap_or(IrType::Unknown))
                 })
@@ -157,7 +167,7 @@ impl AstToIr {
             let result = alg
                 .return_type
                 .as_ref()
-                .map(scalar_type)
+                .map(signature_type)
                 .transpose()?
                 .unwrap_or(IrType::Void);
             self.signatures
@@ -212,7 +222,9 @@ impl AstToIr {
                 if !matches!(
                     p.mode,
                     ParamMode::In | ParamMode::Out | ParamMode::InOut | ParamMode::BorrowMut
-                ) || (matches!(typ, IrType::Function(..)) && p.mode != ParamMode::In)
+                ) || ((matches!(typ, IrType::Function(..))
+                    || crate::typecheck::function_table(typ))
+                    && p.mode != ParamMode::In)
                 {
                     return Err(format!(
                         "Параметр {}: режим {:?} пока не поддерживается",
@@ -898,6 +910,11 @@ impl AstToIr {
     }
 
     fn track_function(&mut self, dest: VarId, typ: &IrType) {
+        if let IrType::Array(elem) = typ
+            && matches!(**elem, IrType::Function(..))
+        {
+            self.function_tables.insert(dest, (**elem).clone());
+        }
         if matches!(typ, IrType::Function(..)) {
             self.function_slots.insert(dest, typ.clone());
         }
@@ -1366,9 +1383,10 @@ impl AstToIr {
                 }
                 let dest = self.alloc_var();
                 if let Some((_, ty)) = self.signatures.get(&target)
-                    && matches!(ty, IrType::Function(..))
+                    && (matches!(ty, IrType::Function(..)) || crate::typecheck::function_table(ty))
                 {
-                    self.function_slots.insert(dest, ty.clone());
+                    let result_type = ty.clone();
+                    self.track_function(dest, &result_type);
                 }
                 func.push_to_block(
                     block_id,

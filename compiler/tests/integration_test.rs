@@ -920,3 +920,29 @@ fn invalid_function_tables_fail_before_codegen() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn function_table_parameters_and_results() {
+    assert_native_output(
+        "function-table-params",
+        include_str!("../../examples/function_table_params.kum"),
+        "17\n[21, 22]\n[8, 9]\n",
+    );
+}
+
+#[test]
+fn function_table_signature_is_checked_before_codegen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.rs");
+    let source = include_str!("../../examples/function_table_params.kum");
+    for invalid in [
+        source.replace("выбрать(набор, 1)", "выбрать([1, 2], 1)"),
+        source.replace("знач := [сдвиг(n), сдвиг(n + 4)]", "знач := [1, 2]"),
+    ] {
+        let error = Compiler::new()
+            .compile_to_rust(&invalid, &path)
+            .unwrap_err();
+        assert!(error.to_string().contains("таблиц"), "{error}");
+        assert!(!path.exists());
+    }
+}
