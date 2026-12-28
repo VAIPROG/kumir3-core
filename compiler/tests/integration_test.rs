@@ -958,3 +958,23 @@ fn nested_function_tables() {
         "14\n[21, 22]\n2\n25\n",
     );
 }
+
+#[test]
+fn typed_function_table_literals() {
+    assert_native_output(
+        "function-table-literals",
+        include_str!("../../examples/function_table_literals.kum"),
+        "13\n17\n[1, 2]\n0\n",
+    );
+}
+
+#[test]
+fn typed_function_table_literal_rejects_wrong_arity() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bad-arity.rs");
+    let source = include_str!("../../examples/function_table_literals.kum")
+        .replace("x => x - n", "(x, y) => x - y");
+    let error = Compiler::new().compile_to_rust(&source, &path).unwrap_err();
+    assert!(error.to_string().contains("параметров"), "{error}");
+    assert!(!path.exists());
+}

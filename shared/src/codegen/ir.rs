@@ -354,6 +354,8 @@ pub enum IrInstruction {
     /// Construct a table from evaluated elements in source order.
     ArrayLiteral {
         dest: VarId,
+        /// A typed boundary can supply the signature even for an empty row.
+        element_type: Option<IrType>,
         elements: Vec<VarId>,
     },
     /// Update a nested cell without replacing its parent rows.

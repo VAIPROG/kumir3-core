@@ -936,6 +936,25 @@ impl AstToIr {
         func: &mut IrFunction,
         block: BlockId,
     ) -> Result<VarId, String> {
+        if let (Expr::ArrayLiteral(items), IrType::Array(elem)) = (expr, expected)
+            && crate::typecheck::function_table(expected)
+        {
+            let elements = items
+                .iter()
+                .map(|item| self.typed_value(item, elem, func, block))
+                .collect::<Result<Vec<_>, _>>()?;
+            let dest = self.alloc_var();
+            self.track_function(dest, expected);
+            func.push_to_block(
+                block,
+                IrInstruction::ArrayLiteral {
+                    dest,
+                    elements,
+                    element_type: Some((**elem).clone()),
+                },
+            );
+            return Ok(dest);
+        }
         let IrType::Function(inputs, output) = expected else {
             return self.convert_expr(expr, func, block);
         };
@@ -1413,7 +1432,14 @@ impl AstToIr {
                             .insert(dest, IrType::Array(Box::new(elem.clone())));
                     }
                 }
-                func.push_to_block(block_id, IrInstruction::ArrayLiteral { dest, elements });
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::ArrayLiteral {
+                        dest,
+                        elements,
+                        element_type: None,
+                    },
+                );
                 Ok(dest)
             }
             Expr::ArrayAccess(name, indices) => {

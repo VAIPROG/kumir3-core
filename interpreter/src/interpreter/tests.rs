@@ -1529,3 +1529,22 @@ fn nested_function_tables() {
         "{error}"
     );
 }
+
+#[test]
+fn typed_function_table_literals() {
+    let source = include_str!("../../../examples/function_table_literals.kum");
+    let mut interpreter = Interpreter::new();
+    interpreter.run(source).unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "13\n17\n[1, 2]\n0");
+}
+
+#[test]
+fn typed_function_table_literal_rejects_wrong_arity() {
+    let source = include_str!("../../../examples/function_table_literals.kum")
+        .replace("x => x - n", "(x, y) => x - y");
+    let error = Interpreter::new().run(&source).unwrap_err();
+    assert!(
+        error.to_string().contains("Несоответствие типов"),
+        "{error}"
+    );
+}

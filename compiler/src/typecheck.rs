@@ -391,11 +391,15 @@ impl TypeChecker {
                         IrValue::Null => IrType::Unknown,
                     },
                 ),
-                IrInstruction::ArrayLiteral { dest, elements } => {
-                    let elem = elements
-                        .iter()
-                        .map(lookup)
-                        .try_fold(IrType::Unknown, unify_elements)?;
+                IrInstruction::ArrayLiteral {
+                    dest,
+                    elements,
+                    element_type,
+                } => {
+                    let elem = elements.iter().map(lookup).try_fold(
+                        element_type.clone().unwrap_or(IrType::Unknown),
+                        unify_elements,
+                    )?;
                     if function_table(&elem) && elements.iter().any(|id| lookup(id) != elem) {
                         return Err(
                             "Для каждой строки таблицы функций нужна известная сигнатура".into(),
