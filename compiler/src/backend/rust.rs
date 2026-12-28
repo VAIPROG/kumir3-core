@@ -440,6 +440,13 @@ impl RustBackend {
                     "    router.describe({:?});\n",
                     route.documentation
                 ));
+                if route.literal_get.is_some() {
+                    code.push_str(&format!(
+                        "    router.add_literal_get({:?}, &kumir_{}());\n",
+                        route.path, route.algorithm
+                    ));
+                    continue;
+                }
                 let params = match (route.parameter, route.body) {
                     (true, true) => "_param,_body",
                     (true, false) => "_param",

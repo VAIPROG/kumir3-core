@@ -108,6 +108,9 @@ def cors_openapi(port, enabled):
     send("OPTIONS", "/users", 403, **{"Access-Control-Request-Method": "DELETE"})
     send("OPTIONS", "/users", 403, **{**preflight, "Access-Control-Request-Headers": "X-No"})
     send("OPTIONS", "/notes/1", 204, **{"Access-Control-Request-Method": "PATCH"})
+    data, reply = send("GET", "/hello/team?check=1", 200)
+    if data != b"Kumir 3" or reply.getheader("Content-Length") != "7":
+        raise RuntimeError("wrong literal route response")
     send("GET", "/hello/team", 200, other)
     send("GET", "/hello/team", 200, "null")
     send("GET", "/missing", 404)
@@ -235,6 +238,14 @@ def exercise_mode(command, enabled):
             if (not headers.startswith(b"HTTP/1.1 200 ") or body
                     or f"Content-Length: {length}".encode() not in headers.split(b"\r\n")):
                 raise RuntimeError("invalid HEAD response")
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+            sock.sendall(b"HEAD /hello/team HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                         b"GET /hello/team HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            with sock.makefile("rb") as stream:
+                head, get, body = stream.read().split(b"\r\n\r\n", 2)
+            if (not head.startswith(b"HTTP/1.1 200 ") or b"Content-Length: 7" not in head.split(b"\r\n")
+                    or not get.startswith(b"HTTP/1.1 200 ") or body != b"Kumir 3"):
+                raise RuntimeError("literal HEAD or pipelined GET failed")
         request("OPTIONS", "/hello/team", "", 204, "", "OPTIONS, GET, HEAD")
         request("OPTIONS", "/notes/7", "", 204, "", "OPTIONS, PUT, PATCH, DELETE")
         request("PATCH", "/notes/7", "  тест  ", 200, "7: тест")

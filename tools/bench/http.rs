@@ -139,6 +139,15 @@ pub fn routes(index: usize, bin: &Path, source: &Path, runs: usize) {
         runs,
         true,
     );
+    burst(
+        index,
+        addr,
+        "literal-keep-alive",
+        b"GET /hello/team HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        "Kumir 3",
+        runs,
+        true,
+    );
 }
 
 pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: bool) {
