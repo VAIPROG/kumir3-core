@@ -10,6 +10,8 @@ use std::{
 };
 use tokio::io::AsyncWriteExt;
 
+const LITERAL_LIMIT: usize = 4096;
+
 #[derive(Clone, Debug)]
 pub struct Route {
     pub method: String,
@@ -18,6 +20,7 @@ pub struct Route {
     pub documentation: String,
     pub parameter: bool,
     pub body: bool,
+    pub literal_get: Option<String>,
 }
 
 fn safe(expr: &Expr, names: &HashSet<String>) -> bool {
@@ -190,7 +193,18 @@ impl Route {
                 "{path}: допустимы локальные строки и сравнения, каждая ветвь должна завершаться строковым знач"
             ));
         }
+        // Only a single literal result is independent of the request and
+        // has no observable side effects. Keep work on the I/O loop bounded.
+        let literal_get = match (method, param, alg.body.as_deref()) {
+            ("GET", None, Some([Stmt::ResultAssign(Expr::Literal(Value::String(text)))]))
+                if text.len() <= LITERAL_LIMIT =>
+            {
+                Some(text.clone())
+            }
+            _ => None,
+        };
         Ok(Self {
+            literal_get,
             method: method.into(),
             path: if param.is_some() {
                 base.into()
@@ -215,7 +229,10 @@ struct Reply {
     json: bool,
 }
 
-type Handler = Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>;
+enum Handler {
+    Worker(Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>),
+    Literal(String),
+}
 type Methods = HashMap<String, Handler>;
 fn allowed_methods(methods: &Methods) -> Vec<&'static str> {
     let mut allow = vec!["OPTIONS"];
@@ -260,8 +277,19 @@ impl Router {
         };
         map.entry(path.into())
             .or_default()
-            .insert(method.into(), Arc::new(handler));
+            .insert(method.into(), Handler::Worker(Arc::new(handler)));
     }
+    pub fn add_literal_get(&mut self, path: &str, text: &str) {
+        if text.len() > LITERAL_LIMIT {
+            let text = text.to_owned();
+            return self.add("GET", path, false, move |_, _| Ok(text.clone()));
+        }
+        self.exact
+            .entry(path.into())
+            .or_default()
+            .insert("GET".into(), Handler::Literal(text.to_owned()));
+    }
+
     pub fn describe(&mut self, entry: &str) {
         self.docs.push(entry.to_owned());
     }
@@ -307,13 +335,24 @@ impl Router {
         let (methods, param) = self.lookup(&target)?;
         let head = method == "HEAD";
         let key = if head { "GET" } else { &method };
-        let Some(handler) = methods.get(key).cloned() else {
+        let Some(handler) = methods.get(key) else {
             let allow = allowed_methods(methods);
             return Ok(Reply {
                 status: if method == "OPTIONS" { 204 } else { 405 },
                 allow: Some(allow.join(", ")),
                 ..Reply::default()
             });
+        };
+        let handler = match handler {
+            Handler::Literal(text) => {
+                return Ok(Reply {
+                    status: 200,
+                    head,
+                    body: text.clone(),
+                    ..Reply::default()
+                });
+            }
+            Handler::Worker(handler) => Arc::clone(handler),
         };
         let param = param.to_owned();
         let result = crate::runtime::parallel::dispatch(move || {
@@ -402,6 +441,35 @@ impl Router {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_short_literal_gets_on_exact_paths_skip_the_pool() {
+        let example = include_str!("../../../../examples/backend/routes.kum");
+        let program = crate::parser::parse(example).unwrap();
+        let literals: Vec<_> = program
+            .algorithms
+            .iter()
+            .filter(|alg| !alg.attributes.is_empty())
+            .map(|alg| super::Route::parse(alg).unwrap())
+            .filter_map(|route| route.literal_get.map(|text| (route.path, text)))
+            .collect();
+        assert!(literals.contains(&("/hello/team".into(), "Kumir 3".into())));
+        for (src, expected) in [
+            (r#"@get("/x") алг лит тест"#, true),
+            (r#"@get("/x/{id}") алг лит тест(лит id)"#, false),
+            (r#"@post("/x") алг лит тест(лит тело)"#, false),
+        ] {
+            for n in [2048, 2049] {
+                let text = "ё".repeat(n);
+                let src = src.replace(" алг", "\nалг");
+                let source =
+                    format!("{src}\nнач\nзнач := \"{text}\"\nкон\nалг асинх главный\nнач\nкон\n");
+                let program = crate::parser::parse(&source).unwrap();
+                let route = super::Route::parse(&program.algorithms[0]).unwrap();
+                assert_eq!(route.literal_get.is_some(), expected && n == 2048);
+            }
+        }
+    }
+
     #[test]
     fn validate_routes_before_execution() {
         let example = include_str!("../../../../examples/backend/routes.kum");
