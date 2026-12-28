@@ -115,6 +115,9 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
 
 impl TypeChecker {
     fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if target != source && (function_table(target) || function_table(source)) {
+            return Err("Ожидается таблица функций с указанной сигнатурой".into());
+        }
         if target != source
             && (matches!(target, IrType::Function(..)) || matches!(source, IrType::Function(..)))
         {
@@ -607,7 +610,10 @@ impl TypeChecker {
                     args,
                     write_back,
                 } => {
-                    if func.0 != "@core::len" && args.iter().any(|id| function_table(&lookup(id))) {
+                    if func.0 != "@core::len"
+                        && !module.functions.contains_key(&func.0)
+                        && args.iter().any(|id| function_table(&lookup(id)))
+                    {
                         return Err(format!("{}: сначала выберите функцию по индексу", func.0));
                     }
                     if !module.functions.contains_key(&func.0)

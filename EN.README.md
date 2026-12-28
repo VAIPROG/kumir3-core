@@ -86,6 +86,8 @@ A [named algorithm](examples/named_functions.kum) can initialize a local variabl
 
 A [local function array](examples/function_tables.kum) holds closures with matching signatures. Select an entry with `пусть f := операции[i]` and call `f(10)`, or pass it directly to `map([1, 2], операции[0])`. Indices start at zero.
 
+Use `таб (цел) -> цел` for a [parameter or result](examples/function_table_params.kum) holding an array of integer-to-integer functions. The algorithm receives a copy. Return the updated array to keep a replacement.
+
 [Function values](examples/function_values.kum) can cross algorithm boundaries in both engines. The experimental signature `(цел) -> цел` describes a function that takes one integer and returns an integer. This factory remembers its offset and prints `[4, 5]` when used with `map`.
 
 ```kumir
