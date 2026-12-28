@@ -1486,3 +1486,12 @@ fn named_function_reassignment_checks_signature() {
         "{error}"
     );
 }
+
+#[test]
+fn function_tables_preserve_captures_and_copy_on_assignment() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/function_tables.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "13\n17\n[21, 22]");
+}

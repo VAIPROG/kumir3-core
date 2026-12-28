@@ -74,6 +74,10 @@ impl TypeChecker {
 /// констант таблица строится заново по фактическим инструкциям IR.
 pub(crate) type ValueTypes = HashMap<VarId, IrType>;
 
+pub(crate) fn function_table(ty: &IrType) -> bool {
+    matches!(ty, IrType::Array(elem) if matches!(**elem, IrType::Function(..)))
+}
+
 // An empty literal has no element type until a sibling or declaration supplies it.
 fn unify_elements(a: IrType, b: IrType) -> Result<IrType, String> {
     match (a, b) {
@@ -315,6 +319,13 @@ impl TypeChecker {
                 let Some(IrType::Array(elem)) = types.get(&call.source).cloned() else {
                     return Err("Ожидается таблица".into());
                 };
+                if matches!(*elem, IrType::Function(..))
+                    || call
+                        .seed
+                        .is_some_and(|v| types.get(&v).is_some_and(function_table))
+                {
+                    return Err("Сначала выберите функцию по индексу".into());
+                }
                 let seed = call.seed.and_then(|v| types.get(&v).cloned());
                 let item = if *elem == IrType::Unknown {
                     seed.clone().unwrap_or(IrType::Int)
@@ -330,10 +341,12 @@ impl TypeChecker {
                     .get(&call.result)
                     .cloned()
                     .ok_or("Нет результата функции")?;
-                if matches!(
-                    result,
-                    IrType::Void | IrType::Unknown | IrType::Promise(_) | IrType::Function(..)
-                ) {
+                if function_table(&result)
+                    || matches!(
+                        result,
+                        IrType::Void | IrType::Unknown | IrType::Promise(_) | IrType::Function(..)
+                    )
+                {
                     return Err("Функция должна вернуть значение".into());
                 }
                 let ty = match call.op {
@@ -379,8 +392,8 @@ impl TypeChecker {
                         .iter()
                         .map(lookup)
                         .try_fold(IrType::Unknown, unify_elements)?;
-                    if matches!(elem, IrType::Function(..)) {
-                        return Err("Таблицы функций пока не поддерживаются".into());
+                    if function_table(&elem) {
+                        return Err("Вложенные таблицы функций пока не поддерживаются".into());
                     }
                     (dest, IrType::Array(Box::new(elem)))
                 }
@@ -434,6 +447,12 @@ impl TypeChecker {
                     if source == IrType::Void {
                         return Err("У процедуры нет результата".into());
                     }
+                    if target != IrType::Unknown
+                        && target != source
+                        && (function_table(&target) || function_table(&source))
+                    {
+                        return Err("Несовместимые типы таблицы функций".into());
+                    }
                     if matches!(&target,IrType::Struct(name) if name==crate::system::TABLE) {
                         if !matches!(&source, IrType::Struct(_) | IrType::Array(_)) {
                             return Err("Ожидается таблица или буфер".into());
@@ -474,7 +493,11 @@ impl TypeChecker {
                 } => {
                     let a = lookup(left);
                     let b = lookup(right);
-                    if matches!(a, IrType::Function(..)) || matches!(b, IrType::Function(..)) {
+                    if function_table(&a)
+                        || function_table(&b)
+                        || matches!(a, IrType::Function(..))
+                        || matches!(b, IrType::Function(..))
+                    {
                         return Err("Операция над функцией требует её вызова".into());
                     }
                     let result = match op {
@@ -570,7 +593,7 @@ impl TypeChecker {
                 }
                 IrInstruction::UnaryOp { dest, operand, .. } => {
                     let ty = lookup(operand);
-                    if matches!(ty, IrType::Function(..)) {
+                    if function_table(&ty) || matches!(ty, IrType::Function(..)) {
                         return Err("Унарный минус неприменим к функции".into());
                     }
                     if ty.is_unsigned() {
@@ -584,6 +607,9 @@ impl TypeChecker {
                     args,
                     write_back,
                 } => {
+                    if func.0 != "@core::len" && args.iter().any(|id| function_table(&lookup(id))) {
+                        return Err(format!("{}: сначала выберите функцию по индексу", func.0));
+                    }
                     if !module.functions.contains_key(&func.0)
                         && args
                             .iter()

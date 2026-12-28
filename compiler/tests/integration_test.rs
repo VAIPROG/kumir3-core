@@ -886,3 +886,37 @@ fn callback_factory_runs_once() {
         "создано\n[3, 4, 5]\n",
     );
 }
+
+#[test]
+fn function_tables_preserve_captures_and_copy_on_assignment() {
+    assert_native_output(
+        "function-tables",
+        include_str!("../../examples/function_tables.kum"),
+        "13\n17\n[21, 22]\n",
+    );
+}
+
+#[test]
+fn invalid_function_tables_fail_before_codegen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.rs");
+    for body in [
+        "пусть t := [f, g]",
+        "пусть t := [f, 42]",
+        "пусть t := [[f]]",
+        "пусть t := [f]\nt[0] := g",
+        "пусть t := [f]\nвывод t",
+        "пусть t := [f]\nвывод t = t",
+        "пусть t := [f]\nпусть h := t[0]\nвывод h(да)",
+    ] {
+        let source = format!(
+            "алг цел число(цел x)\nнач\nзнач := x\nкон\nалг лит текст(лит x)\nнач\nзнач := x\nкон\nалг главный\nнач\nпусть f := число\nпусть g := текст\n{body}\nкон"
+        );
+        let error = Compiler::new().compile_to_rust(&source, &path).unwrap_err();
+        assert!(
+            !error.to_string().contains("Ошибка разбора"),
+            "{body}: {error}"
+        );
+        assert!(!path.exists());
+    }
+}

@@ -25,7 +25,9 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
         TypeKind::Array(elem) => {
             let ty = scalar_type(elem)?;
             if matches!(ty, IrType::Function(..)) {
-                return Err("Таблицы функций пока не поддерживаются".into());
+                return Err(
+                    "Для таблицы функций используйте локальное объявление через «пусть»".into(),
+                );
             }
             IrType::Array(Box::new(ty))
         }
@@ -73,6 +75,8 @@ pub struct AstToIr {
     var_map: HashMap<String, VarId>,
     closures: HashMap<VarId, LocalClosure>,
     function_slots: HashMap<VarId, IrType>,
+    // Element signatures are needed to lower calls before type checking.
+    function_tables: HashMap<VarId, IrType>,
     signatures: HashMap<String, (Vec<IrType>, IrType)>,
     call_depth: usize,
     expansions: usize,
@@ -96,6 +100,7 @@ impl AstToIr {
             var_map: HashMap::new(),
             closures: HashMap::new(),
             function_slots: HashMap::new(),
+            function_tables: HashMap::new(),
             signatures: HashMap::new(),
             call_depth: 0,
             expansions: 0,
@@ -192,6 +197,7 @@ impl AstToIr {
         self.var_map.clear();
         self.closures.clear();
         self.function_slots.clear();
+        self.function_tables.clear();
         self.expansions = 0;
         self.constants.clear();
         self.var_counter = 0;
@@ -898,6 +904,9 @@ impl AstToIr {
     }
 
     fn copy_signature(&mut self, dest: VarId, src: VarId) {
+        if let Some(ty) = self.function_tables.get(&src).cloned() {
+            self.function_tables.insert(dest, ty);
+        }
         if let Some(ty) = self.function_slots.get(&src).cloned() {
             self.function_slots.insert(dest, ty);
         }
@@ -1380,6 +1389,10 @@ impl AstToIr {
                     .map(|e| self.convert_expr(e, func, block_id))
                     .collect::<Result<Vec<_>, _>>()?;
                 let dest = self.alloc_var();
+                if let Some(signature) = elements.first().and_then(|id| self.function_slots.get(id))
+                {
+                    self.function_tables.insert(dest, signature.clone());
+                }
                 func.push_to_block(block_id, IrInstruction::ArrayLiteral { dest, elements });
                 Ok(dest)
             }
@@ -1638,7 +1651,10 @@ impl AstToIr {
                 param_types: None,
                 return_type: None,
             } => (params.clone(), *body.clone()),
-            callback @ (Expr::Variable(_) | Expr::Call(..) | Expr::Compose(..)) => {
+            callback @ (Expr::Variable(_)
+            | Expr::Call(..)
+            | Expr::Compose(..)
+            | Expr::ArrayAccess(..)) => {
                 let name = if let Expr::Variable(name) = callback {
                     name.clone()
                 } else {
@@ -1704,6 +1720,9 @@ impl AstToIr {
             }
         } else {
             let index = self.convert_expr(key, func, block)?;
+            if let Some(signature) = self.function_tables.get(&object) {
+                self.function_slots.insert(dest, signature.clone());
+            }
             IrInstruction::ArrayGet {
                 dest,
                 array: object,
