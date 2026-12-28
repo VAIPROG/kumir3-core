@@ -818,7 +818,7 @@ fn named_function_binding_and_shadowing() {
     assert_native_output(
         "named-functions",
         include_str!("../../examples/named_functions.kum"),
-        "10\n[2, 4, 6]\n7\n",
+        "25\n[2, 4, 6]\n7\n",
     );
 }
 

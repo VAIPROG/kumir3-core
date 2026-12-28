@@ -28,7 +28,14 @@ impl Executor {
         value_expr: &Expr,
         env: &mut Environment,
     ) -> RuntimeResult<ControlFlow> {
-        let value = ExprEvaluator::evaluate(value_expr, env)?;
+        let value = if let Expr::Variable(source) = value_expr
+            && !env.has_variable(source)
+            && matches!(env.get_variable(name), Ok(Value::Lambda(_)))
+        {
+            ExprEvaluator::eval_function_value(value_expr, env, true)?
+        } else {
+            ExprEvaluator::evaluate(value_expr, env)?
+        };
 
         if let Some(slot) = env
             .current_frame_mut()
@@ -43,6 +50,20 @@ impl Executor {
     }
 
     fn fit_assignment(value: Value, current: Option<&Value>) -> RuntimeResult<Value> {
+        if let Some(Value::Lambda(lambda)) = current
+            && let Some(result) = &lambda.return_type
+            && let Some(params) = lambda
+                .param_types
+                .iter()
+                .cloned()
+                .collect::<Option<Vec<_>>>()
+        {
+            let signature = TypeKind::Function {
+                params,
+                result: Some(Box::new(result.clone())),
+            };
+            return ExprEvaluator::bind_function(value, Some(&signature));
+        }
         if let Some(current @ Value::Number(_)) = current {
             let ty = current.type_kind();
             if TypeOps::has_declared_width(&ty) {

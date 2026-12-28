@@ -227,7 +227,10 @@ impl ExprEvaluator {
 
     /// Check callable signatures when crossing a typed algorithm boundary.
     /// Preserve the concrete signature for later calls of an unannotated lambda.
-    fn bind_function(mut value: Value, expected: Option<&TypeKind>) -> RuntimeResult<Value> {
+    pub(crate) fn bind_function(
+        mut value: Value,
+        expected: Option<&TypeKind>,
+    ) -> RuntimeResult<Value> {
         let Some(ty @ TypeKind::Function { params, result }) = expected else {
             return Ok(value);
         };
