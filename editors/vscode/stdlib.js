@@ -73,7 +73,7 @@ function help(state, offset) {
   const selected = activeSignature < 0 ? variants.length - 1 : activeSignature
   return {
     signatures: variants.map((fn) => ({
-      label: signature(call.name, fn),
+      label: fn.label ?? signature(call.name, fn),
       documentation: fn.description,
       parameters: fn.params.map((label) => ({ label })),
     })),
@@ -87,8 +87,7 @@ function help(state, offset) {
 
 function resolve(state, { name, namespace }) {
   if (namespace !== undefined) return state.namespaces.get(namespace)?.get(name)
-  if (state.symbols.some((s) => s.name === name)) return undefined
-  return state.functions.get(name)
+  return state.local.get(name) ?? state.functions.get(name)
 }
 
 module.exports = { resolve, visible, completions, signature, help }
