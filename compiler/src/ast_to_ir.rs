@@ -834,6 +834,38 @@ impl AstToIr {
     ) -> Result<VarId, String> {
         match expr {
             Expr::Variable(name) if self.closure_id(name).is_some() => Ok(self.var_map[name]),
+            Expr::Compose(left, right) => {
+                // Resolve both operands now. The generated names are outside the
+                // source identifier alphabet, so named algorithms cannot collide.
+                let mut captures = HashMap::new();
+                let mut bind = |operand: &Expr, slot: &str| -> Result<String, String> {
+                    if let Expr::Variable(name) = operand
+                        && !self.var_map.contains_key(name)
+                    {
+                        return Ok(name.clone());
+                    }
+                    let id = self.local_value(operand, func, block)?;
+                    if !self.closures.contains_key(&id) {
+                        return Err("Оператор >> ожидает две функции".into());
+                    }
+                    captures.insert(slot.to_owned(), id);
+                    Ok(slot.to_owned())
+                };
+                let first = bind(left, "@left")?;
+                let second = bind(right, "@right")?;
+                let param = "@arg".to_owned();
+                let inner = Expr::Call(first, vec![Expr::Variable(param.clone())]);
+                let id = self.alloc_var();
+                self.closures.insert(
+                    id,
+                    LocalClosure {
+                        params: vec![param],
+                        body: Box::new(Expr::Call(second, vec![inner])),
+                        captures,
+                    },
+                );
+                Ok(id)
+            }
             Expr::Lambda {
                 params,
                 body,
@@ -1340,7 +1372,16 @@ impl AstToIr {
         };
         let dest = self.alloc_var();
         let item = self.alloc_var();
+        let outer = self.var_map.clone();
         let (params, expr) = match &args[arity - 1] {
+            composed @ Expr::Compose(..) if seed.is_none() => {
+                let id = self.local_value(composed, func, block)?;
+                self.var_map.insert("@compose".into(), id);
+                (
+                    vec!["@item".into()],
+                    Expr::Call("@compose".into(), vec![Expr::Variable("@item".into())]),
+                )
+            }
             Expr::Lambda {
                 params,
                 body,
@@ -1364,7 +1405,6 @@ impl AstToIr {
         if params.len() != arity - 1 || (params.len() == 2 && params[0] == params[1]) {
             return Err(format!("{op:?}: неверные параметры функции"));
         }
-        let outer = self.var_map.clone();
         self.var_map.insert(params[arity - 2].clone(), item);
         if seed.is_some() {
             self.var_map.insert(params[0].clone(), dest);
