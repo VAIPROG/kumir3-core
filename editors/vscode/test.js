@@ -77,6 +77,26 @@ test(
     assert.ok(!core.includes('json_int'))
     const net = await labels('use net\n§')
     assert.ok(net.includes('json_int') && net.includes('json_цел'))
+    const qualified = 'использовать сеть как веб\n'
+    const members = await labels(qualified + 'веб.§')
+    assert.ok(members.includes('json_int') && !members.includes('abs'))
+    assert.ok((await labels(qualified + 'net.json_§')).includes('json_цел'))
+    assert.deepEqual(await labels(qualified + 'объект.§'), [])
+    assert.equal(await query('hover', qualified + 'чужой.json_ц§ел()'), null)
+    assert.equal(
+      await query('signatureHelp', qualified + 'чужой.json_цел(§'),
+      null,
+    )
+    assert.match(
+      (await query('hover', qualified + 'веб.json_ц§ел()')).contents.value,
+      /^json_цел/,
+    )
+    assert.equal(
+      (await query('signatureHelp', qualified + 'веб.json_цел("{}", §'))
+        .activeParameter,
+      1,
+    )
+    assert.deepEqual(await labels('веб.§'), [])
     const selected = await labels('использовать сеть: json_цел\n§')
     assert.ok(selected.includes('json_цел') && !selected.includes('json_int'))
     const hover = await query('hover', 'использовать сеть\njson_ц§ел()')

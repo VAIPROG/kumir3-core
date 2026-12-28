@@ -18,13 +18,28 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
         let Some(lib) = BUILTINS.iter().find(|lib| lib.matches_name(path)) else {
             return Err(format!("Неизвестная системная библиотека: {path}"));
         };
-        if alias.is_some() || items.is_some() {
+        if items.is_some() {
             return Err(format!("{path}: пока поддерживается только полный импорт"));
+        }
+        // Keep one prefix entry per alias, independent of the number of functions.
+        for prefix in lib
+            .aliases
+            .iter()
+            .map(|s| s.as_ref())
+            .chain([lib.name.as_ref(), lib.id.as_ref()])
+            .chain(alias.as_deref())
+        {
+            if let Some(old) = names.insert(format!("@namespace:{prefix}"), lib.id.to_string())
+                && old != lib.id.as_ref()
+            {
+                return Err(format!("Неоднозначное имя библиотеки: {prefix}"));
+            }
         }
         for f in &lib.functions {
             let symbol = format!("@{}::{}", lib.id, f.name);
             for name in std::iter::once(&f.name).chain(&f.aliases) {
                 names.insert(name.to_string(), symbol.clone());
+                names.insert(format!("@{}.{name}", lib.id), symbol.clone());
             }
         }
     }

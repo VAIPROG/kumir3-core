@@ -718,6 +718,37 @@ fn native_sized_stores_check_bounds() {
 }
 
 #[test]
+fn qualified_system_imports() {
+    assert_native_output(
+        "qualified-imports",
+        r#"
+использовать сеть как веб
+алг главный
+нач
+    вывод веб.json_цел("42", "", 0)
+    вывод net.json_int("7", "", 0)
+    вывод сеть.json_цел("8", "", 0)
+    вывод json_int("9", "", 0)
+кон
+"#,
+        "42\n7\n8\n9\n",
+    );
+}
+
+#[test]
+fn invalid_qualified_system_imports() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("invalid.rs");
+    for prefix in ["чужой", "время"] {
+        let program = format!(
+            "использовать сеть как веб\nиспользовать время\nалг главный\nнач\nвывод {prefix}.json_int(\\\"42\\\", \\\"\\\", 0)\nкон\n"
+        );
+        assert!(Compiler::new().compile_to_rust(&program, &file).is_err());
+        assert!(!file.exists());
+    }
+}
+
+#[test]
 fn invalid_kite16_callbacks_fail_before_codegen() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("invalid.rs");

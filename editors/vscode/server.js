@@ -18,7 +18,7 @@ const keywords = Object.keys(words).map((label) => ({
 connection.onInitialize(() => ({
   capabilities: {
     textDocumentSync: TextDocumentSyncKind.Full,
-    completionProvider: {},
+    completionProvider: { triggerCharacters: ['.'] },
     signatureHelpProvider: {
       triggerCharacters: ['(', ','],
       retriggerCharacters: [')'],
@@ -28,6 +28,19 @@ connection.onInitialize(() => ({
     hoverProvider: true,
   },
 }))
+
+// Scan backwards only over the adjacent identifier, never across a newline.
+function qualifier(text, start) {
+  let i = start
+  while (i && /[ \t]/.test(text[i - 1])) i--
+  if (text[i - 1] !== '.') return undefined
+  i--
+  while (i && /[ \t]/.test(text[i - 1])) i--
+  const end = i
+  while (i && /[\p{L}\d_]/u.test(text[i - 1])) i--
+  if (text[i - 1] === '.') return ''
+  return text.slice(i, end)
+}
 
 function analyze(doc) {
   const text = doc.getText()
@@ -74,7 +87,7 @@ function analyze(doc) {
         t === '(' && prev && !text.slice(prev.i + prev.name.length, i).trim()
           ? prev.name
           : undefined
-      events.push({ i, t, name })
+      events.push({ i, t, name, namespace: prev?.namespace })
       if (t === ',') continue
     }
     if (Object.hasOwn(pairs, t)) stack.push({ i, close: pairs[t] })
@@ -82,7 +95,7 @@ function analyze(doc) {
       if (stack.at(-1)?.close === t) stack.pop()
       else error(i, 'Лишняя скобка ' + t)
     } else {
-      identifiers.push({ name: t, i })
+      identifiers.push({ name: t, i, namespace: qualifier(text, i) })
       if (words[t] === 'Alg') {
         declaration = true
         continue
@@ -113,7 +126,7 @@ function analyze(doc) {
     identifiers,
     events,
     ignored,
-    functions: stdlib.visible(text, identifiers, words),
+    ...stdlib.visible(text, identifiers, words),
   })
   connection.sendDiagnostics({
     uri: doc.uri,
@@ -139,6 +152,7 @@ function tokenAt(p) {
 }
 function lookup(p) {
   const token = tokenAt(p)
+  if (token?.namespace !== undefined) return undefined
   return symbols(p).find((s) => s.name === token?.name)
 }
 connection.onDocumentSymbol(symbols)
@@ -160,6 +174,11 @@ connection.onSignatureHelp((p) => {
 connection.onCompletion((p) => {
   const ctx = context(p)
   if (!ctx) return []
+  const text = docs.get(p.textDocument.uri).getText()
+  const namespace = qualifier(text, tokenAt(p)?.i ?? ctx.offset)
+  if (namespace !== undefined) {
+    return stdlib.completions(ctx.state.namespaces.get(namespace) ?? [])
+  }
   const local = symbols(p).map((s) => ({
     label: s.name,
     detail: s.detail,
@@ -178,8 +197,11 @@ connection.onDefinition((p) => {
 })
 connection.onHover((p) => {
   const sym = lookup(p)
-  const name = tokenAt(p)?.name
-  const variants = context(p)?.state.functions.get(name)
+  const token = tokenAt(p)
+  const ctx = context(p)
+  if (!token || !ctx) return null
+  const { name } = token
+  const variants = stdlib.resolve(ctx.state, token)
   const value =
     sym?.detail ??
     variants
