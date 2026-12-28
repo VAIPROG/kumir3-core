@@ -107,7 +107,7 @@ impl Executor {
 
             // Variable declarations
             Stmt::AutoVarDecl { name, init, .. } => {
-                let value = ExprEvaluator::evaluate(init, env)?;
+                let value = ExprEvaluator::eval_function_value(init, env, true)?;
                 env.define_local(name.clone(), value);
                 Ok(ControlFlow::None)
             }

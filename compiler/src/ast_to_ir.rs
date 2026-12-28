@@ -708,7 +708,20 @@ impl AstToIr {
                 init,
                 modifiers,
             } => {
-                let init_var = self.local_value(init, func, block_id)?;
+                let init_var = if let Expr::Variable(source) = init
+                    && !self.var_map.contains_key(source)
+                    && let Some((params, result)) = self.signatures.get(source)
+                {
+                    if *result == IrType::Void || params.contains(&IrType::Unknown) {
+                        return Err(format!(
+                            "Для функции '{source}' нужны типы параметров и результата"
+                        ));
+                    }
+                    let signature = IrType::Function(params.clone(), Box::new(result.clone()));
+                    self.typed_value(init, &signature, func, block_id)?
+                } else {
+                    self.local_value(init, func, block_id)?
+                };
                 if self.closures.contains_key(&init_var) {
                     self.var_map.insert(name.clone(), init_var);
                     return Ok(());

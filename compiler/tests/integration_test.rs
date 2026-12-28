@@ -814,6 +814,15 @@ fn invalid_local_closures_fail_before_codegen() {
 }
 
 #[test]
+fn named_function_binding_and_shadowing() {
+    assert_native_output(
+        "named-functions",
+        include_str!("../../examples/named_functions.kum"),
+        "10\n[2, 4, 6]\n7\n",
+    );
+}
+
+#[test]
 fn typed_functions_return_capture_and_select_named_algorithms() {
     assert_native_output(
         "function-values",

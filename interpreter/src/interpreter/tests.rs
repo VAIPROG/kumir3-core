@@ -769,6 +769,15 @@ fn test_coalesce_with_regular_value() {
 }
 
 #[test]
+fn named_function_binding_and_shadowing() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/named_functions.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "10\n[2, 4, 6]\n7");
+}
+
+#[test]
 fn typed_functions_return_capture_and_select_named_algorithms() {
     let mut interpreter = Interpreter::new();
     interpreter
