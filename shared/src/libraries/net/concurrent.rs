@@ -1,5 +1,5 @@
 //! A bounded HTTP ingress loop. Only owned request fields and sockets cross
-//! the thread boundary. User algorithms still run on the calling thread.
+//! the thread boundary. Decorated routes run in the bounded worker pool.
 use super::server::{Frame, Request};
 use std::{
     collections::HashMap,
@@ -10,7 +10,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    sync::{OwnedSemaphorePermit, Semaphore, oneshot},
+    sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch},
     time::timeout,
 };
 
@@ -132,7 +132,6 @@ impl Drop for Server {
     }
 }
 
-#[derive(Clone)]
 enum Delivery {
     Queue(mpsc::SyncSender<Result<Ready, String>>, Routes),
     Router(Arc<super::web::Router>),
@@ -164,24 +163,20 @@ pub(super) fn run_router(
 async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let slots = Arc::new(Semaphore::new(limit));
+    let (tx, routes) = match delivery {
+        Delivery::Queue(tx, routes) => (tx, routes),
+        Delivery::Router(router) => return serve_router(listener, slots, router).await,
+    };
     loop {
+        let tx = tx.clone();
+        let routes = routes.clone();
         let slot = slots
             .clone()
             .acquire_owned()
             .await
             .expect("private semaphore");
         let (mut stream, _) = listener.accept().await?;
-        let delivery = delivery.clone();
         tokio::spawn(async move {
-            let (tx, routes) = match delivery {
-                Delivery::Queue(tx, routes) => (tx, routes),
-                Delivery::Router(router) => {
-                    // The permit remains owned for the whole connection.
-                    serve_connection(&mut stream, &router).await;
-                    drop(slot);
-                    return;
-                }
-            };
             let request = timeout(
                 Duration::from_secs(10),
                 read(&mut stream, &mut Frame::default(), &[]),
@@ -209,9 +204,59 @@ async fn serve(listener: TcpListener, limit: usize, delivery: Delivery) -> std::
     }
 }
 
+// Keep at most one accepted socket waiting for admission, without reading
+// it or spawning a waiting task. The low-level queue keeps its original limit.
+async fn serve_router(
+    listener: tokio::net::TcpListener,
+    slots: Arc<Semaphore>,
+    router: Arc<super::web::Router>,
+) -> std::io::Result<()> {
+    let pressure = watch::Sender::new(false);
+    loop {
+        let (mut stream, _) = listener.accept().await?;
+        let slot = match slots.clone().try_acquire_owned() {
+            Ok(slot) => slot,
+            Err(_) => {
+                pressure.send_replace(true);
+                let slot = slots
+                    .clone()
+                    .acquire_owned()
+                    .await
+                    .expect("private semaphore");
+                pressure.send_replace(false);
+                slot
+            }
+        };
+        let router = router.clone();
+        let pressure = pressure.clone();
+        tokio::spawn(async move {
+            serve_connection(&mut stream, &router, &pressure).await;
+            drop(slot);
+        });
+    }
+}
+
 const MAX_REQUESTS: usize = 100;
 
-async fn serve_connection(stream: &mut tokio::net::TcpStream, router: &super::web::Router) {
+// A waiter can arrive while all handlers are busy. The next idle socket
+// must see that demand too. Claim it once, even if several readers wake.
+async fn yield_idle(pressure: &watch::Sender<bool>) {
+    let mut changes = pressure.subscribe();
+    loop {
+        if changes.wait_for(|waiting| *waiting).await.is_err() {
+            return;
+        }
+        if pressure.send_replace(false) {
+            return;
+        }
+    }
+}
+
+async fn serve_connection(
+    stream: &mut tokio::net::TcpStream,
+    router: &super::web::Router,
+    pressure: &watch::Sender<bool>,
+) {
     let mut tail = Vec::new();
     let mut frame = Frame::default();
     let _ = stream.set_nodelay(true);
@@ -220,9 +265,13 @@ async fn serve_connection(stream: &mut tokio::net::TcpStream, router: &super::we
         // A clean idle EOF does not warrant a 408 after the previous response.
         let mut buf = [0; 4096];
         let pending = if index != 0 && tail.is_empty() {
-            match timeout(Duration::from_secs(5), stream.read(&mut buf)).await {
-                Ok(Ok(n)) if n > 0 => &buf[..n],
-                _ => return,
+            tokio::select! {
+                biased;
+                result = timeout(Duration::from_secs(5), stream.read(&mut buf)) => match result {
+                    Ok(Ok(n)) if n > 0 => &buf[..n],
+                    _ => return,
+                },
+                _ = yield_idle(pressure) => return,
             }
         } else {
             tail.as_slice()
@@ -263,6 +312,73 @@ async fn read(stream: &mut tokio::net::TcpStream, frame: &mut Frame, pending: &[
 mod tests {
     use super::*;
     use std::io::Write;
+
+    const GET: &[u8] = b"GET / HTTP/1.1\r\nHost: test\r\n\r\n";
+
+    fn start_router(limit: usize) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(serve(listener, limit, Delivery::Router(Arc::default())));
+        addr
+    }
+
+    // An empty router replies 404 with no body, without using the CPU pool.
+    async fn response(client: &mut tokio::net::TcpStream) {
+        timeout(Duration::from_secs(3), async {
+            let mut header = Vec::new();
+            while !header.ends_with(b"\r\n\r\n") {
+                header.push(client.read_u8().await.unwrap());
+            }
+            assert!(header.starts_with(b"HTTP/1.1 404 "));
+        })
+        .await
+        .expect("new client blocked behind idle keep-alive");
+    }
+
+    #[tokio::test]
+    async fn only_one_idle_connection_yields_per_waiter() {
+        let addr = start_router(2);
+        let mut a = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let mut b = tokio::net::TcpStream::connect(addr).await.unwrap();
+        for client in [&mut a, &mut b] {
+            client.write_all(GET).await.unwrap();
+            response(client).await;
+        }
+        let mut c = tokio::net::TcpStream::connect(addr).await.unwrap();
+        c.write_all(GET).await.unwrap();
+        response(&mut c).await;
+        let survivor = timeout(Duration::from_secs(2), async {
+            tokio::select! {
+                r = a.read_u8() => { assert!(r.is_err()); &mut b },
+                r = b.read_u8() => { assert!(r.is_err()); &mut a },
+            }
+        })
+        .await
+        .unwrap();
+        for client in [survivor, &mut c] {
+            client.write_all(GET).await.unwrap();
+            response(client).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn pending_admission_preserves_partial_pipelined_request() {
+        let addr = start_router(1);
+        let mut a = tokio::net::TcpStream::connect(addr).await.unwrap();
+        a.write_all(&[GET, &GET[..8]].concat()).await.unwrap();
+        response(&mut a).await;
+        let mut b = tokio::net::TcpStream::connect(addr).await.unwrap();
+        b.write_all(GET).await.unwrap();
+        assert!(
+            timeout(Duration::from_millis(50), b.read_u8())
+                .await
+                .is_err()
+        );
+        a.write_all(&GET[8..]).await.unwrap();
+        response(&mut a).await;
+        response(&mut b).await;
+    }
 
     #[test]
     fn public_get_is_served_without_driving_the_application_queue() {
