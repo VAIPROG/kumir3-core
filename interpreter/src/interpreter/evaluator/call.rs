@@ -169,6 +169,14 @@ impl ExprEvaluator {
         env.call_library_function(name, &values)
     }
 
+    fn contains_function(ty: &TypeKind) -> bool {
+        match ty {
+            TypeKind::Function { .. } => true,
+            TypeKind::Array(elem) => Self::contains_function(elem),
+            _ => false,
+        }
+    }
+
     /// Resolve a bare algorithm name only where a function value is expected.
     /// Local values take precedence. Synthetic names cannot shadow a user binding.
     fn eval_bound(
@@ -176,6 +184,15 @@ impl ExprEvaluator {
         expected: Option<&TypeKind>,
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
+        if let (Expr::ArrayLiteral(items), Some(TypeKind::Array(elem))) = (expr, expected)
+            && Self::contains_function(elem)
+        {
+            return items
+                .iter()
+                .map(|item| Self::eval_bound(item, Some(elem), env))
+                .collect::<RuntimeResult<Vec<_>>>()
+                .map(Value::Array);
+        }
         if matches!(expected, Some(TypeKind::Function { .. })) {
             return Self::eval_function_value(expr, env, false);
         }
@@ -215,8 +232,7 @@ impl ExprEvaluator {
     }
 
     pub(crate) fn eval_result(expr: &Expr, env: &mut Environment) -> RuntimeResult<Value> {
-        if let Expr::Variable(name) = expr
-            && !env.has_variable(name)
+        if matches!(expr, Expr::Variable(_) | Expr::ArrayLiteral(_))
             && let Some(frame) = env.current_frame()
             && let Ok(alg) = env.algorithm_handle(&frame.algorithm_name).cloned()
         {
@@ -236,15 +252,8 @@ impl ExprEvaluator {
     }
 
     fn bind_signature(value: &mut Value, expected: Option<&TypeKind>) -> RuntimeResult<()> {
-        fn contains_function(ty: &TypeKind) -> bool {
-            match ty {
-                TypeKind::Function { .. } => true,
-                TypeKind::Array(elem) => contains_function(elem),
-                _ => false,
-            }
-        }
         if let Some(ty @ TypeKind::Array(elem)) = expected
-            && contains_function(elem)
+            && Self::contains_function(elem)
         {
             let Value::Array(items) = value else {
                 return Err(RuntimeError::type_mismatch(

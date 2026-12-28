@@ -1040,7 +1040,7 @@ impl RustBackend {
                     dest.0, op_str, operand.0
                 ));
             }
-            IrInstruction::ArrayLiteral { dest, elements }
+            IrInstruction::ArrayLiteral { dest, elements, .. }
                 if types.get(dest).is_some_and(function_table) =>
             {
                 let values = elements
@@ -1048,9 +1048,10 @@ impl RustBackend {
                     .map(|id| format!("v{}.clone()", id.0))
                     .collect::<Vec<_>>()
                     .join(", ");
-                code.push_str(&format!("    let v{} = vec![{values}];\n", dest.0));
+                let ty = rust_type(&types[dest])?;
+                code.push_str(&format!("    let v{}: {ty} = vec![{values}];\n", dest.0));
             }
-            IrInstruction::ArrayLiteral { dest, elements } => {
+            IrInstruction::ArrayLiteral { dest, elements, .. } => {
                 let values = elements
                     .iter()
                     .map(|v| format!("Value::from(v{}.clone())", v.0))
