@@ -440,10 +440,10 @@ impl RustBackend {
                     "    router.describe({:?});\n",
                     route.documentation
                 ));
-                if let Some(text) = &route.literal_get {
+                if route.literal_get.is_some() {
                     code.push_str(&format!(
-                        "    router.add_literal_get({:?}, {text:?});\n",
-                        route.path
+                        "    router.add_literal_get({:?}, &kumir_{}());\n",
+                        route.path, route.algorithm
                     ));
                     continue;
                 }
