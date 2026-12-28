@@ -357,6 +357,15 @@ impl ExprEvaluator {
             });
         }
 
+        Self::call_bound_algorithm(algorithm, bound, &outgoing, env)
+    }
+
+    pub(super) fn call_bound_algorithm(
+        algorithm: &Algorithm,
+        bound: impl IntoIterator<Item = Value>,
+        outgoing: &[(&str, &str)],
+        env: &mut Environment,
+    ) -> RuntimeResult<Value> {
         env.push_frame(algorithm.name.as_ref())?;
         for (param, value) in algorithm.params.iter().zip(bound) {
             env.define_local(param.name.to_string(), value);

@@ -148,6 +148,20 @@ pub fn routes(index: usize, bin: &Path, source: &Path, runs: usize) {
         runs,
         true,
     );
+    let expected = "ёж".repeat(16 * 1024);
+    let post = format!(
+        "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n  {expected}  ",
+        expected.len() + 4
+    );
+    burst(
+        index,
+        addr,
+        "echo-64k-keep-alive",
+        post.as_bytes(),
+        &expected,
+        runs.div_ceil(10).max(2),
+        true,
+    );
 }
 
 pub fn bench(index: usize, bin: &Path, source: &Path, runs: usize, only_tls: bool) {
