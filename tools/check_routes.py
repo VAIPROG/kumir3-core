@@ -249,6 +249,7 @@ def exercise_mode(command, enabled):
         request("OPTIONS", "/hello/team", "", 204, "", "OPTIONS, GET, HEAD")
         request("OPTIONS", "/notes/7", "", 204, "", "OPTIONS, PUT, PATCH, DELETE")
         request("PATCH", "/notes/7", "  тест  ", 200, "7: тест")
+        request("PATCH", "/notes/8", "", 200, "8: ")
         request("DELETE", "/notes/7", "", 200, "DELETE 7")
         request("POST", "/notes/7", "", 405, "", "OPTIONS, PUT, PATCH, DELETE")
         request("POST", "/echo", "  привет!  ", 200, "привет!")

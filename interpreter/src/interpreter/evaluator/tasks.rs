@@ -105,20 +105,18 @@ impl ExprEvaluator {
                 continue;
             }
             router.add(&route.method, &route.path, parameter, move |param, text| {
-                let mut args = Vec::with_capacity(alg.params.len());
-                if parameter {
-                    args.push(Expr::Literal(Value::String(param)));
-                }
-                if body {
-                    args.push(Expr::Literal(Value::String(text)));
-                }
+                // Route::parse guarantees input strings in path/body order,
+                // with no defaults or write-back. Move them into the frame.
+                let args = parameter.then_some(param).into_iter()
+                    .chain(body.then_some(text))
+                    .map(Value::String);
                 // Validated handlers only use their own call frame. Reuse the
                 // worker's registry after success, discard it on error or panic.
                 thread_local! {
                     static CONTEXT: std::cell::Cell<Option<Box<Environment>>> = const { std::cell::Cell::new(None) };
                 }
                 let mut context = CONTEXT.take().unwrap_or_default();
-                match Self::call_algorithm(&alg, &args, &mut context) {
+                match Self::call_bound_algorithm(&alg, args, &[], &mut context) {
                     Ok(Value::String(value)) => {
                         CONTEXT.set(Some(context));
                         Ok(value)
