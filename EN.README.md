@@ -109,7 +109,15 @@ Both engines print `[3, 4]` and `10`. The [full example](examples/set/collection
 
 ## <img src=".github/assets/emoji/stars.png" width="42" alt=""> Run or compile
 
-This guide follows `dev`. Download a [successful dev build](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev) for recent changes. Unpack it alongside your program. The interpreter runs without Rust.
+Download [Alpha 8](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-alpha.8) and the matching `.sha256` file. Run the command for your platform from the download directory.
+
+| Platform | Verify the archive |
+| --- | --- |
+| Linux x86-64 | `sha256sum -c kumir3-linux-x86_64.tar.gz.sha256` |
+| macOS ARM64 | `shasum -a 256 -c kumir3-macos-arm64.tar.gz.sha256` |
+| Windows x86-64 (PowerShell) | `Get-FileHash .\kumir3-windows-x86_64.zip -Algorithm SHA256` |
+
+In PowerShell compare the `Hash` field with the first word of the checksum file, ignoring case. Download the archive again if the values differ. Extract the complete archive and put `route.kum` alongside the executables. The interpreter runs without Rust.
 
 ```sh
 ./kumir3-interpreter route.kum
@@ -117,7 +125,7 @@ This guide follows `dev`. Download a [successful dev build](https://github.com/V
 
 On Windows use `.\kumir3-interpreter.exe route.kum` in PowerShell. For an interactive terminal interface, start `kumir3-tui`.
 
-Alpha 7 used `interpreter-cli` and `interpreter-tui`. Keep the renamed tools next to `kumir3-compiler` in development builds.
+Alpha 7 used `interpreter-cli` and `interpreter-tui`. Update scripts to use `kumir3-interpreter` and `kumir3-tui` respectively. Keep both beside `kumir3-compiler`.
 
 Start `./kumir3-interpreter repl` or `./kumir3-tui`. Enter `вывод 6 * 7`, then `.save answer.kum`. To select an existing file without executing it, use `.open answer.kum`. Press **F4** to check syntax, **F5** to interpret, **F6** to compile, **F7** to compile and run, or **F8** for session statistics. Set optimization with `.opt 2`.
 

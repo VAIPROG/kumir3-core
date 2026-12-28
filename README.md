@@ -110,7 +110,15 @@ api
 
 ## <img src=".github/assets/emoji/code.png" width="42" alt=""> Как запустить
 
-Проект находится в альфе. [Релизы](https://github.com/VAIPROG/kumir3-core/releases) привязаны к тегам. В этом README описана ветка `dev`, поэтому для последних изменений бери артефакт успешной [сборки dev](https://github.com/VAIPROG/kumir3-core/actions/workflows/build.yml?query=branch%3Adev) или собери ядро из исходников.
+Скачай [Alpha 8](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-alpha.8) для Linux x86-64, Windows x86-64 или macOS ARM64. Для проверки скачай также соседний файл `.sha256`. В папке загрузок выполни команду для своей системы.
+
+| Система | Проверка архива |
+| --- | --- |
+| Linux | `sha256sum -c kumir3-linux-x86_64.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c kumir3-macos-arm64.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\kumir3-windows-x86_64.zip -Algorithm SHA256` |
+
+В PowerShell сравни поле `Hash` с первой строкой файла `.sha256` до пробела. Регистр букв не важен. Если сумма не совпала, скачай архив заново.
 
 Распакуй архив для своей системы и положи рядом `путь.kum`. Открой терминал в этой папке. Для интерпретатора установка Rust не требуется.
 
@@ -132,7 +140,7 @@ api
 | `kumir3-tui` | Поработать в интерактивном текстовом интерфейсе. |
 | `kumir3-compiler` | Собрать исполняемый файл, посмотреть IR или сгенерированный Rust. |
 
-В Alpha 7 команды назывались `interpreter-cli` и `interpreter-tui`. В сборках `dev` используй новые имена. Компилятор сохранил имя `kumir3-compiler`. Держи все три файла рядом.
+В Alpha 7 команды назывались `interpreter-cli` и `interpreter-tui`. В Alpha 8 замени их в скриптах на `kumir3-interpreter` и `kumir3-tui` соответственно. Компилятор сохранил имя `kumir3-compiler`. Держи все три файла рядом.
 
 ### От строки в REPL до запуска программы
 
