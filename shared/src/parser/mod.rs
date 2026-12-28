@@ -40,7 +40,7 @@ pub fn parse_expression(source: &str) -> ParseResult<Expr> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{Expr, Number, Stmt, Token, TypeKind, Value};
+    use crate::types::{AlgorithmKind, Expr, Number, Stmt, Token, TypeKind, Value};
 
     // ────────────────────────────────────────────────────────────────
     //  SECTION: Algorithm parsing
@@ -61,6 +61,31 @@ mod tests {
         assert_eq!(alg.params.len(), 2);
         assert_eq!(alg.params[0].name.as_ref(), "a");
         assert_eq!(alg.params[1].name.as_ref(), "b");
+    }
+
+    #[test]
+    fn function_return_types_and_parameters_in_both_positions() {
+        let signature = TypeKind::Function {
+            params: vec![TypeKind::Int64],
+            result: Some(Box::new(TypeKind::Int64)),
+        };
+        for header in [
+            "алг (цел) -> цел обёртка((цел) -> цел f)",
+            "алг обёртка(f: (цел) -> цел): (цел) -> цел",
+        ] {
+            let program = parse(&format!("{header}\nнач\nзнач := f\nкон\n")).unwrap();
+            let alg = &program.algorithms[0];
+            assert_eq!(alg.kind, AlgorithmKind::Function);
+            assert_eq!(alg.return_type.as_ref(), Some(&signature));
+            assert_eq!(alg.params[0].type_kind.as_ref(), Some(&signature));
+        }
+    }
+
+    #[test]
+    fn anonymous_parameters_are_not_a_function_type() {
+        let main = parse("алг (цел x)\nнач\nкон\n").unwrap().main.unwrap();
+        assert_eq!(main.kind, AlgorithmKind::Procedure);
+        assert_eq!(main.params[0].name.as_ref(), "x");
     }
 
     #[test]

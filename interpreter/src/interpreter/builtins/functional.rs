@@ -1,16 +1,45 @@
 //! Higher-order functions over collections.
 //!
-//! Functions here take other functions as parameters. Unlike other builtins,
-//! function arguments remain unevaluated expressions: algorithm names like
-//! `удвоить` are not variables and would fail if evaluated. Only data arguments
-//! are evaluated; the function argument is passed as an expression to the caller.
+//! Resolve callback expressions once, after the data arguments. Bare names
+//! use normal dispatch since they may designate an algorithm or builtin.
 
-use shared::types::{Expr, Number, Value};
+use shared::types::{Expr, LambdaValue, Number, Value};
 
 use super::super::environment::Environment;
 use super::super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 use super::super::evaluator::ExprEvaluator;
 use super::Builtins;
+
+enum Callback<'a> {
+    Named(&'a str),
+    Closure(Box<LambdaValue>),
+}
+
+impl<'a> Callback<'a> {
+    fn resolve(name: &str, expr: &'a Expr, env: &mut Environment) -> RuntimeResult<Self> {
+        if let Expr::Variable(id) = expr {
+            return Ok(Self::Named(id));
+        }
+        match ExprEvaluator::evaluate(expr, env)? {
+            Value::Lambda(lambda) => Ok(Self::Closure(lambda)),
+            other => Err(RuntimeError::new(
+                format!(
+                    "{name}: ожидалась функция, получено значение типа {}",
+                    other.type_name_ru()
+                ),
+                RuntimeErrorKind::TypeMismatch,
+            )),
+        }
+    }
+
+    fn apply(&self, values: Vec<Value>, env: &mut Environment) -> RuntimeResult<Value> {
+        let args = values.into_iter().map(Expr::Literal).collect::<Vec<_>>();
+        match self {
+            Self::Named(name) => ExprEvaluator::eval_call(name, &args, env),
+            Self::Closure(lambda) => ExprEvaluator::call_lambda(lambda, &args, env),
+        }
+    }
+}
 
 impl Builtins {
     /// Attempts to dispatch a higher-order function call.
@@ -49,50 +78,17 @@ impl Builtins {
     //                      FUNCTION ARGUMENT INVOCATION
     // ---------------------------------------------------------------------------
 
-    /// Invokes a function argument with pre-evaluated values.
-    ///
-    /// A bare name (`удвоить`) is delegated to the normal call dispatcher, which
-    /// decides if it is a lambda variable, user algorithm, or builtin.
-    /// Any other expression (lambda literal, composition result) is evaluated and
-    /// must produce a lambda.
-    ///
-    /// Values are wrapped in `Expr::Literal`, so existing call machinery is reused
-    /// (parameter arity checks, `?` operator in function body, etc.).
-    fn apply(
-        callee: &Expr,
-        arg_values: Vec<Value>,
-        env: &mut Environment,
-        context: &str,
-    ) -> RuntimeResult<Value> {
-        let arg_exprs: Vec<Expr> = arg_values.into_iter().map(Expr::Literal).collect();
-
-        if let Expr::Variable(name) = callee {
-            return ExprEvaluator::evaluate(&Expr::Call(name.clone(), arg_exprs), env);
-        }
-
-        match ExprEvaluator::evaluate(callee, env)? {
-            Value::Lambda(lambda) => ExprEvaluator::call_lambda(&lambda, &arg_exprs, env),
-            other => Err(RuntimeError::new(
-                format!(
-                    "{context}: вторым аргументом ожидалась функция, получено значение типа {}",
-                    other.type_name_ru()
-                ),
-                RuntimeErrorKind::TypeMismatch,
-            )),
-        }
-    }
-
     /// Parses calls of the form `функция(table, function)`.
     fn split_table_and_callee<'a>(
         name: &str,
         args: &'a [Expr],
         env: &mut Environment,
-    ) -> RuntimeResult<(Vec<Value>, &'a Expr)> {
+    ) -> RuntimeResult<(Vec<Value>, Callback<'a>)> {
         if args.len() != 2 {
             return Err(RuntimeError::argument_count(name, 2, args.len()));
         }
         let table = Self::eval_table(name, &args[0], env)?;
-        Ok((table, &args[1]))
+        Ok((table, Callback::resolve(name, &args[1], env)?))
     }
 
     /// Evaluates an argument and requires it to be an array.
@@ -135,7 +131,7 @@ impl Builtins {
         let (items, callee) = Self::split_table_and_callee(name, args, env)?;
         let mut out = Vec::with_capacity(items.len());
         for item in items {
-            out.push(Self::apply(callee, vec![item], env, name)?);
+            out.push(callee.apply(vec![item], env)?);
         }
         Ok(Value::Array(out))
     }
@@ -145,7 +141,7 @@ impl Builtins {
         let (items, callee) = Self::split_table_and_callee(name, args, env)?;
         let mut out = Vec::new();
         for item in items {
-            let verdict = Self::apply(callee, vec![item.clone()], env, name)?;
+            let verdict = callee.apply(vec![item.clone()], env)?;
             if Self::expect_bool(name, verdict)? {
                 out.push(item);
             }
@@ -163,9 +159,9 @@ impl Builtins {
         }
         let items = Self::eval_table(name, &args[0], env)?;
         let mut acc = ExprEvaluator::evaluate(&args[1], env)?;
-        let callee = &args[2];
+        let callee = Callback::resolve(name, &args[2], env)?;
         for item in items {
-            acc = Self::apply(callee, vec![acc, item], env, name)?;
+            acc = callee.apply(vec![acc, item], env)?;
         }
         Ok(acc)
     }
@@ -181,7 +177,7 @@ impl Builtins {
     ) -> RuntimeResult<Value> {
         let (items, callee) = Self::split_table_and_callee(name, args, env)?;
         for item in items {
-            let verdict = Self::apply(callee, vec![item], env, name)?;
+            let verdict = callee.apply(vec![item], env)?;
             let verdict = Self::expect_bool(name, verdict)?;
             match kind {
                 Quantifier::Any if verdict => return Ok(Value::Boolean(true)),
@@ -200,7 +196,7 @@ impl Builtins {
     fn hof_find_first(name: &str, args: &[Expr], env: &mut Environment) -> RuntimeResult<Value> {
         let (items, callee) = Self::split_table_and_callee(name, args, env)?;
         for item in items {
-            let verdict = Self::apply(callee, vec![item.clone()], env, name)?;
+            let verdict = callee.apply(vec![item.clone()], env)?;
             if Self::expect_bool(name, verdict)? {
                 return Ok(Value::Option(Box::new(Some(item))));
             }
@@ -213,7 +209,7 @@ impl Builtins {
         let (items, callee) = Self::split_table_and_callee(name, args, env)?;
         let mut n: i64 = 0;
         for item in items {
-            let verdict = Self::apply(callee, vec![item], env, name)?;
+            let verdict = callee.apply(vec![item], env)?;
             if Self::expect_bool(name, verdict)? {
                 n += 1;
             }
@@ -231,7 +227,7 @@ impl Builtins {
 
         let mut keyed: Vec<(Value, Value)> = Vec::with_capacity(items.len());
         for item in items {
-            let key = Self::apply(callee, vec![item.clone()], env, name)?;
+            let key = callee.apply(vec![item.clone()], env)?;
             keyed.push((key, item));
         }
 

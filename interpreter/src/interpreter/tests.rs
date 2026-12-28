@@ -769,6 +769,37 @@ fn test_coalesce_with_regular_value() {
 }
 
 #[test]
+fn typed_functions_return_capture_and_select_named_algorithms() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/function_values.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "8\n10\n6\n[2, 4]\n11\n10\n18\n[8, 9]"
+    );
+}
+
+#[test]
+fn typed_function_boundaries_reject_invalid_values() {
+    for (body, call) in [
+        ("5", "f(1)"),
+        ("(x, y) => x + y", "f(1)"),
+        ("x => \"ошибка\"", "f(1)"),
+        ("x => 1", "f(\"ошибка\")"),
+    ] {
+        let source = format!(
+            "алг фабрика: (цел) -> цел\nнач\nзнач := {body}\nкон\nалг главный\nнач\nпусть f := фабрика()\nвывод {call}\nкон\n"
+        );
+        let error = Interpreter::new().run(&source).unwrap_err();
+        assert!(
+            error.to_string().contains("Несоответствие типов"),
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
 fn test_lambda_execution() {
     let source = r#"
 алг Тест
@@ -1425,4 +1456,13 @@ fn nested_arguments_run_once_in_source_order() {
         interp.get_output().lines().collect::<Vec<_>>(),
         ["a", "YQ==", "ёж", "2", "b", "b", "b", "x", "x", "y", "y"]
     );
+}
+
+#[test]
+fn callback_factory_runs_once() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/callback_factory.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "создано\n[3, 4, 5]");
 }

@@ -15,7 +15,20 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
     Ok(match kind {
-        TypeKind::Array(elem) => IrType::Array(Box::new(scalar_type(elem)?)),
+        TypeKind::Function {
+            params,
+            result: Some(result),
+        } => IrType::Function(
+            params.iter().map(scalar_type).collect::<Result<_, _>>()?,
+            Box::new(scalar_type(result)?),
+        ),
+        TypeKind::Array(elem) => {
+            let ty = scalar_type(elem)?;
+            if matches!(ty, IrType::Function(..)) {
+                return Err("Таблицы функций пока не поддерживаются".into());
+            }
+            IrType::Array(Box::new(ty))
+        }
         TypeKind::Bool => IrType::Bool,
         TypeKind::Char => IrType::Char,
         TypeKind::String => IrType::String,
@@ -59,6 +72,8 @@ pub struct AstToIr {
     /// Таблица переменных (имя → ID)
     var_map: HashMap<String, VarId>,
     closures: HashMap<VarId, LocalClosure>,
+    function_slots: HashMap<VarId, IrType>,
+    signatures: HashMap<String, (Vec<IrType>, IrType)>,
     call_depth: usize,
     expansions: usize,
     imports: HashMap<String, String>,
@@ -80,6 +95,8 @@ impl AstToIr {
             block_counter: 0,
             var_map: HashMap::new(),
             closures: HashMap::new(),
+            function_slots: HashMap::new(),
+            signatures: HashMap::new(),
             call_depth: 0,
             expansions: 0,
             imports: HashMap::new(),
@@ -100,6 +117,7 @@ impl AstToIr {
 
         // Resolve signatures before lowering forward and recursive calls.
         self.outputs.clear();
+        self.signatures.clear();
         self.task_mode = program.task_mode();
         self.isolated.clear();
         self.async_names.clear();
@@ -120,6 +138,25 @@ impl AstToIr {
             {
                 return Err(format!("{}: имя занято встроенной функцией", alg.name));
             }
+            let params = alg
+                .params
+                .iter()
+                .map(|p| {
+                    p.type_kind
+                        .as_ref()
+                        .map(scalar_type)
+                        .transpose()
+                        .map(|t| t.unwrap_or(IrType::Unknown))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let result = alg
+                .return_type
+                .as_ref()
+                .map(scalar_type)
+                .transpose()?
+                .unwrap_or(IrType::Void);
+            self.signatures
+                .insert(alg.name.to_string(), (params, result));
             let indices = alg
                 .params
                 .iter()
@@ -154,46 +191,38 @@ impl AstToIr {
         // Сбрасываем состояние для новой функции
         self.var_map.clear();
         self.closures.clear();
+        self.function_slots.clear();
         self.expansions = 0;
         self.constants.clear();
         self.var_counter = 0;
         self.block_counter = 0;
 
+        let (parameter_types, return_type) = &self.signatures[alg.name.as_ref()];
         let params = alg
             .params
             .iter()
-            .map(|p| {
+            .zip(parameter_types)
+            .map(|(p, typ)| {
                 if !matches!(
                     p.mode,
                     ParamMode::In | ParamMode::Out | ParamMode::InOut | ParamMode::BorrowMut
-                ) {
+                ) || (matches!(typ, IrType::Function(..)) && p.mode != ParamMode::In)
+                {
                     return Err(format!(
                         "Параметр {}: режим {:?} пока не поддерживается",
                         p.name, p.mode
                     ));
                 }
-                let typ = p
-                    .type_kind
-                    .as_ref()
-                    .map(scalar_type)
-                    .transpose()?
-                    .unwrap_or(IrType::Unknown);
-                Ok((p.name.to_string(), typ))
+                Ok((p.name.to_string(), typ.clone()))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let return_type = alg
-            .return_type
-            .as_ref()
-            .map(scalar_type)
-            .transpose()?
-            .unwrap_or(IrType::Void);
-
-        let mut func = IrFunction::new(&alg.name, params, return_type);
+        let mut func = IrFunction::new(&alg.name, params, return_type.clone());
 
         func.outputs = self.outputs[alg.name.as_ref()].clone();
         // Регистрируем параметры как переменные
-        for (name, _) in &func.params {
+        for (name, ty) in &func.params {
             let var_id = self.alloc_var();
+            self.track_function(var_id, ty);
             self.var_map.insert(name.clone(), var_id);
         }
 
@@ -378,6 +407,7 @@ impl AstToIr {
             if constant {
                 self.constants.insert(dest);
             }
+            self.copy_signature(dest, then_value);
             self.var_map.insert(name.clone(), dest);
             results.push(BranchResult {
                 name: name.clone(),
@@ -399,7 +429,13 @@ impl AstToIr {
         match stmt {
             Stmt::Assignment(name, expr) => {
                 // Вычисляем выражение
-                let value_var = self.convert_expr(expr, func, block_id)?;
+                let expected = self
+                    .var_map
+                    .get(name)
+                    .and_then(|id| self.function_slots.get(id))
+                    .cloned()
+                    .unwrap_or(IrType::Unknown);
+                let value_var = self.typed_value(expr, &expected, func, block_id)?;
 
                 // Получаем или создаём переменную
                 let dest_var = if let Some(var) = self.writable(name)? {
@@ -418,6 +454,7 @@ impl AstToIr {
                     var
                 };
 
+                self.copy_signature(dest_var, value_var);
                 // Сохраняем значение
                 func.push_to_block(
                     block_id,
@@ -449,7 +486,8 @@ impl AstToIr {
             }
 
             Stmt::ReturnValue(expr) => {
-                let value_var = self.convert_expr(expr, func, block_id)?;
+                let value_var =
+                    self.typed_value(expr, &func.return_type.clone(), func, block_id)?;
                 func.push_to_block(
                     block_id,
                     IrInstruction::Return {
@@ -556,6 +594,14 @@ impl AstToIr {
                     let var = self.alloc_var();
                     self.var_map.insert(name.clone(), var);
 
+                    if matches!(type_kind, TypeKind::Function { .. }) {
+                        if init.is_none() {
+                            return Err(
+                                "Для переменной-функции требуется начальное значение".into()
+                            );
+                        }
+                        self.track_function(var, &scalar_type(type_kind)?);
+                    }
                     if modifiers.constant {
                         self.constants.insert(var);
                     }
@@ -574,7 +620,12 @@ impl AstToIr {
 
                     // Инициализация если есть
                     if let Some(init_expr) = init {
-                        let init_var = self.convert_expr(init_expr, func, block_id)?;
+                        let expected = self
+                            .function_slots
+                            .get(&var)
+                            .cloned()
+                            .unwrap_or(IrType::Unknown);
+                        let init_var = self.typed_value(init_expr, &expected, func, block_id)?;
                         func.push_to_block(
                             block_id,
                             IrInstruction::Store {
@@ -648,7 +699,7 @@ impl AstToIr {
 
             Stmt::ResultAssign(expr) => {
                 let dest = self.result_slot.ok_or("знач вне алгоритма с результатом")?;
-                let src = self.convert_expr(expr, func, block_id)?;
+                let src = self.typed_value(expr, &func.return_type.clone(), func, block_id)?;
                 func.push_to_block(block_id, IrInstruction::Store { dest, src });
             }
 
@@ -663,6 +714,7 @@ impl AstToIr {
                     return Ok(());
                 }
                 let var = self.alloc_var();
+                self.copy_signature(var, init_var);
                 self.var_map.insert(name.clone(), var);
                 if modifiers.constant {
                     self.constants.insert(var);
@@ -826,6 +878,163 @@ impl AstToIr {
             .filter(|id| self.closures.contains_key(id))
     }
 
+    fn track_function(&mut self, dest: VarId, typ: &IrType) {
+        if matches!(typ, IrType::Function(..)) {
+            self.function_slots.insert(dest, typ.clone());
+        }
+    }
+
+    fn copy_signature(&mut self, dest: VarId, src: VarId) {
+        if let Some(ty) = self.function_slots.get(&src).cloned() {
+            self.function_slots.insert(dest, ty);
+        }
+    }
+
+    // Local lambdas are templates. At an algorithm boundary the expected
+    // signature fixes their types and we emit a real callable value.
+    fn typed_value(
+        &mut self,
+        expr: &Expr,
+        expected: &IrType,
+        func: &mut IrFunction,
+        block: BlockId,
+    ) -> Result<VarId, String> {
+        let IrType::Function(inputs, output) = expected else {
+            return self.convert_expr(expr, func, block);
+        };
+        let closure = match expr {
+            Expr::Lambda {
+                params,
+                param_types,
+                return_type,
+                body,
+            } => {
+                if let Some(types) = param_types {
+                    let annotated = types
+                        .iter()
+                        .map(scalar_type)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    if annotated != *inputs {
+                        return Err("Несовместимые типы параметров лямбды".into());
+                    }
+                }
+                if let Some(ty) = return_type
+                    && scalar_type(ty)? != **output
+                {
+                    return Err("Несовместимый тип результата лямбды".into());
+                }
+                let bound = HashSet::from_iter(params.iter().cloned());
+                if bound.len() != params.len() {
+                    return Err("Повтор параметра лямбды".into());
+                }
+                let captures = body
+                    .free_vars(&bound)
+                    .into_iter()
+                    .filter_map(|name| self.var_map.get(&name).map(|&id| (name, id)))
+                    .collect();
+                LocalClosure {
+                    params: params.clone(),
+                    body: body.clone(),
+                    captures,
+                }
+            }
+            Expr::Variable(name)
+                if !self.var_map.contains_key(name) && self.outputs.contains_key(name) =>
+            {
+                if !self.outputs[name].is_empty() || self.async_names.contains(name) {
+                    return Err(format!("Алгоритм '{name}' нельзя передать как функцию"));
+                }
+                let params: Vec<_> = (0..inputs.len()).map(|i| format!("@argument{i}")).collect();
+                let args = params.iter().cloned().map(Expr::Variable).collect();
+                LocalClosure {
+                    params,
+                    captures: HashMap::new(),
+                    body: Box::new(Expr::Call(name.clone(), args)),
+                }
+            }
+            _ => {
+                let id = self.local_value(expr, func, block)?;
+                let Some(template) = self.closures.get(&id) else {
+                    return Ok(id);
+                };
+                template.clone()
+            }
+        };
+        if closure.params.len() != inputs.len() {
+            return Err(format!(
+                "Лямбда: ожидается параметров {}, получено {}",
+                inputs.len(),
+                closure.params.len()
+            ));
+        }
+        let mut frame = HashMap::new();
+        let mut captures = Vec::new();
+        let mut remap = HashMap::new();
+        let mut captured: Vec<_> = closure.captures.into_iter().collect();
+        captured.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, src) in captured {
+            let inner = self.capture_slot(src, &mut remap, &mut captures);
+            frame.insert(name, inner);
+        }
+        let mut params = Vec::new();
+        for (name, ty) in closure.params.into_iter().zip(inputs) {
+            let slot = self.alloc_var();
+            self.track_function(slot, ty);
+            params.push((slot, ty.clone()));
+            frame.insert(name, slot);
+        }
+        let caller = std::mem::replace(&mut self.var_map, frame);
+        let start = func.blocks[block.0 as usize].instructions.len();
+        self.call_depth += 1;
+        let value = self.typed_value(&closure.body, output, func, block);
+        self.call_depth -= 1;
+        self.var_map = caller;
+        let result = value?;
+        let body = func.blocks[block.0 as usize].instructions.split_off(start);
+        let dest = self.alloc_var();
+        self.track_function(dest, expected);
+        func.push_to_block(
+            block,
+            IrInstruction::Closure {
+                dest,
+                params,
+                captures,
+                body,
+                result,
+                return_type: *output.clone(),
+            },
+        );
+        Ok(dest)
+    }
+
+    // Rebind captures of nested templates too. Only concrete values are stored
+    // at runtime, with one snapshot per source slot even for a shared dependency.
+    fn capture_slot(
+        &mut self,
+        src: VarId,
+        remap: &mut HashMap<VarId, VarId>,
+        captures: &mut Vec<(VarId, VarId)>,
+    ) -> VarId {
+        if let Some(&id) = remap.get(&src) {
+            return id;
+        }
+        let id = self.alloc_var();
+        remap.insert(src, id);
+        if let Some(mut template) = self.closures.get(&src).cloned() {
+            let mut names: Vec<_> = template.captures.keys().cloned().collect();
+            names.sort_unstable();
+            for name in names {
+                let slot = self.capture_slot(template.captures[&name], remap, captures);
+                template.captures.insert(name, slot);
+            }
+            self.closures.insert(id, template);
+        } else {
+            self.copy_signature(id, src);
+            captures.push((id, src));
+        }
+        id
+    }
+
     fn local_value(
         &mut self,
         expr: &Expr,
@@ -845,7 +1054,7 @@ impl AstToIr {
                         return Ok(name.clone());
                     }
                     let id = self.local_value(operand, func, block)?;
-                    if !self.closures.contains_key(&id) {
+                    if !self.closures.contains_key(&id) && !self.function_slots.contains_key(&id) {
                         return Err("Оператор >> ожидает две функции".into());
                     }
                     captures.insert(slot.to_owned(), id);
@@ -885,6 +1094,7 @@ impl AstToIr {
                             src
                         } else {
                             let dest = self.alloc_var();
+                            self.copy_signature(dest, src);
                             func.push_to_block(block, IrInstruction::Load { dest, src });
                             dest
                         };
@@ -944,6 +1154,29 @@ impl AstToIr {
                 }
                 Ok(id)
             }
+            Expr::Call(name, args)
+                if self
+                    .var_map
+                    .get(name)
+                    .is_some_and(|id| self.function_slots.contains_key(id)) =>
+            {
+                let callee = self.var_map[name];
+                let IrType::Function(inputs, output) = self.function_slots[&callee].clone() else {
+                    unreachable!()
+                };
+                if inputs.len() != args.len() {
+                    return Err(format!("{name}: ожидается аргументов {}", inputs.len()));
+                }
+                let args = args
+                    .iter()
+                    .zip(&inputs)
+                    .map(|(arg, ty)| self.typed_value(arg, ty, func, block_id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let dest = self.alloc_var();
+                self.track_function(dest, &output);
+                func.push_to_block(block_id, IrInstruction::Invoke { dest, callee, args });
+                Ok(dest)
+            }
             Expr::Literal(val) => {
                 let dest = self.alloc_var();
                 let ir_value = self.convert_value(val)?;
@@ -960,6 +1193,7 @@ impl AstToIr {
             Expr::Variable(name) => {
                 if let Some(&var) = self.var_map.get(name) {
                     let dest = self.alloc_var();
+                    self.copy_signature(dest, var);
                     func.push_to_block(block_id, IrInstruction::Load { dest, src: var });
                     Ok(dest)
                 } else {
@@ -1078,7 +1312,13 @@ impl AstToIr {
                     let id = if target.starts_with("@core::") {
                         self.builtin_operand(arg, &args[i + 1..], func, block_id)?
                     } else {
-                        self.convert_expr(arg, func, block_id)?
+                        let ty = self
+                            .signatures
+                            .get(&target)
+                            .and_then(|(params, _)| params.get(i))
+                            .cloned()
+                            .unwrap_or(IrType::Unknown);
+                        self.typed_value(arg, &ty, func, block_id)?
                     };
                     arg_vars.push(id);
                 }
@@ -1103,6 +1343,11 @@ impl AstToIr {
                     write_back.push(slot);
                 }
                 let dest = self.alloc_var();
+                if let Some((_, ty)) = self.signatures.get(&target)
+                    && matches!(ty, IrType::Function(..))
+                {
+                    self.function_slots.insert(dest, ty.clone());
+                }
                 func.push_to_block(
                     block_id,
                     IrInstruction::Call {
@@ -1374,30 +1619,29 @@ impl AstToIr {
         let item = self.alloc_var();
         let outer = self.var_map.clone();
         let (params, expr) = match &args[arity - 1] {
-            composed @ Expr::Compose(..) if seed.is_none() => {
-                let id = self.local_value(composed, func, block)?;
-                self.var_map.insert("@compose".into(), id);
-                (
-                    vec!["@item".into()],
-                    Expr::Call("@compose".into(), vec![Expr::Variable("@item".into())]),
-                )
-            }
             Expr::Lambda {
                 params,
                 body,
                 param_types: None,
                 return_type: None,
             } => (params.clone(), *body.clone()),
-            Expr::Variable(name) => {
+            callback @ (Expr::Variable(_) | Expr::Call(..) | Expr::Compose(..)) => {
+                let name = if let Expr::Variable(name) = callback {
+                    name.clone()
+                } else {
+                    let id = self.local_value(callback, func, block)?;
+                    if !self.function_slots.contains_key(&id) && !self.closures.contains_key(&id) {
+                        return Err("Ожидается функция обработки элемента таблицы".into());
+                    }
+                    self.var_map.insert("@callback".into(), id);
+                    "@callback".into()
+                };
                 let params = if seed.is_some() {
                     vec!["@acc".into(), "@item".into()]
                 } else {
                     vec!["@item".into()]
                 };
-                let call = Expr::Call(
-                    name.clone(),
-                    params.iter().cloned().map(Expr::Variable).collect(),
-                );
+                let call = Expr::Call(name, params.iter().cloned().map(Expr::Variable).collect());
                 (params, call)
             }
             _ => return Err("Ожидается имя алгоритма или лямбда без аннотаций типов".into()),

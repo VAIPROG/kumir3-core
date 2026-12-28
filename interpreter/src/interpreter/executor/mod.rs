@@ -89,12 +89,12 @@ impl Executor {
             Stmt::Return => Ok(ControlFlow::Return(None)),
 
             Stmt::ReturnValue(expr) => {
-                let value = ExprEvaluator::evaluate(expr, env)?;
+                let value = ExprEvaluator::eval_result(expr, env)?;
                 Ok(ControlFlow::Return(Some(value)))
             }
 
             Stmt::ResultAssign(expr) => {
-                let value = ExprEvaluator::evaluate(expr, env)?;
+                let value = ExprEvaluator::eval_result(expr, env)?;
                 env.set_result_value(value);
                 Ok(ControlFlow::None)
             }

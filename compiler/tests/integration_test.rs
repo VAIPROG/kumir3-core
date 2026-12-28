@@ -812,3 +812,68 @@ fn invalid_local_closures_fail_before_codegen() {
         assert!(!file.exists());
     }
 }
+
+#[test]
+fn typed_functions_return_capture_and_select_named_algorithms() {
+    assert_native_output(
+        "function-values",
+        include_str!("../../examples/function_values.kum"),
+        "8\n10\n6\n[2, 4]\n11\n10\n18\n[8, 9]\n",
+    );
+}
+
+#[test]
+fn typed_functions_nested_string_captures() {
+    assert_native_output(
+        "nested-function-values",
+        r#"
+алг фабрика(лит n): (лит) -> (лит) -> лит
+нач
+    знач := x => (y => n + x + y)
+кон
+алг главный
+нач
+    пусть f := фабрика("ёж")
+    пусть g := f(":")
+    вывод g("а")
+    вывод g("б")
+кон
+"#,
+        "ёж:а\nёж:б\n",
+    );
+}
+
+#[test]
+fn invalid_function_values_fail_before_codegen() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("invalid.rs");
+    for (body, call) in [
+        ("5", "f(1)"),
+        ("(x, y) => x + y", "f(1)"),
+        ("x => \"ошибка\"", "f(1)"),
+        ("x => 1", "f(\"ошибка\")"),
+        ("x => x", "f()"),
+        ("x => x", "f"),
+        ("x => x", "[f]"),
+        ("x => x", "f = f"),
+        ("лямбда(лит x) -> 1", "f(1)"),
+    ] {
+        let source = format!(
+            "алг фабрика: (цел) -> цел\nнач\nзнач := {body}\nкон\nалг главный\nнач\nпусть f := фабрика()\nвывод {call}\nкон\n"
+        );
+        assert!(
+            Compiler::new().compile_to_rust(&source, &file).is_err(),
+            "{source}"
+        );
+        assert!(!file.exists());
+    }
+}
+
+#[test]
+fn callback_factory_runs_once() {
+    assert_native_output(
+        "callback-factory",
+        include_str!("../../examples/callback_factory.kum"),
+        "создано\n[3, 4, 5]\n",
+    );
+}

@@ -110,7 +110,8 @@ impl IrOptimizer {
                     self.fold_instructions(&mut call.body);
                     continue;
                 }
-                IrInstruction::ShortCircuit { rhs, .. } => {
+                IrInstruction::Closure { body: rhs, .. }
+                | IrInstruction::ShortCircuit { rhs, .. } => {
                     self.fold_instructions(rhs);
                     continue;
                 }
@@ -273,6 +274,20 @@ impl IrOptimizer {
                         collect_uses(then_body, used_vars);
                         collect_uses(else_body, used_vars);
                     }
+                    IrInstruction::Closure {
+                        captures,
+                        body,
+                        result,
+                        ..
+                    } => {
+                        used_vars.extend(captures.iter().map(|(_, src)| *src));
+                        used_vars.insert(*result);
+                        collect_uses(body, used_vars);
+                    }
+                    IrInstruction::Invoke { callee, args, .. } => {
+                        used_vars.insert(*callee);
+                        used_vars.extend(args);
+                    }
                     IrInstruction::Transform(call) => {
                         used_vars.extend([call.source, call.result]);
                         used_vars.extend(call.seed);
@@ -376,6 +391,7 @@ impl IrOptimizer {
                         prune(then_body, used, level);
                         prune(else_body, used, level);
                     }
+                    IrInstruction::Closure { body, .. } => prune(body, used, level),
                     IrInstruction::Transform(call) => prune(&mut call.body, used, level),
                     IrInstruction::ShortCircuit { rhs, .. } => prune(rhs, used, level),
                     _ => {}
