@@ -68,6 +68,11 @@ fn check_isolation_before_generating_worker_calls() {
 fn preserve_routes_at_every_optimization_level() {
     for level in 0..=3 {
         let code = generate(include_str!("../../examples/backend/routes.kum"), level).unwrap();
-        assert_eq!(code.matches("router.add(").count(), 13);
+        let dynamic = code.matches("router.add(").count();
+        let literals = code.matches("router.add_literal_get(").count();
+        assert_eq!(dynamic + literals, 13);
+        assert_eq!(literals, 1);
+        assert!(code.contains(r#"router.add_literal_get("/hello/team", &kumir_команда());"#));
+        assert_eq!(code.matches("router.describe(").count(), 13);
     }
 }
