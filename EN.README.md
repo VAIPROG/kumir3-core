@@ -84,6 +84,8 @@ One detail worth remembering when solving problems is that `части.инде�
 
 A [named algorithm](examples/named_functions.kum) can initialize a local variable directly. With `пусть f := удвоить`, the signature comes from the algorithm declaration. Call `f(5)` or pass `f` to `map`.
 
+A [local function array](examples/function_tables.kum) holds closures with matching signatures. Select an entry with `пусть f := операции[i]` and call `f(10)`, or pass it directly to `map([1, 2], операции[0])`. Indices start at zero.
+
 [Function values](examples/function_values.kum) can cross algorithm boundaries in both engines. The experimental signature `(цел) -> цел` describes a function that takes one integer and returns an integer. This factory remembers its offset and prints `[4, 5]` when used with `map`.
 
 ```kumir

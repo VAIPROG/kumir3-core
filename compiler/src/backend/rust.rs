@@ -6,7 +6,7 @@
 //! Generates Rust code from IR and compiles via rustc.
 
 use super::Backend;
-use crate::typecheck::{TypeChecker, ValueTypes};
+use crate::typecheck::{TypeChecker, ValueTypes, function_table};
 use shared::codegen::ir::{
     BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule, IrType, LoopKind, VarId,
 };
@@ -61,6 +61,11 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
 // A single Rust type must represent different closures from the two arms
 // of a branch. Cloning the handle preserves its captured environment.
 fn rust_type(typ: &IrType) -> Result<String, String> {
+    if let IrType::Array(elem) = typ
+        && function_table(typ)
+    {
+        return Ok(format!("Vec<{}>", rust_type(elem)?));
+    }
     if let IrType::Function(params, result) = typ {
         let args = params
             .iter()
@@ -639,6 +644,7 @@ impl RustBackend {
                 // Function slots have no default. A result assigned on both
                 // sides of an if is initialized exactly once on each path.
                 let assigned = initialized.contains(dest)
+                    || function_table(typ)
                     || matches!(typ, IrType::Promise(_) | IrType::Function(..));
                 let mutable =
                     if writes.get(dest).copied().unwrap_or_default() > usize::from(assigned) {
@@ -1034,6 +1040,16 @@ impl RustBackend {
                     dest.0, op_str, operand.0
                 ));
             }
+            IrInstruction::ArrayLiteral { dest, elements }
+                if types.get(dest).is_some_and(function_table) =>
+            {
+                let values = elements
+                    .iter()
+                    .map(|id| format!("v{}.clone()", id.0))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                code.push_str(&format!("    let v{} = vec![{values}];\n", dest.0));
+            }
             IrInstruction::ArrayLiteral { dest, elements } => {
                 let values = elements
                     .iter()
@@ -1046,6 +1062,14 @@ impl RustBackend {
                 ));
             }
             IrInstruction::ArrayGet { dest, array, index } => {
+                if types.get(array).is_some_and(function_table) {
+                    let a = array.0;
+                    code.push_str(&format!(
+                        "    let v{} = v{a}[table_index(v{}, v{a}.len())].clone();\n",
+                        dest.0, index.0
+                    ));
+                    return Ok(());
+                }
                 if matches!(types.get(array), Some(IrType::Struct(_))) {
                     let expr = format!("read_key(&v{},Value::from(v{}.clone()))", array.0, index.0);
                     return bind_result(code, *dest, types, "словарь", &expr);
@@ -1063,6 +1087,14 @@ impl RustBackend {
                 indices,
                 value,
             } => {
+                if types.get(array).is_some_and(function_table) {
+                    let a = array.0;
+                    code.push_str(&format!(
+                        "    {{ let i = table_index(v{}, v{a}.len()); v{a}[i] = v{}.clone(); }}\n",
+                        indices[0].0, value.0
+                    ));
+                    return Ok(());
+                }
                 let path = indices
                     .iter()
                     .map(|v| format!("v{}", v.0))
@@ -1092,7 +1124,14 @@ impl RustBackend {
             } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
-                if func_name.starts_with("$http.") {
+                if func_name == "@core::len"
+                    && let [table] = args.as_slice()
+                    && types.get(table).is_some_and(function_table)
+                {
+                    if let Some(d) = dest {
+                        code.push_str(&format!("    let v{} = v{}.len() as i64;\n", d.0, table.0));
+                    }
+                } else if func_name.starts_with("$http.") {
                     let d = dest.ok_or("У HTTP-выражения нет результата")?;
                     let (status, strings) =
                         if matches!(func_name.as_str(), "$http.json" | "$http.reply") {
