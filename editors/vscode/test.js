@@ -72,6 +72,29 @@ test(
       init.capabilities.signatureHelpProvider.triggerCharacters,
       ['(', ','],
     )
+    const factory =
+      'алг (цел) -> (лит) -> цел выбрать(лог флаг, (цел, цел) -> цел f)'
+    const source = factory + ' | подпись\r\nнач\r\nкон\r\n'
+    assert.ok((await labels(source + '§')).includes('выбрать'))
+    const definition = await query('definition', source + 'выб§рать()')
+    assert.equal(definition.range.start.character, factory.indexOf('выбрать'))
+    const info = await query('signatureHelp', source + 'выбрать(да, §')
+    assert.equal(info.signatures[0].label, factory)
+    assert.equal(info.activeParameter, 1)
+    assert.deepEqual(
+      info.signatures[0].parameters.map((p) => p.label),
+      ['лог флаг', '(цел, цел) -> цел f'],
+    )
+    assert.equal(
+      await query('signatureHelp', factory.replace('лог', '§лог')),
+      null,
+    )
+    const postfix = 'alg async apply(f: (int, int) -> int, x: int): int\n'
+    const applied = await query('signatureHelp', postfix + 'apply(sum, §')
+    assert.equal(applied.activeParameter, 1)
+    assert.equal(applied.signatures[0].parameters[1].label, 'x: int')
+    assert.equal(await query('signatureHelp', 'выбрать(да, §'), null)
+    assert.ok(!(await labels('алг (цел число)\n§')).includes('число'))
     const core = await labels('| использовать сеть\n§')
     assert.ok(core.includes('abs') && core.includes('отобразить'))
     assert.ok(!core.includes('json_int'))

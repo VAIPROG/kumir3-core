@@ -7,6 +7,7 @@ const {
 } = require('vscode-languageserver/node')
 const { TextDocument } = require('vscode-languageserver-textdocument')
 const stdlib = require('./stdlib')
+const declaration = require('./declaration')
 const words = require('./dist/words.json')
 const connection = createConnection(process.stdin, process.stdout)
 const docs = new TextDocuments(TextDocument)
@@ -65,7 +66,8 @@ function analyze(doc) {
   // JS indices and LSP positions both count UTF-16 units.
   const tokens =
     /"""[\s\S]*?(?:"""|$)|"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|(?:\|(?!>)|\/\/)[^\r\n]*|[\p{L}_][\p{L}\d_]*|[,()[\]{}]/gu
-  let declaration = false
+  const local = new Map()
+  const parameterLists = new Set()
   for (const { 0: t, index: i } of text.matchAll(tokens)) {
     if (t.startsWith('|') || t.startsWith('//')) {
       ignored.push([i, i + t.length])
@@ -84,7 +86,10 @@ function analyze(doc) {
     if ('()[]{},'.includes(t)) {
       const prev = identifiers.at(-1)
       const name =
-        t === '(' && prev && !text.slice(prev.i + prev.name.length, i).trim()
+        t === '(' &&
+        !parameterLists.has(i) &&
+        prev &&
+        !text.slice(prev.i + prev.name.length, i).trim()
           ? prev.name
           : undefined
       events.push({ i, t, name, namespace: prev?.namespace })
@@ -96,33 +101,32 @@ function analyze(doc) {
       else error(i, 'Лишняя скобка ' + t)
     } else {
       identifiers.push({ name: t, i, namespace: qualifier(text, i) })
-      if (words[t] === 'Alg') {
-        declaration = true
-        continue
-      }
-      if (declaration && words[t]?.endsWith?.('Type')) continue
-      if (declaration && !Object.hasOwn(words, t)) {
-        const selectionRange = range(i, t.length)
-        const signature = text
-          .slice(
-            text.lastIndexOf('\n', i) + 1,
-            text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i),
-          )
-          .trim()
-        symbols.push({
-          name: t,
-          detail: signature,
-          kind: SymbolKind.Function,
-          range: selectionRange,
-          selectionRange,
-        })
-      }
+      if (words[t] !== 'Alg') continue
+      const end = text.indexOf('\n', i)
+      const header = declaration(
+        text.slice(i, end < 0 ? text.length : end),
+        tokens,
+        words,
+      )
+      if (!header) continue
+      const { label, index, detail, params, open } = header
+      const selectionRange = range(i + index, label.length)
+      symbols.push({
+        name: label,
+        detail,
+        kind: SymbolKind.Function,
+        range: selectionRange,
+        selectionRange,
+      })
+      if (open !== undefined) parameterLists.add(i + open)
+      if (!local.has(label)) local.set(label, [])
+      local.get(label).push({ label: detail, params })
     }
-    declaration = false
   }
   for (const { i, close } of stack) error(i, 'Ожидается ' + close)
   index.set(doc.uri, {
     symbols,
+    local,
     identifiers,
     events,
     ignored,
