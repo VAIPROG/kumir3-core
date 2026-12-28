@@ -769,6 +769,15 @@ fn test_coalesce_with_regular_value() {
 }
 
 #[test]
+fn named_function_binding_and_shadowing() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/named_functions.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "25\n[2, 4, 6]\n7");
+}
+
+#[test]
 fn typed_functions_return_capture_and_select_named_algorithms() {
     let mut interpreter = Interpreter::new();
     interpreter
@@ -1465,4 +1474,15 @@ fn callback_factory_runs_once() {
         .run(include_str!("../../../examples/callback_factory.kum"))
         .unwrap();
     assert_eq!(interpreter.get_output().trim_end(), "создано\n[3, 4, 5]");
+}
+
+#[test]
+fn named_function_reassignment_checks_signature() {
+    let source = include_str!("../../../examples/named_functions.kum")
+        .replace("f := квадрат", "f := (x, y) => x + y");
+    let error = Interpreter::new().run(&source).unwrap_err();
+    assert!(
+        error.to_string().contains("Несоответствие типов"),
+        "{error}"
+    );
 }

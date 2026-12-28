@@ -82,6 +82,8 @@ One detail worth remembering when solving problems is that `части.инде�
 вывод fold(scores, 0, (total, x) => total + x)
 ```
 
+A [named algorithm](examples/named_functions.kum) can initialize a local variable directly. With `пусть f := удвоить`, the signature comes from the algorithm declaration. Call `f(5)` or pass `f` to `map`.
+
 [Function values](examples/function_values.kum) can cross algorithm boundaries in both engines. The experimental signature `(цел) -> цел` describes a function that takes one integer and returns an integer. This factory remembers its offset and prints `[4, 5]` when used with `map`.
 
 ```kumir

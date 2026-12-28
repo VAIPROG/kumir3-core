@@ -176,12 +176,23 @@ impl ExprEvaluator {
         expected: Option<&TypeKind>,
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
-        if matches!(expected, Some(TypeKind::Function { .. }))
-            && let Expr::Variable(name) = expr
+        if matches!(expected, Some(TypeKind::Function { .. })) {
+            return Self::eval_function_value(expr, env, false);
+        }
+        Self::evaluate(expr, env)
+    }
+
+    pub(crate) fn eval_function_value(
+        expr: &Expr,
+        env: &mut Environment,
+        infer_signature: bool,
+    ) -> RuntimeResult<Value> {
+        if let Expr::Variable(name) = expr
             && !env.has_variable(name)
             && let Ok(alg) = env.get_algorithm(name)
         {
             if alg.effects.is_async
+                || (infer_signature && alg.params.iter().any(|p| p.type_kind.is_none()))
                 || alg.return_type.is_none()
                 || alg.params.iter().any(|p| writes_back(&p.mode))
             {
@@ -216,7 +227,10 @@ impl ExprEvaluator {
 
     /// Check callable signatures when crossing a typed algorithm boundary.
     /// Preserve the concrete signature for later calls of an unannotated lambda.
-    fn bind_function(mut value: Value, expected: Option<&TypeKind>) -> RuntimeResult<Value> {
+    pub(crate) fn bind_function(
+        mut value: Value,
+        expected: Option<&TypeKind>,
+    ) -> RuntimeResult<Value> {
         let Some(ty @ TypeKind::Function { params, result }) = expected else {
             return Ok(value);
         };
