@@ -556,6 +556,28 @@ mod tests {
     }
 
     #[test]
+    fn template_limit_counts_rendered_utf8_bytes_and_falls_back_to_worker() {
+        let mut router = super::Router::default();
+        router.add_template_get("/x", "ё", "!", |_, _| Ok("worker".into()));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        for (n, inline) in [(4093, true), (4094, false)] {
+            let param = "a".repeat(n);
+            let request = Ok(["GET".into(), format!("/x/{param}?ignored"), String::new()]);
+            let reply = runtime.block_on(router.dispatch(request, vec![])).unwrap();
+            assert_eq!(
+                reply.body,
+                if inline {
+                    format!("ё{param}!")
+                } else {
+                    "worker".into()
+                }
+            );
+        }
+    }
+
+    #[test]
     fn validate_routes_before_execution() {
         let example = include_str!("../../../../examples/backend/routes.kum");
         assert!(crate::parser::parse(example).is_ok());
