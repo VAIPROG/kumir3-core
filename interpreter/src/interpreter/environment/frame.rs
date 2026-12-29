@@ -63,6 +63,16 @@ impl CallFrame {
         }
     }
 
+    pub(super) fn current_scope(&mut self) -> &mut Scope {
+        self.scopes
+            .last_mut()
+            .expect("frame has at least one scope")
+    }
+
+    pub(super) fn scope_for(&self, name: &str) -> Option<&Scope> {
+        self.scopes.iter().rev().find(|scope| scope.contains(name))
+    }
+
     /// Defines a variable in the innermost (current) scope.
     pub(crate) fn define(&mut self, name: String, value: Value) {
         self.scopes

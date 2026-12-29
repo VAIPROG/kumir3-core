@@ -216,10 +216,15 @@ impl Executor {
         // и терялся: объявление всегда заводило обычную переменную, поэтому
         // константу можно было молча переприсвоить. Отказ на присваивание в
         // `Environment::set_variable` был написан, но проверять ему было нечего.
-        let define = if modifiers.constant {
-            Environment::define_local_const
-        } else {
-            Environment::define_local
+        let input = shared::iostream::scalar::scalar_reader(type_spec);
+        let define = |env: &mut Environment, name: String, value: Value| {
+            if modifiers.constant {
+                env.define_local_const(name, value);
+            } else if let Some(read) = input {
+                env.define_scalar(name, value, read);
+            } else {
+                env.define_local(name, value);
+            }
         };
 
         // If init is present and only one variable, use it.

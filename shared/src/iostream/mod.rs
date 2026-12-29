@@ -3,6 +3,8 @@
 
 //! Buffered I/O streams with support for formatted output and input parsing.
 
+pub mod scalar;
+
 use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
