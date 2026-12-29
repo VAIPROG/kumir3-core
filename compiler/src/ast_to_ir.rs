@@ -438,6 +438,10 @@ impl AstToIr {
             );
             dest
         });
+        if let Some((target, args)) = self.objects.parent_calls.get(&func.name).cloned() {
+            let block = func.entry_block;
+            self.call_member(self.var_map[objects::THIS], target, &args, &mut func, block)?;
+        }
         // Конвертируем тело алгоритма
         if let Some(body) = &alg.body {
             let entry_block = func.entry_block;

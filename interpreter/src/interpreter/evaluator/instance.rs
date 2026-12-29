@@ -18,7 +18,8 @@ impl ExprEvaluator {
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
         // Get class definition.
-        let class = env.get_class(class_name)?.clone();
+        let class = env.get_class(class_name)?;
+        let kind = class.kind;
 
         // [KITE 11] Cannot instantiate abstract class.
         if class.is_abstract {
@@ -31,24 +32,30 @@ impl ExprEvaluator {
             ));
         }
 
-        let mut lineage = vec![&class];
-        while let Some(parent) = lineage.last().unwrap().parent.as_deref() {
-            if lineage.iter().any(|c| c.name.as_ref() == parent) {
-                return Err(RuntimeError::user_exception("Цикл наследования"));
+        // Share declarations, never field values. Each instance evaluates its
+        // initializers exactly once, before any constructor frame is entered.
+        let (fields_in_order, constructors) = if let Some(members) = env.resolved.get(class_name) {
+            (members.fields.clone(), members.constructors.clone())
+        } else {
+            // A class loaded separately may have no program layout.
+            let mut lineage = vec![class];
+            while let Some(parent) = lineage.last().unwrap().parent.as_deref() {
+                if lineage.iter().any(|c| c.name.as_ref() == parent) {
+                    return Err(RuntimeError::user_exception("Цикл наследования"));
+                }
+                lineage.push(env.get_class(parent)?);
             }
-            lineage.push(env.get_class(parent)?);
-        }
-        let fields_in_order: Vec<_> = lineage
-            .iter()
-            .rev()
-            .flat_map(|c| c.fields.iter().filter(|f| !f.is_static).cloned())
-            .collect();
-        let owner = lineage
-            .iter()
-            .find(|c| !c.constructors.is_empty())
-            .map(|c| (*c).clone());
+            let fields = lineage
+                .iter()
+                .rev()
+                .flat_map(|c| c.fields.iter().filter(|f| !f.is_static).cloned())
+                .collect();
+            let ctors = shared::oop::constructor_chains(&lineage)
+                .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
+            (fields, ctors.into())
+        };
         let mut fields = BTreeMap::new();
-        for field in &fields_in_order {
+        for field in fields_in_order.iter() {
             let value = if let Some(default) = &field.default {
                 Self::evaluate(default, env)?
             } else {
@@ -56,81 +63,34 @@ impl ExprEvaluator {
             };
             fields.insert(field.name.to_string(), Self::fit_field(value, field)?);
         }
-        if let Some(class) = owner {
-            // Find suitable constructor by argument count.
-            let constructor = class
-                .constructors
+        if let Some(first) = constructors.first() {
+            let chain = constructors
                 .iter()
-                .find(|c| c.algorithm.params.len() == args.len())
+                .find(|c| c[0].1.algorithm.params.len() == args.len())
                 .ok_or_else(|| {
                     RuntimeError::argument_count(
-                        &format!("{}::конструктор", class_name),
-                        class.constructors[0].algorithm.params.len(),
+                        &format!("{class_name}::конструктор"),
+                        first[0].1.algorithm.params.len(),
                         args.len(),
                     )
-                })?
-                .clone();
-
-            Self::check_visibility(
-                &class.name,
-                shared::oop::Member::Constructor,
-                constructor.visibility,
-                env,
-            )?;
-            // Create object [KITE 11: stable type_id from registry].
+                })?;
             let obj = Value::Object {
                 type_id: env.class_type_id(class_name),
-                fields: fields.clone(),
+                fields,
             };
-
-            // [KITE 4] Arguments in caller frame, before constructor frame.
-            let mut bound: Vec<(String, Value)> =
-                Vec::with_capacity(constructor.algorithm.params.len());
-            for (i, param) in constructor.algorithm.params.iter().enumerate() {
-                let value = Self::evaluate(&args[i], env)?;
-                bound.push((param.name.to_string(), value));
-            }
-
-            // Call constructor.
-            env.push_method_frame(format!("{}::конструктор", class_name), obj.clone())?;
-            env.set_current_defining_class(class.name.as_ref());
-            for (name, value) in bound {
-                env.define_local(name, value);
-            }
-
-            // Execute constructor body. Constructor body error = `new` error
-            // (cannot be silently ignored—otherwise object is "half-constructed").
-            // Always pop frame.
-            let result = super::super::executor::Executor::execute_stmts(
-                constructor.algorithm.body.as_deref().unwrap_or(&[]),
-                env,
-            );
-
-            // Get updated object (before popping frame—`this` lives in frame).
-            let updated_obj = env.get_this().cloned().unwrap_or(obj);
-            env.pop_frame();
-
-            match result {
-                Ok(_) => {}
-                // [KITE-0002] `?` operator in constructor body: early return
-                // of the constructor (value becomes the constructed object).
-                Err(e) if e.is_propagation() => {}
-                Err(e) => return Err(e),
-            }
-
-            return Ok(updated_obj);
+            return Self::construct(chain, args, obj, env);
         }
 
         if !args.is_empty() {
-            let count = if class.kind == shared::types::ClassKind::Struct {
-                class.fields.len()
+            let count = if kind == shared::types::ClassKind::Struct {
+                fields_in_order.len()
             } else {
                 0
             };
             if args.len() != count {
                 return Err(RuntimeError::argument_count(class_name, count, args.len()));
             }
-            for (field, arg) in class.fields.iter().zip(args) {
+            for (field, arg) in fields_in_order.iter().zip(args) {
                 fields.insert(
                     field.name.to_string(),
                     Self::fit_field(Self::evaluate(arg, env)?, field)?,
@@ -142,6 +102,61 @@ impl ExprEvaluator {
             type_id: env.class_type_id(class_name),
             fields,
         })
+    }
+
+    fn construct(
+        chain: &[(String, shared::types::Constructor)],
+        args: &[Expr],
+        object: Value,
+        env: &mut Environment,
+    ) -> RuntimeResult<Value> {
+        let depth = env.call_depth();
+        let result = (|| {
+            let mut receiver = Some(object);
+            let mut inputs = args;
+            // Evaluate arguments in the caller before transferring its receiver.
+            for (owner, ctor) in chain {
+                Self::check_visibility(
+                    owner,
+                    shared::oop::Member::Constructor,
+                    ctor.visibility,
+                    env,
+                )?;
+                let values = inputs
+                    .iter()
+                    .map(|e| Self::evaluate(e, env))
+                    .collect::<RuntimeResult<Vec<_>>>()?;
+                let this = receiver
+                    .take()
+                    .or_else(|| env.current_frame_mut()?.this.take())
+                    .ok_or_else(|| RuntimeError::user_exception("Нет объекта конструктора"))?;
+                env.push_method_frame(format!("{owner}::конструктор"), this)?;
+                env.set_current_defining_class(owner);
+                for (param, value) in ctor.algorithm.params.iter().zip(values) {
+                    env.define_local(param.name.to_string(), value);
+                }
+                inputs = ctor.super_call.as_deref().unwrap_or_default();
+            }
+            // Run bodies from the oldest ancestor back down to the entry.
+            for (_, ctor) in chain.iter().rev() {
+                if let Some(updated) = receiver.take() {
+                    env.current_frame_mut().expect("constructor frame").this = Some(updated);
+                }
+                let body = ctor.algorithm.body.as_deref().unwrap_or_default();
+                if let Err(e) = super::super::executor::Executor::execute_stmts(body, env)
+                    && !e.is_propagation()
+                {
+                    return Err(e);
+                }
+                receiver = env.pop_frame().and_then(|frame| frame.this);
+            }
+            receiver.ok_or_else(|| RuntimeError::user_exception("Нет объекта конструктора"))
+        })();
+        // A failing argument or body must not leave a partially built object.
+        while env.call_depth() > depth {
+            env.pop_frame();
+        }
+        result
     }
 
     // =============================================================================

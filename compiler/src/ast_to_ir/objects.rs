@@ -13,6 +13,7 @@ pub(super) struct Objects {
     pub slots: HashMap<VarId, String>,
     pub owners: HashMap<String, String>,
     pub owner: Option<String>,
+    pub parent_calls: HashMap<String, (String, Vec<Expr>)>,
 }
 
 pub(super) fn static_name(owner: &str, kind: &str, name: &str) -> String {
@@ -32,6 +33,7 @@ impl Objects {
     ) -> Result<Vec<Algorithm>, String> {
         self.layouts = shared::oop::resolve(program)?;
         self.owners.clear();
+        self.parent_calls.clear();
         let mut algorithms = vec![];
         for (index, (name, layout)) in self.layouts.iter().enumerate() {
             module.structs.insert(
@@ -100,11 +102,21 @@ impl Objects {
                 .enumerate()
                 .filter(|(_, (_, m))| !m.is_abstract)
                 .map(|(i, (owner, m))| (owner, &m.algorithm, symbol(name, "method", i)));
-            let constructors = layout
-                .constructors
-                .iter()
-                .enumerate()
-                .map(|(i, (owner, c))| (owner, &c.algorithm, symbol(name, "init", i)));
+            let mut constructors = vec![];
+            for (i, chain) in layout.constructors.iter().enumerate() {
+                let mut id = symbol(name, "init", i);
+                for (depth, (owner, ctor)) in chain.iter().enumerate() {
+                    let next = symbol(name, &format!("init_{i}_parent"), depth);
+                    if depth + 1 < chain.len()
+                        && let Some(args) = &ctor.super_call
+                    {
+                        self.parent_calls
+                            .insert(id.clone(), (next.clone(), args.clone()));
+                    }
+                    constructors.push((owner, &ctor.algorithm, id));
+                    id = next;
+                }
+            }
             for (owner, alg, id) in methods.chain(constructors) {
                 module.dispatch.receivers.insert(id.clone());
                 let mut alg = alg.clone();
@@ -248,7 +260,7 @@ impl AstToIr {
         let constructor = layout
             .constructors
             .iter()
-            .position(|(_, c)| c.algorithm.params.len() == args.len());
+            .position(|chain| chain[0].1.algorithm.params.len() == args.len());
         let positional = layout.constructors.is_empty()
             && layout.kind == ClassKind::Struct
             && !args.is_empty()
@@ -262,7 +274,7 @@ impl AstToIr {
             ));
         }
         if let Some(index) = constructor {
-            let (owner, ctor) = &layout.constructors[index];
+            let (owner, ctor) = &layout.constructors[index][0];
             self.objects
                 .check_visibility(owner, Member::Constructor, ctor.visibility)?;
         }
@@ -361,13 +373,18 @@ impl AstToIr {
         block: BlockId,
     ) -> Result<VarId, String> {
         let receiver = self.alloc_var();
-        func.push_to_block(
-            block,
-            IrInstruction::Load {
-                dest: receiver,
-                src: object,
-            },
-        );
+        let parent_call = self
+            .objects
+            .parent_calls
+            .get(&func.name)
+            .is_some_and(|(callee, _)| callee == &target);
+        let load = IrInstruction::Load {
+            dest: receiver,
+            src: object,
+        };
+        if !parent_call {
+            func.push_to_block(block, load.clone());
+        }
         let mut inputs = vec![receiver];
         for (i, arg) in args.iter().enumerate() {
             let src = self.convert_expr(arg, func, block)?;
@@ -385,6 +402,10 @@ impl AstToIr {
             } else {
                 inputs.push(src);
             }
+        }
+        // A parent constructor receives this after argument side effects.
+        if parent_call {
+            func.push_to_block(block, load);
         }
         let mut write_back = vec![object];
         for &index in self.outputs[&target].iter().skip(1) {

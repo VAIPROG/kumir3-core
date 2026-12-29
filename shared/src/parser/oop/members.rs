@@ -45,14 +45,11 @@ impl Parser {
 
         // Optional parent constructor call: предок(args)
         let super_call = if self.match_token(&Token::Super) {
-            if self.match_token(&Token::LParen) {
-                let args = self.parse_args()?;
-                self.expect(&Token::RParen, ")")?;
-                self.skip_newlines();
-                Some(args)
-            } else {
-                None
-            }
+            self.expect(&Token::LParen, "(")?;
+            let args = self.parse_args()?;
+            self.expect(&Token::RParen, ")")?;
+            self.skip_newlines();
+            Some(args)
         } else {
             None
         };
