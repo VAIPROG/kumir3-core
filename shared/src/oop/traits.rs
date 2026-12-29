@@ -138,7 +138,11 @@ impl<'a> Traits<'a> {
             }
             if !layout.abstract_class {
                 for (t, _, item) in items {
-                    if !selected.is_some_and(|m| conforms(m, &item.signature)) {
+                    if let Some(m) = selected.filter(|m| conforms(m, &item.signature)) {
+                        if let Some(op) = super::Operator::resolve(t, m)? {
+                            layout.operators.push(op);
+                        }
+                    } else {
                         return Err(format!(
                             "Класс '{class}' должен реализовать метод '{name}' типажа '{t}' с указанной сигнатурой"
                         ));

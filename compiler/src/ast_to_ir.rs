@@ -1561,6 +1561,58 @@ impl AstToIr {
 
             Expr::BinaryOp(left, op, right) => {
                 let left_var = self.convert_expr(left, func, block_id)?;
+                if let Some(class) = self.objects.slots.get(&left_var)
+                    && let Some(layout) = self.objects.layouts.get(class)
+                    && let Some(overload) = shared::oop::Operator::lookup(&layout.operators, op)
+                {
+                    let target = self.method_target(class, overload.method, false)?;
+                    // Method writeback belongs to a private slot, never to the left operand.
+                    let typ = self.signatures[&target].0[0].clone();
+                    let receiver = self.alloc_var();
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::Alloc {
+                            dest: receiver,
+                            typ,
+                        },
+                    );
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::Store {
+                            dest: receiver,
+                            src: left_var,
+                        },
+                    );
+                    let result = self.call_member(
+                        receiver,
+                        target,
+                        std::slice::from_ref(right.as_ref()),
+                        func,
+                        block_id,
+                    )?;
+                    if !overload.comparison() {
+                        return Ok(result);
+                    }
+                    let zero = self.alloc_var();
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::LoadConst {
+                            dest: zero,
+                            value: IrValue::Int(0),
+                        },
+                    );
+                    let dest = self.alloc_var();
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::BinaryOp {
+                            dest,
+                            op: self.convert_binary_op_token(op)?,
+                            left: result,
+                            right: zero,
+                        },
+                    );
+                    return Ok(dest);
+                }
                 let op = self.convert_binary_op_token(op)?;
                 let start = func.blocks[block_id.0 as usize].instructions.len();
                 let right_var = self.convert_expr(right, func, block_id)?;

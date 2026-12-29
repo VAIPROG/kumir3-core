@@ -1725,3 +1725,21 @@ fn kite11_properties_repl() {
     repl.run_interactive("вывод фигура.объём\n").unwrap();
     assert_eq!(repl.get_output().trim_end(), "8\n27");
 }
+
+#[test]
+fn kite11_operators() {
+    let source = include_str!("../../../examples/operators.kum");
+    let mut interpreter = Interpreter::new();
+    interpreter.run(source).unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "19 5 1.5\nда да нет\nда да да"
+    );
+    for invalid in [
+        source.replace("цел сравнить", "лог сравнить"),
+        source.replace("цел множитель", "рез цел множитель"),
+        source.replace("малая + большая * 2", "малая + 2"),
+    ] {
+        assert!(Interpreter::new().run(&invalid).is_err());
+    }
+}
