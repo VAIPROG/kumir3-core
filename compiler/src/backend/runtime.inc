@@ -120,6 +120,24 @@ pub fn library_call(symbol: &str, args: &[Value]) -> Value {
     })
 }
 
+pub fn present_value(value: Value) -> Option<Value> {
+    match value {
+        Value::Null => None,
+        Value::Option(item) => *item,
+        other => Some(other),
+    }
+}
+
+pub fn safe_field(value: Value, field: &str) -> Value {
+    match (value, field) {
+        (Value::Pair(a, _) | Value::Triple(a, _, _), "первый" | "first" | "a") => *a,
+        (Value::Pair(_, b) | Value::Triple(_, b, _), "второй" | "second" | "b") => *b,
+        (Value::Triple(_, _, c), "третий" | "third" | "c") => *c,
+        (object, _) => object.get_by_key(&Value::from(field)).cloned()
+            .unwrap_or_else(|| library_error(field, "Нет поля")),
+    }
+}
+
 pub fn read_key(value:&Value, key:Value)->Value{
     if let (Value::Array(_),Some(i))=(value,key.as_int()){return table_read(value,i)}
     value.get_by_key(&key).unwrap_or_else(||library_error("словарь","Ключ не найден")).clone()

@@ -235,9 +235,23 @@ pub struct TableCall {
     pub result: VarId,
 }
 
+/// KITE 13 §§3.10–11. Operands inside the guard are evaluated lazily.
+#[derive(Debug, Clone)]
+pub enum Guard {
+    Fallback(VarId),
+    Field(String),
+    Method { name: String, args: Vec<VarId> },
+}
+
 /// Инструкция IR (SSA-подобная форма)
 #[derive(Debug, Clone)]
 pub enum IrInstruction {
+    Guarded {
+        dest: VarId,
+        left: VarId,
+        body: Vec<IrInstruction>,
+        guard: Guard,
+    },
     /// A callable value. Each capture pairs a private body slot with its source.
     Closure {
         dest: VarId,
@@ -488,6 +502,8 @@ pub struct IrFunction {
     pub return_type: IrType,
     pub blocks: Vec<BasicBlock>,
     pub locals: HashMap<String, (VarId, IrType)>,
+    /// Function-local IDs referring to program storage, independent of name shadowing.
+    pub global_slots: HashMap<VarId, String>,
     /// Входной блок
     pub entry_block: BlockId,
 }
@@ -502,6 +518,7 @@ impl IrFunction {
             return_type,
             blocks: vec![entry],
             locals: HashMap::new(),
+            global_slots: HashMap::new(),
             entry_block: BlockId(0),
         }
     }

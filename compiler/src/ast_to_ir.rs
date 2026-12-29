@@ -7,11 +7,38 @@
 //! for further compilation.
 
 use shared::codegen::ir::{
-    BinaryOp, BlockId, BranchResult, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue,
-    LoopKind, UnaryOp, VarId,
+    BinaryOp, BlockId, BranchResult, FuncId, Guard, IrFunction, IrInstruction, IrModule, IrType,
+    IrValue, LoopKind, UnaryOp, VarId,
 };
 use shared::types::{Algorithm, Expr, ParamMode, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
+
+pub(crate) fn method_symbol(method: &str) -> Option<&'static str> {
+    Some(match shared::collections::canonical(method) {
+        "длина" | "length" | "len" => "@core::len",
+        "размер" | "size" => "@core::array_len",
+        "верхний_регистр" | "to_upper" | "upper" => "@core::upper",
+        "нижний_регистр" | "to_lower" | "lower" => "@core::lower",
+        "обрезать" | "trim" => "@core::trim",
+        "заменить" | "replace" => "@core::replace",
+        "разделить" | "split" => "@core::split",
+        "starts_with" => "@core::starts_with",
+        "ends_with" => "@core::ends_with",
+        "contains" => "@core::contains",
+        "empty" => "@core::empty",
+        "first" => "@core::first",
+        "last" => "@core::last",
+        "sum" => "@core::sum",
+        "sort" => "@core::sort",
+        "unique" => "@core::unique",
+        "occurrences" => "@core::occurrences",
+        "avg" => "@core::avg",
+        "reverse" => "@core::reverse",
+        "index_of" => "@core::index_of",
+        "соединить" | "join" => "@core::join",
+        _ => return None,
+    })
+}
 
 // Only direct algorithm parameters and results accept a table of callbacks.
 fn signature_type(kind: &TypeKind) -> Result<IrType, String> {
@@ -38,6 +65,13 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
                 );
             }
             IrType::Array(Box::new(ty))
+        }
+        TypeKind::Option(inner) => {
+            let ty = scalar_type(inner)?;
+            if matches!(ty, IrType::Function(..)) {
+                return Err("Опции функций пока не поддерживаются".into());
+            }
+            IrType::Option(Box::new(ty))
         }
         TypeKind::Bool => IrType::Bool,
         TypeKind::Char => IrType::Char,
@@ -123,6 +157,9 @@ impl AstToIr {
         }
     }
 
+    /// Internal name cannot collide with a source identifier.
+    pub(crate) const INIT: &str = "$globals";
+
     /// Конвертирует программу в IR модуль.
     pub fn convert(&mut self, program: &Program) -> Result<IrModule, String> {
         self.imports = crate::system::imports(program)?;
@@ -190,18 +227,76 @@ impl AstToIr {
             }
         }
 
+        // Evaluate initializers once, in source order, before entering main.
+        self.reset_frame();
+        let mut init = IrFunction::new(Self::INIT, vec![], IrType::Void);
+        let mut globals = Vec::new();
+        for stmt in &program.globals {
+            let Stmt::VarDecl {
+                names,
+                type_kind,
+                modifiers,
+                ..
+            } = stmt
+            else {
+                continue;
+            };
+            let typ = if *type_kind == TypeKind::Auto {
+                IrType::Unknown
+            } else {
+                scalar_type(type_kind)?
+            };
+            self.convert_stmt(stmt, &mut init, BlockId(0))?;
+            for name in names {
+                if module
+                    .globals
+                    .insert(name.clone(), (typ.clone(), None))
+                    .is_some()
+                {
+                    return Err(format!("Повторная глобальная переменная '{name}'"));
+                }
+                init.global_slots.insert(self.var_map[name], name.clone());
+                globals.push((name.clone(), typ.clone(), modifiers.constant));
+            }
+        }
+        if !globals.is_empty() {
+            module.add_function(init);
+        }
         for alg in program.algorithms.iter().chain(program.main.iter()) {
-            let func = self.convert_algorithm(alg)?;
+            let func = self.convert_algorithm(alg, &globals)?;
             module.add_function(func);
         }
-
+        // Auto globals need the result types of forward calls. Infer them
+        // after collecting all signatures, then give every alias the same type.
+        if globals.iter().any(|(_, ty, _)| *ty == IrType::Unknown) {
+            let init = &module.functions[Self::INIT];
+            let types = crate::typecheck::TypeChecker::new().value_types(&module, init)?;
+            for (id, name) in &init.global_slots {
+                let ty = &types[id];
+                if matches!(
+                    ty,
+                    IrType::Unknown | IrType::Promise(_) | IrType::Function(..)
+                ) {
+                    return Err(format!("Недопустимый тип глобальной переменной '{name}'"));
+                }
+                module.globals.get_mut(name).unwrap().0 = ty.clone();
+            }
+            for func in module.functions.values_mut() {
+                for instr in &mut func.blocks[0].instructions {
+                    if let IrInstruction::Alloc { dest, typ } = instr
+                        && let Some(name) = func.global_slots.get(dest)
+                    {
+                        *typ = module.globals[name].0.clone();
+                    }
+                }
+            }
+        }
         Ok(module)
     }
 
-    /// Конвертирует алгоритм в IR функцию.
-    fn convert_algorithm(&mut self, alg: &Algorithm) -> Result<IrFunction, String> {
-        self.route = !alg.attributes.is_empty();
-        // Сбрасываем состояние для новой функции
+    fn reset_frame(&mut self) {
+        self.result_slot = None;
+        self.route = false;
         self.var_map.clear();
         self.closures.clear();
         self.function_slots.clear();
@@ -210,7 +305,15 @@ impl AstToIr {
         self.constants.clear();
         self.var_counter = 0;
         self.block_counter = 0;
+    }
 
+    fn convert_algorithm(
+        &mut self,
+        alg: &Algorithm,
+        globals: &[(String, IrType, bool)],
+    ) -> Result<IrFunction, String> {
+        self.reset_frame();
+        self.route = !alg.attributes.is_empty();
         let (parameter_types, return_type) = &self.signatures[alg.name.as_ref()];
         let params = alg
             .params
@@ -240,6 +343,25 @@ impl AstToIr {
             let var_id = self.alloc_var();
             self.track_function(var_id, ty);
             self.var_map.insert(name.clone(), var_id);
+        }
+
+        for (name, typ, constant) in globals {
+            if self.var_map.contains_key(name) {
+                continue;
+            }
+            let dest = self.alloc_var();
+            self.var_map.insert(name.clone(), dest);
+            func.global_slots.insert(dest, name.clone());
+            if *constant {
+                self.constants.insert(dest);
+            }
+            func.push_to_block(
+                func.entry_block,
+                IrInstruction::Alloc {
+                    dest,
+                    typ: typ.clone(),
+                },
+            );
         }
 
         self.result_slot = (func.return_type != IrType::Void).then(|| {
@@ -609,8 +731,6 @@ impl AstToIr {
             } => {
                 for name in names {
                     let var = self.alloc_var();
-                    self.var_map.insert(name.clone(), var);
-
                     if matches!(type_kind, TypeKind::Function { .. }) {
                         if init.is_none() {
                             return Err(
@@ -627,6 +747,10 @@ impl AstToIr {
                         IrInstruction::Alloc {
                             dest: var,
                             typ: match type_kind {
+                                TypeKind::Auto if func.name == Self::INIT => IrType::Unknown,
+                                TypeKind::Any if matches!(init, Some(Expr::None)) => {
+                                    IrType::Unknown
+                                }
                                 TypeKind::Array(elem) if **elem == TypeKind::Auto => {
                                     IrType::Struct(crate::system::TABLE.into())
                                 }
@@ -651,6 +775,7 @@ impl AstToIr {
                             },
                         );
                     }
+                    self.var_map.insert(name.clone(), var);
                 }
             }
 
@@ -893,6 +1018,7 @@ impl AstToIr {
                 .iter()
                 .all(|e| matches!(e, Expr::Variable(_) | Expr::Literal(_)))
             && let Some(&slot) = self.var_map.get(name)
+            && !func.global_slots.contains_key(&slot)
             && !self.closures.contains_key(&slot)
         {
             return Ok(slot);
@@ -1580,35 +1706,9 @@ impl AstToIr {
                         write_back: vec![],
                         dest: Some(dest),
                         func: FuncId(
-                            match shared::collections::canonical(method.as_str()) {
-                                "длина" | "length" | "len" => "@core::len",
-                                "размер" | "size" => "@core::array_len",
-                                "верхний_регистр" | "to_upper" | "upper" => {
-                                    "@core::upper"
-                                }
-                                "нижний_регистр" | "to_lower" | "lower" => {
-                                    "@core::lower"
-                                }
-                                "обрезать" | "trim" => "@core::trim",
-                                "заменить" | "replace" => "@core::replace",
-                                "разделить" | "split" => "@core::split",
-                                "starts_with" => "@core::starts_with",
-                                "ends_with" => "@core::ends_with",
-                                "contains" => "@core::contains",
-                                "empty" => "@core::empty",
-                                "first" => "@core::first",
-                                "last" => "@core::last",
-                                "sum" => "@core::sum",
-                                "sort" => "@core::sort",
-                                "unique" => "@core::unique",
-                                "occurrences" => "@core::occurrences",
-                                "avg" => "@core::avg",
-                                "reverse" => "@core::reverse",
-                                "index_of" => "@core::index_of",
-                                "соединить" | "join" => "@core::join",
-                                _ => return Err(format!("Неизвестный метод: {method}")),
-                            }
-                            .into(),
+                            method_symbol(method)
+                                .ok_or_else(|| format!("Неизвестный метод: {method}"))?
+                                .into(),
                         ),
                         args: arg_vars,
                     },
@@ -1641,16 +1741,40 @@ impl AstToIr {
                 Ok(dest)
             }
 
-            // [KITE-0002] Compiler support for ?? is not yet implemented.
-            Expr::Coalesce(_, _) => {
-                Err("Оператор ?? пока не поддерживается компилятором".to_string())
+            Expr::Coalesce(object, _)
+            | Expr::SafeMethod { object, .. }
+            | Expr::SafeField { object, .. } => {
+                let left = self.convert_expr(object, func, block_id)?;
+                let start = func.blocks[block_id.0 as usize].instructions.len();
+                let guard = match expr {
+                    Expr::Coalesce(_, fallback) => {
+                        Guard::Fallback(self.convert_expr(fallback, func, block_id)?)
+                    }
+                    Expr::SafeField { field, .. } => Guard::Field(field.clone()),
+                    Expr::SafeMethod { method, args, .. } => Guard::Method {
+                        name: method.clone(),
+                        args: args
+                            .iter()
+                            .map(|arg| self.convert_expr(arg, func, block_id))
+                            .collect::<Result<_, _>>()?,
+                    },
+                    _ => unreachable!(),
+                };
+                let body = func.blocks[block_id.0 as usize]
+                    .instructions
+                    .split_off(start);
+                let dest = self.alloc_var();
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::Guarded {
+                        dest,
+                        left,
+                        body,
+                        guard,
+                    },
+                );
+                Ok(dest)
             }
-
-            // [KITE-0002] Safe navigation is not yet supported by the compiler backend.
-            Expr::SafeField { .. } | Expr::SafeMethod { .. } => Err(
-                "Оператор безопасной навигации (?.) пока не поддерживается компилятором"
-                    .to_string(),
-            ),
 
             // Non-escaping lambdas are handled by local_value and lower_transform.
             Expr::Lambda { .. } => Err("В этом контексте лямбда не поддерживается".to_string()),
