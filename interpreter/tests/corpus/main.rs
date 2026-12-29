@@ -212,12 +212,14 @@ fn run_case(
     };
 
     let timeout = Duration::from_millis(case.meta.timeout_ms.unwrap_or(exec::DEFAULT_TIMEOUT_MS));
-    let input = case.meta.input.clone().unwrap_or_default();
-    let input = if input.is_empty() {
-        String::new()
-    } else {
-        format!("{}\n", input.trim_end_matches('\n'))
-    };
+    // No directive means EOF. Each explicit input line, including an
+    // empty final line, needs its own terminator.
+    let input = case
+        .meta
+        .input
+        .as_ref()
+        .map(|text| format!("{text}\n"))
+        .unwrap_or_default();
 
     let outcome = match exec::run_program(binary, &source_path, &input, &case.meta.args, timeout) {
         Ok(o) => o,

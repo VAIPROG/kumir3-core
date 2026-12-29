@@ -8,6 +8,7 @@ use std::sync::{Arc, RwLock};
 use super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 use super::file_importer::FileImporter;
 use super::library_bridge::LibraryManager;
+use shared::iostream::scalar::{ScalarReader, scalar_reader};
 use shared::runtime::KumirRuntime;
 use shared::types::library::NativeFn;
 use shared::types::{
@@ -162,6 +163,37 @@ impl Environment {
         } else {
             self.globals.define(name, value);
         }
+    }
+
+    pub(crate) fn define_scalar(&mut self, name: String, value: Value, read: ScalarReader) {
+        let scope = self
+            .call_stack
+            .last_mut()
+            .map(CallFrame::current_scope)
+            .unwrap_or(&mut self.globals);
+        scope.define_scalar(name, value, read);
+    }
+
+    pub(crate) fn input_reader(&self, name: &str) -> RuntimeResult<ScalarReader> {
+        let target = self.resolve_write(name)?;
+        let scope = self
+            .call_stack
+            .last()
+            .and_then(|frame| frame.scope_for(&target))
+            .unwrap_or(&self.globals);
+        if scope.is_const(&target) {
+            return Err(RuntimeError::new(
+                format!("Нельзя изменить константу '{name}'"),
+                RuntimeErrorKind::Other,
+            ));
+        }
+        let reader = if scope.contains(&target) {
+            scope.input_reader(&target)
+        } else {
+            scalar_reader(&shared::types::TypeKind::Int64)
+        };
+        reader
+            .ok_or_else(|| RuntimeError::io_error("Ввод поддерживает только скалярные переменные"))
     }
 
     /// Определяет локальную константу — значение, которое нельзя изменить.

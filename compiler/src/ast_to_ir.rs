@@ -563,17 +563,6 @@ impl AstToIr {
             Stmt::Input(vars) => {
                 // Для каждой переменной генерируем вызов функции ввода
                 for var_name in vars {
-                    let input_var = self.alloc_var();
-                    func.push_to_block(
-                        block_id,
-                        IrInstruction::Call {
-                            write_back: vec![],
-                            dest: Some(input_var),
-                            func: FuncId("input".to_string()),
-                            args: vec![],
-                        },
-                    );
-
                     // Получаем или создаём переменную
                     let dest_var = if let Some(var) = self.writable(var_name)? {
                         var
@@ -589,6 +578,18 @@ impl AstToIr {
                         );
                         var
                     };
+
+                    let input_var = self.alloc_var();
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::Call {
+                            write_back: vec![],
+                            dest: Some(input_var),
+                            func: FuncId("input".to_string()),
+                            // Type witness only. Input never reads the previous value.
+                            args: vec![dest_var],
+                        },
+                    );
 
                     func.push_to_block(
                         block_id,

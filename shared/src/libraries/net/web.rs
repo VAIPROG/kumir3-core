@@ -21,6 +21,38 @@ pub struct Route {
     pub parameter: bool,
     pub body: bool,
     pub literal_get: Option<String>,
+    pub template_get: Option<(String, String)>,
+}
+
+// Accept only literal concatenation with a single path substitution.
+// No methods, context access, branches or repeated expansion on the I/O loop.
+fn template(expr: &Expr, parameter: &str) -> Option<(String, String)> {
+    fn collect(
+        expr: &Expr,
+        parameter: &str,
+        parts: &mut [String; 2],
+        slot: &mut usize,
+    ) -> Option<()> {
+        match expr {
+            Expr::BinaryOp(left, Token::Plus, right) => {
+                collect(left, parameter, parts, slot)?;
+                collect(right, parameter, parts, slot)?;
+            }
+            Expr::Variable(name) if *slot == 0 && name.as_str() == parameter => *slot = 1,
+            Expr::Literal(Value::String(text))
+                if parts[0].len() + parts[1].len() + text.len() < LITERAL_LIMIT =>
+            {
+                parts[*slot].push_str(text)
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+    let mut parts = [String::new(), String::new()];
+    let mut slot = 0;
+    collect(expr, parameter, &mut parts, &mut slot)?;
+    let [prefix, suffix] = parts;
+    (slot == 1).then_some((prefix, suffix))
 }
 
 fn safe(expr: &Expr, names: &HashSet<String>) -> bool {
@@ -203,7 +235,12 @@ impl Route {
             }
             _ => None,
         };
+        let template_get = match (method, param, alg.body.as_deref()) {
+            ("GET", Some(name), Some([Stmt::ResultAssign(expr)])) => template(expr, name),
+            _ => None,
+        };
         Ok(Self {
+            template_get,
             literal_get,
             method: method.into(),
             path: if param.is_some() {
@@ -229,8 +266,10 @@ struct Reply {
     json: bool,
 }
 
+type Callback = Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>;
 enum Handler {
-    Worker(Arc<dyn Fn(String, String) -> Result<String, String> + Send + Sync>),
+    Worker(Callback),
+    Template(String, String, Callback),
     Literal(String),
 }
 type Methods = HashMap<String, Handler>;
@@ -279,6 +318,19 @@ impl Router {
             .or_default()
             .insert(method.into(), Handler::Worker(Arc::new(handler)));
     }
+    pub fn add_template_get(
+        &mut self,
+        path: &str,
+        prefix: &str,
+        suffix: &str,
+        fallback: impl Fn(String, String) -> Result<String, String> + Send + Sync + 'static,
+    ) {
+        self.prefixes.entry(path.into()).or_default().insert(
+            "GET".into(),
+            Handler::Template(prefix.into(), suffix.into(), Arc::new(fallback)),
+        );
+    }
+
     pub fn add_literal_get(&mut self, path: &str, text: &str) {
         if text.len() > LITERAL_LIMIT {
             let text = text.to_owned();
@@ -352,7 +404,17 @@ impl Router {
                     ..Reply::default()
                 });
             }
-            Handler::Worker(handler) => Arc::clone(handler),
+            Handler::Template(prefix, suffix, _)
+                if prefix.len() + param.len() + suffix.len() <= LITERAL_LIMIT =>
+            {
+                return Ok(Reply {
+                    status: 200,
+                    head,
+                    body: [prefix.as_str(), param, suffix.as_str()].concat(),
+                    ..Reply::default()
+                });
+            }
+            Handler::Worker(handler) | Handler::Template(_, _, handler) => Arc::clone(handler),
         };
         let param = param.to_owned();
         let result = crate::runtime::parallel::dispatch(move || {
@@ -467,6 +529,51 @@ mod tests {
                 let route = super::Route::parse(&program.algorithms[0]).unwrap();
                 assert_eq!(route.literal_get.is_some(), expected && n == 2048);
             }
+        }
+    }
+
+    #[test]
+    fn template_requires_exactly_one_unmodified_parameter() {
+        for (expr, expected) in [
+            ("id", Some(("", ""))),
+            (r#""а" + ("б" + id) + "в""#, Some(("аб", "в"))),
+            (r#""constant""#, None),
+            ("id + id", None),
+            ("id.обрезать()", None),
+            (r#"http_reply(201, id)"#, None),
+        ] {
+            let source = format!(
+                "@get(\"/x/{{id}}\")\nалг лит тест(лит id)\nнач\nзнач := {expr}\nкон\nалг асинх главный\nнач\nкон\n"
+            );
+            let program = crate::parser::parse(&source).unwrap();
+            let route = super::Route::parse(&program.algorithms[0]).unwrap();
+            assert_eq!(
+                route.template_get,
+                expected.map(|(a, b)| (a.to_owned(), b.to_owned())),
+                "{expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn template_limit_counts_rendered_utf8_bytes_and_falls_back_to_worker() {
+        let mut router = super::Router::default();
+        router.add_template_get("/x", "ё", "!", |_, _| Ok("worker".into()));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        for (n, inline) in [(4093, true), (4094, false)] {
+            let param = "a".repeat(n);
+            let request = Ok(["GET".into(), format!("/x/{param}?ignored"), String::new()]);
+            let reply = runtime.block_on(router.dispatch(request, vec![])).unwrap();
+            assert_eq!(
+                reply.body,
+                if inline {
+                    format!("ё{param}!")
+                } else {
+                    "worker".into()
+                }
+            );
         }
     }
 

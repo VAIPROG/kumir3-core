@@ -226,6 +226,8 @@ def exercise_mode(command, enabled):
         if not enabled:
             return
         request("GET", "/hello/Astolfo?color=pink", "", 200, "Привет, Astolfo!")
+        for name in ("%2F%20", "a" * 4081, "z" * 4082):
+            request("GET", f"/hello/{name}?ignored=1", "", 200, f"Привет, {name}!")
         request("GET", "/hello/", "", 404, "")
         request("GET", "/hello/a/b", "", 404, "")
         request("GET", "/echo", "", 405, "", "OPTIONS, POST")

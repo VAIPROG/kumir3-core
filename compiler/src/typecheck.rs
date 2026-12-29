@@ -680,7 +680,15 @@ impl TypeChecker {
                                 "запустить требует вызов пользовательского алгоритма".into()
                             );
                         }
-                        "input" | "ввод" => IrType::Int,
+                        "input" | "ввод" => {
+                            let target = args.first().map(lookup).unwrap_or(IrType::Int);
+                            if !target.is_numeric()
+                                && !matches!(target, IrType::String | IrType::Bool | IrType::Char)
+                            {
+                                return Err("Ввод поддерживает только скалярные переменные".into());
+                            }
+                            target
+                        }
                         "print" | "вывод" | "assert" => IrType::Void,
                         name if name.starts_with('@') => crate::system::signature(
                             name,

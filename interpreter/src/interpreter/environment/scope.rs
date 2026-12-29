@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use shared::iostream::scalar::{ScalarReader, scalar_reader};
 use shared::types::Value;
 
 // =============================================================================
@@ -12,7 +13,9 @@ use shared::types::Value;
 #[derive(Debug, Clone)]
 pub struct Scope {
     /// Variables in this scope
-    variables: HashMap<String, Value>,
+    // Input follows the declaration even if a later assignment changes
+    // the dynamic value (for example, вещ x := 0 initially stores I64).
+    variables: HashMap<String, (Value, Option<ScalarReader>)>,
     /// Constants (immutable)
     constants: HashMap<String, Value>,
     /// [KITE 2 § 3.5] Имена, чьё значение перемещено (`перемещение x`).
@@ -37,7 +40,17 @@ impl Scope {
     /// Defines a variable in this scope.
     pub fn define(&mut self, name: String, value: Value) {
         self.moved.remove(&name);
-        self.variables.insert(name, value);
+        self.variables.insert(name, (value, None));
+    }
+
+    pub(super) fn define_scalar(&mut self, name: String, value: Value, read: ScalarReader) {
+        self.moved.remove(&name);
+        self.variables.insert(name, (value, Some(read)));
+    }
+
+    pub(super) fn input_reader(&self, name: &str) -> Option<ScalarReader> {
+        let (value, declared) = self.variables.get(name)?;
+        declared.or_else(|| scalar_reader(&value.type_kind()))
     }
 
     /// Defines a constant in this scope.
@@ -50,12 +63,13 @@ impl Scope {
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.variables
             .get(name)
+            .map(|(value, _)| value)
             .or_else(|| self.constants.get(name))
     }
 
     /// Looks up a mutable reference to a variable.
     pub fn get_mut(&mut self, name: &str) -> Option<&mut Value> {
-        self.variables.get_mut(name)
+        self.variables.get_mut(name).map(|(value, _)| value)
     }
 
     /// Присваивает значение существующей переменной этой области.
@@ -64,7 +78,7 @@ impl Scope {
     /// Присваивание снимает признак «перемещено»: имя снова получило значение,
     /// и читать его законно.
     pub fn assign(&mut self, name: &str, value: Value) -> bool {
-        if let Some(var) = self.variables.get_mut(name) {
+        if let Some(var) = self.get_mut(name) {
             *var = value;
             self.moved.remove(name);
             return true;
@@ -101,7 +115,7 @@ impl Scope {
         self.constants
             .iter()
             .map(|(n, v)| (n, v, true))
-            .chain(self.variables.iter().map(|(n, v)| (n, v, false)))
+            .chain(self.variables.iter().map(|(n, (v, _))| (n, v, false)))
     }
 
     /// Checks if a name is a constant.

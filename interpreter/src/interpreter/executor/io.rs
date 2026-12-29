@@ -1,10 +1,10 @@
 //! Input/output statement execution.
 
 use super::super::environment::Environment;
-use super::super::error::{ControlFlow, RuntimeError, RuntimeErrorKind, RuntimeResult};
+use super::super::error::{ControlFlow, RuntimeError, RuntimeResult};
 use super::super::evaluator::ExprEvaluator;
 use super::Executor;
-use shared::types::{Expr, Number, Value};
+use shared::types::{Expr, Value};
 use std::io::{self, BufRead, Write};
 
 impl Executor {
@@ -20,25 +20,8 @@ impl Executor {
         let mut handle = stdin.lock();
 
         for var in vars {
-            let mut input = String::new();
-            handle
-                .read_line(&mut input)
-                .map_err(|e| RuntimeError::io_error(format!("Ошибка ввода: {}", e)))?;
-            let input = input.trim();
-
-            // Auto-detect type from input.
-            let value = if let Ok(i) = input.parse::<i64>() {
-                Value::Number(Number::I64(i))
-            } else if let Ok(f) = input.parse::<f64>() {
-                Value::Number(Number::F64(f))
-            } else if input == "да" || input == "true" {
-                Value::Boolean(true)
-            } else if input == "нет" || input == "false" {
-                Value::Boolean(false)
-            } else {
-                Value::String(input.to_string())
-            };
-
+            let read = env.input_reader(var)?;
+            let value = read(&mut handle).map_err(RuntimeError::io_error)?;
             env.set_variable(var, value)?;
         }
 

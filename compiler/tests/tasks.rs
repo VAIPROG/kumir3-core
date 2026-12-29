@@ -70,7 +70,9 @@ fn preserve_routes_at_every_optimization_level() {
         let code = generate(include_str!("../../examples/backend/routes.kum"), level).unwrap();
         let dynamic = code.matches("router.add(").count();
         let literals = code.matches("router.add_literal_get(").count();
-        assert_eq!(dynamic + literals, 13);
+        let templates = code.matches("router.add_template_get(").count();
+        assert_eq!(templates, 1);
+        assert_eq!(dynamic + literals + templates, 13);
         assert_eq!(literals, 1);
         assert!(code.contains(r#"router.add_literal_get("/hello/team", &kumir_команда());"#));
         assert_eq!(code.matches("router.describe(").count(), 13);

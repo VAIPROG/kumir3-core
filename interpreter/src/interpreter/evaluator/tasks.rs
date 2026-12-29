@@ -104,10 +104,12 @@ impl ExprEvaluator {
                 router.add_literal_get(&route.path, text);
                 continue;
             }
-            router.add(&route.method, &route.path, parameter, move |param, text| {
+            let handler = move |param, text| {
                 // Route::parse guarantees input strings in path/body order,
                 // with no defaults or write-back. Move them into the frame.
-                let args = parameter.then_some(param).into_iter()
+                let args = parameter
+                    .then_some(param)
+                    .into_iter()
                     .chain(body.then_some(text))
                     .map(Value::String);
                 // Validated handlers only use their own call frame. Reuse the
@@ -120,10 +122,15 @@ impl ExprEvaluator {
                     Ok(Value::String(value)) => {
                         CONTEXT.set(Some(context));
                         Ok(value)
-                    },
+                    }
                     _ => Err("Ошибка обработчика".into()),
                 }
-            });
+            };
+            if let Some((prefix, suffix)) = route.template_get {
+                router.add_template_get(&route.path, &prefix, &suffix, handler);
+            } else {
+                router.add(&route.method, &route.path, parameter, handler);
+            }
         }
         router
             .run(&addr, n.to_i64().unwrap_or(0))

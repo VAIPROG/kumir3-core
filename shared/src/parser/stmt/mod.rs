@@ -117,7 +117,8 @@ impl Parser {
             | Token::ArrayType
             | Token::PointerType
             | Token::AnyType
-            | Token::OptionalType => self.parse_var_decl(),
+            | Token::OptionalType
+            | Token::LParen => self.parse_var_decl(),
 
             // ── Auto-declaration: авто x := expr ────────────────────
             Token::AutoType => self.parse_auto_decl(),

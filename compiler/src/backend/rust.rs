@@ -289,7 +289,9 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
             typ: IrType::Array(_) | IrType::Float128,
             ..
         } => true,
-        IrInstruction::Call { func, .. } => func.0.starts_with(['@', '$']),
+        IrInstruction::Call { func, .. } => {
+            func.0.starts_with(['@', '$']) || matches!(func.0.as_str(), "input" | "ввод")
+        }
         IrInstruction::Loop { kind, body } => {
             uses_runtime(body, types)
                 || matches!(kind,LoopKind::Condition{test,..} if uses_runtime(test, types))
@@ -443,6 +445,13 @@ impl RustBackend {
                 if route.literal_get.is_some() {
                     code.push_str(&format!(
                         "    router.add_literal_get({:?}, &kumir_{}());\n",
+                        route.path, route.algorithm
+                    ));
+                    continue;
+                }
+                if let Some((prefix, suffix)) = &route.template_get {
+                    code.push_str(&format!(
+                        "    router.add_template_get({:?},{prefix:?},{suffix:?},|_param,_body|Ok(kumir_{}(_param)));\n",
                         route.path, route.algorithm
                     ));
                     continue;
@@ -1269,10 +1278,9 @@ impl RustBackend {
                     }
                 } else if func_name == "input" || func_name == "ввод" {
                     if let Some(d) = dest {
-                        code.push_str("    let mut input = String::new();\n");
-                        code.push_str("    std::io::stdin().read_line(&mut input).unwrap();\n");
+                        let ty = rust_type(types.get(d).ok_or("Неизвестный тип ввода")?)?;
                         code.push_str(&format!(
-                            "    let v{} = input.trim().parse::<i64>().unwrap_or(0);\n",
+                            "    let v{} = shared::iostream::scalar::read_scalar::<{ty}>(&mut std::io::stdin().lock()).unwrap_or_else(|e| runtime_numeric_error(&e));\n",
                             d.0
                         ));
                     }
