@@ -447,6 +447,13 @@ impl RustBackend {
                     ));
                     continue;
                 }
+                if let Some((prefix, suffix)) = &route.template_get {
+                    code.push_str(&format!(
+                        "    router.add_template_get({:?},{prefix:?},{suffix:?},|_param,_body|Ok(kumir_{}(_param)));\n",
+                        route.path, route.algorithm
+                    ));
+                    continue;
+                }
                 let params = match (route.parameter, route.body) {
                     (true, true) => "_param,_body",
                     (true, false) => "_param",
