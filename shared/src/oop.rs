@@ -1,4 +1,6 @@
 //! KITE 11. Resolve declarations before executing or lowering a program.
+mod operators;
+pub use operators::Operator;
 mod properties;
 mod traits;
 use crate::types::{
@@ -56,6 +58,7 @@ pub struct Layout {
     pub interfaces: HashSet<String>,
     pub static_fields: Vec<(String, Field)>,
     pub static_methods: Vec<(String, Method)>,
+    pub operators: Vec<Operator>,
     pub properties: BTreeMap<String, Property>,
     pub fields: Vec<(String, Field)>,
     pub constructors: Vec<ConstructorChain>,
@@ -197,6 +200,7 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             lineage.push(base);
         }
         let mut layout = Layout {
+            operators: Vec::new(),
             kind: class.kind,
             abstract_class: class.is_abstract,
             chain: lineage.iter().map(|c| c.name.to_string()).collect(),

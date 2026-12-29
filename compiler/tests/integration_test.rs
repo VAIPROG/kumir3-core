@@ -1298,3 +1298,27 @@ fn kite11_invalid_properties() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn kite11_operators() {
+    assert_native_output(
+        "kite11-operators",
+        include_str!("../../examples/operators.kum"),
+        "19 5 1.5\nда да нет\nда да да\n",
+    );
+}
+
+#[test]
+fn kite11_operator_contracts() {
+    let source = include_str!("../../examples/operators.kum");
+    let path = std::env::temp_dir().join(format!("bad-operator-{}.rs", std::process::id()));
+    for (from, to, reason) in [
+        ("цел сравнить", "лог сравнить", "должен возвращать цел"),
+        ("цел множитель", "рез цел множитель", "одним входным"),
+    ] {
+        let error = Compiler::new()
+            .compile_to_rust(&source.replace(from, to), &path)
+            .unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
+}
