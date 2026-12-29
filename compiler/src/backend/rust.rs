@@ -509,6 +509,7 @@ impl RustBackend {
         }
         let dispatch = std::sync::Arc::new(module.dispatch.clone());
         for (name, id) in &dispatch.classes {
+            let name = crate::ast_to_ir::class_symbol(name);
             needs_runtime = true;
             code.push_str(&format!("#[allow(non_snake_case,dead_code)] fn make_object_{name}()->Value {{ Value::Object {{ type_id: shared::types::TypeId({id}), fields:Default::default() }} }}\n"));
         }
@@ -800,7 +801,7 @@ impl RustBackend {
                 } else {
                     let default = match typ {
                         IrType::Struct(t) if t.starts_with("object:") => {
-                            format!("make_object_{}()", &t[7..])
+                            format!("make_object_{}()", crate::ast_to_ir::class_symbol(&t[7..]))
                         }
                         _ => scalar(typ)?.1.to_owned(),
                     };

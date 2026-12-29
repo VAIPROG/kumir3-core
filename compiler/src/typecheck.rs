@@ -871,9 +871,15 @@ impl TypeChecker {
                                     args.len()
                                 ));
                             }
-                            for ((_, param), arg) in callee.params.iter().zip(args) {
-                                self.check_scalar(param, &lookup(arg))
-                                    .map_err(|error| format!("{name}: {error}"))?;
+                            for ((parameter, param), arg) in callee.params.iter().zip(args) {
+                                self.check_scalar(param, &lookup(arg)).map_err(
+                                    |error| match module.dispatch.owners.get(name) {
+                                        Some(owner) => format!(
+                                            "Класс '{owner}', параметр '{parameter}': {error}"
+                                        ),
+                                        None => format!("{name}: {error}"),
+                                    },
+                                )?;
                                 if param != &lookup(arg) {
                                     return Err(format!(
                                         "{name}: преобразование аргумента в {param:?} пока не поддерживается"

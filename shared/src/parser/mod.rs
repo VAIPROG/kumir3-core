@@ -19,6 +19,7 @@ mod expr;
 mod oop;
 mod pattern;
 pub mod precedence;
+mod specialize;
 mod stmt;
 mod types;
 

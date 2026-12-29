@@ -51,7 +51,28 @@ impl Parser {
         let name: Arc<str> = Arc::from(self.expect_ident("имя класса")?.as_str());
 
         // ── Generic type parameters: <T, U: Trait> ──────────────────
-        let type_params = self.try_parse_type_params();
+        let mut type_params = Vec::new();
+        if self.match_token(&Token::Less) {
+            loop {
+                let param = self.expect_ident("имя параметра типа")?;
+                if self.check(&Token::Colon) {
+                    return Err(ParseError::custom(
+                        "Ограничения параметров класса пока не поддерживаются",
+                        self.span(),
+                    )
+                    .into());
+                }
+                type_params.push(crate::types::TypeParam {
+                    name: param.into(),
+                    constraints: Vec::new(),
+                    span: None,
+                });
+                if !self.match_token(&Token::Comma) {
+                    break;
+                }
+            }
+            self.expect(&Token::Greater, ">")?;
+        }
 
         // ── Inheritance: расширяет Parent ────────────────────────────
         let parent: Option<Arc<str>> = if self.match_token(&Token::Extends) {

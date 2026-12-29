@@ -7,6 +7,7 @@
 //! for further compilation.
 
 mod objects;
+pub(crate) use objects::class_symbol;
 use shared::codegen::ir::{
     BinaryOp, BlockId, BranchResult, FuncId, Guard, IrFunction, IrInstruction, IrModule, IrType,
     IrValue, LoopKind, UnaryOp, VarId,

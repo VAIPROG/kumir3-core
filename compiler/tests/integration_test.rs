@@ -1322,3 +1322,32 @@ fn kite11_operator_contracts() {
         assert!(error.contains(reason), "{error}");
     }
 }
+
+#[test]
+fn kite11_generic_pair() {
+    assert_native_output(
+        "kite11-generic-pair",
+        include_str!("../../examples/generic_pair.kum"),
+        "8 семь\nпять 5\n9\n",
+    );
+}
+
+#[test]
+fn kite11_generic_errors() {
+    let source = include_str!("../../examples/generic_pair.kum");
+    let path = std::env::temp_dir().join(format!("bad-pair-{}.rs", std::process::id()));
+    for (from, to) in [
+        ("Пара<A, B>", "Пара<A, A>"),
+        ("Пара<цел, лит>", "Пара<цел>"),
+        ("Пара<лит, цел>", "Пара<лит, цел, лог>"),
+        ("заменить(8)", "заменить(\"нет\")"),
+        ("(7, \"семь\")", "(\"семь\", 7)"),
+    ] {
+        assert!(
+            Compiler::new()
+                .compile_to_rust(&source.replace(from, to), &path)
+                .is_err(),
+            "{to}"
+        );
+    }
+}
