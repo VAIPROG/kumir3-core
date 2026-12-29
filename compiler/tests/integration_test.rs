@@ -1097,7 +1097,7 @@ fn kite11_reject_invalid_classes() {
     for (invalid, reason) in [
         (indexed, "закрыто"),
         (
-            source.replace("алг лит подпись\nкон", "алг цел подпись\nкон"),
+            source.replacen("алг лит подпись", "алг цел подпись", 1),
             "сигнатурой",
         ),
         (source.replace("т.увеличить()", "т.число := 1"), "защищено"),
