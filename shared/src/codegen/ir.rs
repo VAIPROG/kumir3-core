@@ -556,6 +556,8 @@ impl IrFunction {
 /// Native object identities, nominal supertypes and method implementations.
 #[derive(Debug, Clone, Default)]
 pub struct ObjectDispatch {
+    /// Read access maps a nominal type and property to a specialized getter.
+    pub getters: HashMap<(String, String), String>,
     pub receivers: std::collections::HashSet<String>,
     pub method_visibility: HashMap<String, crate::types::Visibility>,
     /// Lexical owner of each specialized method, independent of receiver type.

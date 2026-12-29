@@ -111,6 +111,26 @@ impl Parser {
             }
             let visibility = visibility.unwrap_or(current_visibility);
             let mods = self.parse_member_modifiers();
+            // запись also denotes a struct outside a class. Only consume
+            // contextual accessor markers immediately before алг.
+            if matches!(self.peek_n(1), Token::Alg) {
+                use crate::oop::Accessor;
+                let kind = match self.peek() {
+                    Token::Ident(s) if matches!(s.as_str(), "чтение" | "get") => {
+                        Some(Accessor::Read)
+                    }
+                    Token::Ident(s) if s == "set" => Some(Accessor::Write),
+                    Token::Struct => Some(Accessor::Write),
+                    _ => None,
+                };
+                if let Some(kind) = kind {
+                    self.advance();
+                    let mut method = self.parse_method(visibility, &mods)?;
+                    method.algorithm.name = kind.symbol(&method.algorithm.name).into();
+                    methods.push(method);
+                    continue;
+                }
+            }
 
             match self.peek() {
                 // ── Constructor ──────────────────────────────────────

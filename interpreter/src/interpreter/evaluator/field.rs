@@ -22,20 +22,43 @@ impl ExprEvaluator {
         let obj = Self::evaluate(object, env)?;
 
         match obj {
-            Value::Object { type_id, fields } => {
-                let value = fields.get(field).cloned().ok_or_else(|| {
-                    RuntimeError::new(
-                        format!("Поле '{}' не найдено", field),
-                        RuntimeErrorKind::Other,
-                    )
-                })?;
-                // [KITE 11, step 5] Encapsulation check (field visibility).
-                let class_name = Self::find_class_name_by_type_id(&type_id, env)
+            Value::Object {
+                type_id,
+                mut fields,
+            } => {
+                let class = Self::find_class_name_by_type_id(&type_id, env)
                     .or_else(|| Self::find_class_by_fields(&fields, env));
-                if let Some(cn) = class_name {
-                    Self::check_field_access(&cn, field, false, env)?;
+                if let Some(value) = fields.remove(field) {
+                    if let Some(cn) = class {
+                        Self::check_field_access(&cn, field, false, env)?;
+                    }
+                    return Ok(value);
                 }
-                Ok(value)
+                let property = class
+                    .as_ref()
+                    .and_then(|cn| env.resolved.get(cn))
+                    .and_then(|r| r.properties.get(field))
+                    .ok_or_else(|| {
+                        RuntimeError::new(
+                            format!("Поле '{field}' не найдено"),
+                            RuntimeErrorKind::Other,
+                        )
+                    })?;
+                if property.read.is_none() {
+                    return Err(RuntimeError::new(
+                        format!("Свойство '{field}' недоступно для чтения"),
+                        RuntimeErrorKind::Other,
+                    ));
+                }
+                let ty = property.ty.clone();
+                let result = Self::call_on_value(
+                    object,
+                    Value::Object { type_id, fields },
+                    &shared::oop::Accessor::Read.symbol(field),
+                    &[],
+                    env,
+                )?;
+                Self::fit_scalar(result, &ty)
             }
             Value::Pair(a, b) => match field {
                 "первый" | "first" | "a" => Ok(*a),
@@ -93,7 +116,9 @@ impl ExprEvaluator {
     }
 
     pub(crate) fn fit_field(value: Value, f: &shared::types::Field) -> RuntimeResult<Value> {
-        let ty = &f.type_kind;
+        Self::fit_scalar(value, &f.type_kind)
+    }
+    pub(crate) fn fit_scalar(value: Value, ty: &shared::types::TypeKind) -> RuntimeResult<Value> {
         if !ty.is_scalar() || value.type_kind() == *ty {
             return Ok(value);
         }

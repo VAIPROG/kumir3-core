@@ -1367,6 +1367,15 @@ impl RustBackend {
                 field,
             } if matches!(types.get(object),Some(IrType::Struct(name)) if name.starts_with("object:")) =>
             {
+                if let Some(IrType::Struct(class)) = types.get(object)
+                    && let Some(target) = self.dispatch.getters.get(&(class.clone(), field.clone()))
+                {
+                    code.push_str(&format!(
+                        "    let v{} = kumir_{target}(v{}.clone()).0;\n",
+                        dest.0, object.0
+                    ));
+                    return Ok(());
+                }
                 let expr = format!("safe_field(v{}, {field:?})", object.0);
                 bind_result(code, *dest, types, field, &expr)?;
             }

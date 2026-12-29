@@ -562,7 +562,14 @@ impl TypeChecker {
                             return Err(format!("Поле '{field}' закрыто для внешнего доступа"));
                         }
                     }
-                    (dest, field_type(module, &ty, field)?)
+                    let result = if let IrType::Struct(class) = &ty
+                        && let Some(target) = dispatch.getters.get(&(class.clone(), field.clone()))
+                    {
+                        module.functions[target].return_type.clone()
+                    } else {
+                        field_type(module, &ty, field)?
+                    };
+                    (dest, result)
                 }
                 IrInstruction::Load { dest, src } => (dest, lookup(src)),
                 IrInstruction::Store { dest, src } => {

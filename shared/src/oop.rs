@@ -1,8 +1,10 @@
 //! KITE 11. Resolve declarations before executing or lowering a program.
+mod properties;
 mod traits;
 use crate::types::{
     ClassDef, ClassKind, Constructor, Field, Method, MethodSignature, Program, Stmt,
 };
+pub use properties::{Accessor, Property};
 use std::collections::{BTreeMap, HashSet};
 
 /// A diagnostic shared by the interpreter and the native compiler.
@@ -29,7 +31,17 @@ impl Member<'_> {
                 };
                 format!("Поле '{name}' {reason} (класс '{owner}')")
             }
-            Self::Method(name) => format!("Метод '{name}' {reason} (класс '{owner}')"),
+            Self::Method(name) => {
+                if let Some((kind, field)) = Accessor::parse(name) {
+                    let action = match kind {
+                        Accessor::Read => "чтение",
+                        Accessor::Write => "запись",
+                    };
+                    format!("Доступ на {action} свойства '{field}' {reason} (класс '{owner}')")
+                } else {
+                    format!("Метод '{name}' {reason} (класс '{owner}')")
+                }
+            }
             Self::Constructor => format!("Конструктор класса '{owner}' {reason}"),
         }
     }
@@ -44,6 +56,7 @@ pub struct Layout {
     pub interfaces: HashSet<String>,
     pub static_fields: Vec<(String, Field)>,
     pub static_methods: Vec<(String, Method)>,
+    pub properties: BTreeMap<String, Property>,
     pub fields: Vec<(String, Field)>,
     pub constructors: Vec<ConstructorChain>,
     /// Class methods precede extensions, most derived first in each group.
@@ -190,6 +203,7 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             interfaces: HashSet::new(),
             static_fields: vec![],
             static_methods: vec![],
+            properties: Default::default(),
             fields: vec![],
             constructors: constructor_chains(&lineage)?,
             extension_start: 0,
@@ -214,6 +228,13 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
         }
         for c in &lineage {
             for m in &c.methods {
+                if m.is_static
+                    && let Some((_, property)) = Accessor::parse(&m.algorithm.name)
+                {
+                    return Err(format!(
+                        "Статическое свойство '{property}' не поддерживается"
+                    ));
+                }
                 if m.is_static {
                     if m.is_abstract || m.is_virtual || m.is_override {
                         return Err(format!(
@@ -286,6 +307,7 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
                 }
             }
         }
+        layout.resolve_properties()?;
         layouts.insert(name.to_owned(), layout);
     }
     // Keep overridden defaults reachable through предок, including when
