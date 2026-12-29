@@ -1625,3 +1625,12 @@ fn kite11_objects() {
         assert!(err.to_string().contains(reason), "{err}");
     }
 }
+
+#[test]
+fn kite11_receiver_preserves_argument_effects() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/object_arguments.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "1\n1\n1\n1");
+}

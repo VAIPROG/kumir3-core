@@ -1135,3 +1135,12 @@ fn kite11_failed_constructor() {
         "S=6 P=10\nперехвачено: стороны прямоугольника должны быть положительны\nобъект не создан\n",
     );
 }
+
+#[test]
+fn kite11_receiver_preserves_argument_effects() {
+    assert_native_output(
+        "kite11-object-args",
+        include_str!("../../examples/object_arguments.kum"),
+        "1\n1\n1\n1\n",
+    );
+}

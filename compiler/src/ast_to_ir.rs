@@ -289,7 +289,11 @@ impl AstToIr {
         }
         // Auto globals need the result types of forward calls. Infer them
         // after collecting all signatures, then give every alias the same type.
-        if globals.iter().any(|(_, ty, _)| *ty == IrType::Unknown) {
+        if module
+            .globals
+            .values()
+            .any(|(ty, _)| *ty == IrType::Unknown)
+        {
             let init = &module.functions[Self::INIT];
             let types = crate::typecheck::TypeChecker::new().value_types(&module, init)?;
             for (id, name) in &init.global_slots {
@@ -807,6 +811,9 @@ impl AstToIr {
                             .cloned()
                             .unwrap_or(IrType::Unknown);
                         let init_var = self.typed_value(init_expr, &expected, func, block_id)?;
+                        if let Some(class) = self.objects.slots.get(&init_var).cloned() {
+                            self.objects.slots.insert(var, class);
+                        }
                         func.push_to_block(
                             block_id,
                             IrInstruction::Store {
