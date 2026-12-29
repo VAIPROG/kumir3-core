@@ -189,7 +189,12 @@ impl Parser {
         }
 
         // ── Optional return type before name ────────────────────────
-        let mut return_type = self.try_parse_type();
+        let mut return_type =
+            if self.is_ident() && matches!(self.peek_n(1), Token::Ident(_) | Token::FuncIdent(_)) {
+                Some(self.parse_type()?)
+            } else {
+                self.try_parse_type()
+            };
 
         // ── Name ────────────────────────────────────────────────────
         let name: Arc<str> = Arc::from(self.expect_ident("имя метода")?.as_str());

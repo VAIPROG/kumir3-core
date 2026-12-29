@@ -1743,3 +1743,23 @@ fn kite11_operators() {
         assert!(Interpreter::new().run(&invalid).is_err());
     }
 }
+
+#[test]
+fn kite11_generic_pair() {
+    let source = include_str!("../../../examples/generic_pair.kum");
+    let mut interpreter = Interpreter::new();
+    interpreter.run(source).unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "8 семь\nпять 5\n9");
+    for invalid in [
+        source.replace("Пара<A, B>", "Пара<A, A>"),
+        source.replace("Пара<цел, лит>", "Пара<цел>"),
+        source
+            .replace("это.первое := новое", "это.первое := это.первое")
+            .replace("заменить(8)", "заменить(\"нет\")"),
+        source
+            .replace("это.первое := левое", "это.первое := это.первое")
+            .replace("(7, \"семь\")", "(\"семь\", \"семь\")"),
+    ] {
+        assert!(Interpreter::new().run(&invalid).is_err());
+    }
+}

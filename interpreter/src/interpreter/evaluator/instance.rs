@@ -133,6 +133,11 @@ impl ExprEvaluator {
                 env.push_method_frame(format!("{owner}::конструктор"), this)?;
                 env.set_current_defining_class(owner);
                 for (param, value) in ctor.algorithm.params.iter().zip(values) {
+                    let value = if let Some(ty) = &param.type_kind {
+                        Self::fit_scalar(value, ty)?
+                    } else {
+                        value
+                    };
                     env.define_local(param.name.to_string(), value);
                 }
                 inputs = ctor.super_call.as_deref().unwrap_or_default();

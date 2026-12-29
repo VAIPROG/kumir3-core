@@ -285,6 +285,7 @@ impl Parser {
         // Try `new Ident(args)` — class instantiation
         if self.is_ident() {
             let name = self.expect_ident("имя класса")?;
+            let name = self.instance_name(name)?;
 
             if self.match_token(&Token::LParen) {
                 let args = self.parse_args()?;

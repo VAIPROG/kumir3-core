@@ -240,6 +240,7 @@ impl Parser {
                 ParseError::custom("Для маршрутов нужен алг асинх главный", self.span()).into(),
             );
         }
+        self.specialize_classes(&mut classes)?;
         Ok(Program {
             imports,
             globals,

@@ -251,6 +251,11 @@ impl ExprEvaluator {
         let mut bound: Vec<(String, Value)> = Vec::with_capacity(method.algorithm.params.len());
         for (i, param) in method.algorithm.params.iter().enumerate() {
             let value = Self::evaluate(&args[i], env)?;
+            let value = if let Some(ty) = &param.type_kind {
+                Self::fit_scalar(value, ty)?
+            } else {
+                value
+            };
             bound.push((param.name.to_string(), value));
         }
 
@@ -284,6 +289,16 @@ impl ExprEvaluator {
             }
         };
 
+        let return_value = match (return_value, &method.algorithm.return_type) {
+            (Some(v), Some(ty)) if !matches!(v, Value::Null) => match Self::fit_scalar(v, ty) {
+                Ok(value) => Some(value),
+                Err(e) => {
+                    env.pop_frame();
+                    return Err(e);
+                }
+            },
+            (v, _) => v,
+        };
         // Objects have value semantics. Commit only a successful mutation;
         // an unchanged receiver must not overwrite effects of argument evaluation.
         if let Some(updated) = env.pop_frame().and_then(|frame| frame.this)

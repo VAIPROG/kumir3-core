@@ -16,12 +16,29 @@ pub(super) struct Objects {
     pub parent_calls: HashMap<String, (String, Vec<Expr>)>,
 }
 
+pub(crate) fn class_symbol(name: &str) -> String {
+    if name.contains('<') || name.starts_with("generic_") {
+        format!(
+            "generic_{}",
+            name.as_bytes().iter().fold(String::new(), |mut s, b| {
+                use std::fmt::Write;
+                write!(s, "{b:02x}").unwrap();
+                s
+            })
+        )
+    } else {
+        name.to_owned()
+    }
+}
+
 pub(super) fn static_name(owner: &str, kind: &str, name: &str) -> String {
+    let owner = class_symbol(owner);
     let prefix = if kind == "field" { "@" } else { "" };
     format!("{prefix}__kite11_{}_{owner}_{kind}_{name}", owner.len())
 }
 
 fn symbol(class: &str, kind: &str, index: usize) -> String {
+    let class = class_symbol(class);
     format!("__kite11_{}_{class}_{kind}_{index}", class.len())
 }
 

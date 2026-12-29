@@ -69,6 +69,7 @@ use crate::types::Token;
 /// Created by [`Parser::checkpoint()`], restored by [`Parser::backtrack()`].
 #[derive(Debug, Clone, Copy)]
 pub struct Checkpoint {
+    instances: usize,
     pos: usize,
 }
 
@@ -92,6 +93,7 @@ pub struct Mark {
 /// (expressions, statements, declarations, etc.) are implemented as
 /// `impl Parser` in sibling modules.
 pub struct Parser {
+    pub(super) instances: Vec<super::specialize::Request>,
     /// Lexed token stream (always ends with `Token::EOF`).
     tokens: Vec<SpannedToken>,
     /// Current cursor position in `tokens`.
@@ -114,6 +116,7 @@ impl Parser {
         let tokens = tokenize(source)?;
         Ok(Self {
             tokens,
+            instances: Vec::new(),
             pos: 0,
             diagnostics: Diagnostics::new(),
             error_recovery: false,
@@ -133,6 +136,7 @@ impl Parser {
         }
         Self {
             tokens,
+            instances: Vec::new(),
             pos: 0,
             diagnostics,
             error_recovery: true,
@@ -143,6 +147,7 @@ impl Parser {
     pub fn from_tokens(tokens: Vec<SpannedToken>) -> Self {
         Self {
             tokens,
+            instances: Vec::new(),
             pos: 0,
             diagnostics: Diagnostics::new(),
             error_recovery: false,
@@ -376,12 +381,16 @@ impl Parser {
     /// Saves the current cursor position.
     #[inline]
     pub fn checkpoint(&self) -> Checkpoint {
-        Checkpoint { pos: self.pos }
+        Checkpoint {
+            pos: self.pos,
+            instances: self.instances.len(),
+        }
     }
 
     /// Restores the cursor to a previously saved checkpoint.
     #[inline]
     pub fn backtrack(&mut self, cp: Checkpoint) {
+        self.instances.truncate(cp.instances);
         self.pos = cp.pos;
     }
 
