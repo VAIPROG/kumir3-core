@@ -1144,3 +1144,38 @@ fn kite11_receiver_preserves_argument_effects() {
         "1\n1\n1\n1\n",
     );
 }
+
+#[test]
+fn kite11_trait_defaults() {
+    assert_native_output(
+        "kite11-trait-defaults",
+        include_str!("../../examples/trait_defaults.kum"),
+        "Привет, Лена\nЗдравствуй, Олег!\n0 1\nда\nда\n",
+    );
+}
+
+#[test]
+fn kite11_trait_contracts() {
+    let source = include_str!("../../examples/trait_defaults.kum");
+    let path = std::env::temp_dir().join(format!("kumir-invalid-trait-{}.rs", std::process::id()));
+    for (invalid, reason) in [
+        (
+            source.replacen("алг лит имя", "алг цел имя", 1),
+            "сигнатурой",
+        ),
+        (
+            source.replace("свойство Именованный", "свойство Именованный : Приветствие"),
+            "Цикл наследования типажа",
+        ),
+        (
+            source.replace("Приветствие : Именованный", "Приветствие : Отсутствующий"),
+            "Неизвестный типаж",
+        ),
+    ] {
+        let err = Compiler::new()
+            .compile_to_rust(&invalid, &path)
+            .unwrap_err();
+        assert!(err.contains(reason), "{err}");
+        assert!(!path.exists());
+    }
+}

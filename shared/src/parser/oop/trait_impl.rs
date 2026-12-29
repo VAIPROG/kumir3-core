@@ -109,6 +109,8 @@ impl Parser {
 
         self.skip_newlines();
 
+        self.match_token(&Token::Begin);
+        self.skip_newlines();
         let mut methods = Vec::new();
 
         while !self.check(&Token::End) && !self.is_eof() {
@@ -182,6 +184,8 @@ impl Parser {
 
         self.skip_newlines();
 
+        self.match_token(&Token::Begin);
+        self.skip_newlines();
         let mut methods = Vec::new();
 
         while !self.check(&Token::End) && !self.is_eof() {

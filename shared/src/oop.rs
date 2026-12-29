@@ -1,4 +1,5 @@
 //! KITE 11. Resolve declarations before executing or lowering a program.
+mod traits;
 use crate::types::{
     ClassDef, ClassKind, Constructor, Field, Method, MethodSignature, Program, Stmt,
 };
@@ -14,6 +15,7 @@ pub struct Layout {
     pub fields: Vec<(String, Field)>,
     pub constructors: Vec<(String, Constructor)>,
     /// Class methods precede extensions, most derived first in each group.
+    pub extension_start: usize,
     pub methods: Vec<(String, Method)>,
 }
 
@@ -32,6 +34,7 @@ fn conforms(method: &Method, signature: &MethodSignature) -> bool {
 pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
     let mut classes = BTreeMap::new();
     let mut interfaces = BTreeMap::new();
+    let mut traits = traits::Traits::default();
     let mut extensions = Vec::new();
     let mut all: Vec<&ClassDef> = program.classes.iter().collect();
     for stmt in &program.globals {
@@ -40,16 +43,23 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             Stmt::InterfaceDecl(i) => {
                 interfaces.insert(i.name.as_ref(), i);
             }
+            Stmt::TraitDecl(t) => {
+                if traits.defs.insert(t.name.as_ref(), t).is_some() {
+                    return Err(format!("Повторное объявление типажа '{}'", t.name));
+                }
+            }
             Stmt::ImplBlock(i) => extensions.push(i),
             _ => {}
         }
     }
+    traits.validate()?;
     for c in all {
         if classes.insert(c.name.as_ref(), c).is_some() {
             return Err(format!("Повторное объявление класса '{}'", c.name));
         }
     }
     let mut layouts = BTreeMap::new();
+    let mut defaults = BTreeMap::new();
     for (&name, &class) in &classes {
         let mut lineage = vec![class];
         while let Some(parent) = lineage.last().unwrap().parent.as_deref() {
@@ -71,6 +81,7 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             interfaces: HashSet::new(),
             fields: vec![],
             constructors: vec![],
+            extension_start: 0,
             methods: vec![],
         };
         for c in lineage.iter().rev() {
@@ -102,12 +113,18 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
                 layout.methods.push((c.name.to_string(), m.clone()));
             }
         }
+        layout.extension_start = layout.methods.len();
         for c in &lineage {
             for ext in extensions.iter().filter(|e| e.target == c.name) {
                 layout
                     .methods
                     .extend(ext.methods.iter().map(|m| (c.name.to_string(), m.clone())));
             }
+        }
+        let first_default = layout.methods.len();
+        traits.apply(&lineage, &extensions, &mut layout)?;
+        if first_default < layout.methods.len() {
+            defaults.insert(name, layout.methods[first_default..].to_vec());
         }
         if !class.is_abstract {
             let mut seen = HashSet::new();
@@ -145,6 +162,23 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             }
         }
         layouts.insert(name.to_owned(), layout);
+    }
+    // Keep overridden defaults reachable through предок, including when
+    // a descendant was declared before its parent.
+    for layout in layouts.values_mut() {
+        for base in layout.chain.iter().skip(1) {
+            if let Some(inherited) = defaults.get(base.as_str()) {
+                for (owner, m) in inherited {
+                    if !layout
+                        .methods
+                        .iter()
+                        .any(|(o, other)| o == owner && other.algorithm.name == m.algorithm.name)
+                    {
+                        layout.methods.push((owner.clone(), m.clone()));
+                    }
+                }
+            }
+        }
     }
     Ok(layouts)
 }

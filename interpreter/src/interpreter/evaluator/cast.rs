@@ -29,7 +29,12 @@ impl ExprEvaluator {
         if let (Value::Object { type_id, .. }, TypeKind::Object(target)) = (&value, check_type)
             && let Some(actual) = env.class_name_by_type_id(*type_id)
         {
-            if Self::is_subclass_of(&actual, target, env) {
+            if Self::is_subclass_of(&actual, target, env)
+                || env
+                    .resolved
+                    .get(actual.as_str())
+                    .is_some_and(|r| r.types.contains(target))
+            {
                 return Ok(Value::Boolean(true));
             }
             let mut pending = vec![actual.to_string()];

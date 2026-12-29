@@ -382,6 +382,13 @@ impl ExprEvaluator {
         method: &str,
         env: &Environment,
     ) -> Option<(String, shared::types::Method)> {
+        if let Some(m) = env
+            .resolved
+            .get(start_class)
+            .and_then(|r| r.extensions.get(method))
+        {
+            return Some(m.clone());
+        }
         let mut current = start_class.to_string();
         loop {
             if let Some(m) = env.find_impl_method(&current, method) {
@@ -422,21 +429,16 @@ impl ExprEvaluator {
                     RuntimeErrorKind::Other,
                 )
             })?;
-        let (owner, method_def) =
-            Self::find_method_in_hierarchy(&parent, method, env).ok_or_else(|| {
+        let (owner, method_def) = Self::find_method_in_hierarchy(&parent, method, env)
+            .map(|(owner, m)| (owner.name.to_string(), m))
+            .or_else(|| Self::find_impl_method_in_hierarchy(&parent, method, env))
+            .ok_or_else(|| {
                 RuntimeError::new(
                     format!("Метод '{}' не найден у предка '{}'", method, parent),
                     RuntimeErrorKind::Other,
                 )
             })?;
-        Self::call_class_method(
-            &Expr::SelfRef,
-            &this,
-            owner.name.as_ref(),
-            &method_def,
-            args,
-            env,
-        )
+        Self::call_class_method(&Expr::SelfRef, &this, &owner, &method_def, args, env)
     }
 }
 
