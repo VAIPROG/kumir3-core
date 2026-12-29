@@ -69,6 +69,22 @@ impl Objects {
                     );
                 }
             }
+            for (field, property) in &layout.properties {
+                if let Some(i) = property.read {
+                    let (owner, m) = &layout.methods[i];
+                    let key = (format!("object:{name}"), field.clone());
+                    if m.visibility != Visibility::Public {
+                        module
+                            .dispatch
+                            .restricted
+                            .insert(key.clone(), (owner.clone(), m.visibility));
+                    }
+                    module
+                        .dispatch
+                        .getters
+                        .insert(key, symbol(name, "method", i));
+                }
+            }
             let type_id = 1024 + index;
             module.dispatch.classes.insert(name.clone(), type_id);
             for base in layout.chain.iter().chain(&layout.interfaces) {
@@ -205,6 +221,15 @@ impl Objects {
     }
 
     pub fn check_field(&self, class: &str, field: &str) -> Result<(), String> {
+        if let Some(layout) = self.layouts.get(class)
+            && let Some(p) = layout.properties.get(field)
+        {
+            let i = p
+                .read
+                .ok_or_else(|| format!("Свойство '{field}' недоступно для чтения"))?;
+            let (owner, m) = &layout.methods[i];
+            return self.check_visibility(owner, Member::Method(&m.algorithm.name), m.visibility);
+        }
         let (owner, f) = self
             .layouts
             .get(class)

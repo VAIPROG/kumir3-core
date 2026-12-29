@@ -29,6 +29,7 @@ use scope::Scope;
 
 #[derive(Clone, Default)]
 pub(crate) struct ResolvedMembers {
+    pub properties: std::collections::BTreeMap<String, shared::oop::Property>,
     pub fields: Arc<[shared::types::Field]>,
     pub constructors: Arc<[shared::oop::ConstructorChain]>,
     pub extensions: HashMap<String, (String, shared::types::Method)>,
@@ -106,6 +107,7 @@ impl Environment {
         self.resolved.clear();
         for (class, layout) in layouts {
             let members = self.resolved.entry(class).or_default();
+            members.properties = layout.properties;
             members.types = layout.interfaces;
             members.fields = layout.fields.into_iter().map(|(_, field)| field).collect();
             members.constructors = layout.constructors.into();

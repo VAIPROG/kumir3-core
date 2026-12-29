@@ -1700,3 +1700,28 @@ fn kite11_constructor_chain() {
     );
     assert_eq!(interpreter.env.call_depth(), 0);
 }
+
+#[test]
+fn kite11_properties() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/properties.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "10 25 50\nЦена не может быть отрицательной\n25"
+    );
+}
+
+#[test]
+fn kite11_properties_repl() {
+    let mut repl = Interpreter::new();
+    repl.run_interactive("класс Куб\nнач\nцел ребро := 2\nчтение алг цел объём\nнач\nзнач := это.ребро * это.ребро * это.ребро\nкон\nкон\n").unwrap();
+    repl.run_interactive("авто фигура := новый Куб()\n")
+        .unwrap();
+    repl.run_interactive("вывод фигура.объём\n").unwrap();
+    assert!(repl.run_interactive("фигура.объём := 1\n").is_err());
+    repl.run_interactive("фигура.ребро := 3\n").unwrap();
+    repl.run_interactive("вывод фигура.объём\n").unwrap();
+    assert_eq!(repl.get_output().trim_end(), "8\n27");
+}

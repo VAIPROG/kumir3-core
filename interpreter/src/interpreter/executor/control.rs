@@ -112,6 +112,27 @@ impl Executor {
             return Err(RuntimeError::type_mismatch("объект", "не объект"));
         };
         let value = if let Some(class) = env.class_name_by_type_id(*type_id) {
+            if let Some(property) = env
+                .resolved
+                .get(&class)
+                .and_then(|r| r.properties.get(field))
+            {
+                if property.write.is_none() {
+                    return Err(RuntimeError::new(
+                        format!("Свойство '{field}' доступно только для чтения"),
+                        RuntimeErrorKind::Other,
+                    ));
+                }
+                let arg = Expr::Literal(ExprEvaluator::fit_scalar(value, &property.ty)?);
+                ExprEvaluator::call_on_value(
+                    object,
+                    object_value.clone(),
+                    &shared::oop::Accessor::Write.symbol(field),
+                    &[arg],
+                    env,
+                )?;
+                return Ok(ControlFlow::None);
+            }
             let (_, f) = ExprEvaluator::check_field_access(&class, field, true, env)?;
             ExprEvaluator::fit_field(value, f)?
         } else {

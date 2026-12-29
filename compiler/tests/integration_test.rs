@@ -1256,3 +1256,45 @@ fn kite11_invalid_parent_calls() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn kite11_properties() {
+    assert_native_output(
+        "kite11-properties",
+        include_str!("../../examples/properties.kum"),
+        "10 25 50\nЦена не может быть отрицательной\n25\n",
+    );
+}
+
+#[test]
+fn kite11_invalid_properties() {
+    let source = include_str!("../../examples/properties.kum");
+    let path = std::env::temp_dir().join(format!("invalid-property-{}.rs", std::process::id()));
+    for (a, b, reason) in [
+        ("набор.цена := 25", "набор.итог := 25", "только для чтения"),
+        ("запись алг", "закрытый запись алг", "закрыт"),
+        (
+            "чтение алг цел цена",
+            "чтение алг цел цена(цел число)",
+            "не принимает",
+        ),
+        ("цена(цел сумма)", "цена(лит сумма)", "Несовместимые типы"),
+        ("цена(цел сумма)", "цена(рез цел сумма)", "один входной"),
+        (
+            "закрытый цел стоимость",
+            "цел цена\n    закрытый цел стоимость",
+            "занято полем",
+        ),
+        (
+            "чтение алг цел цена",
+            "статический чтение алг цел цена",
+            "Статическое свойство",
+        ),
+    ] {
+        let err = Compiler::new()
+            .compile_to_rust(&source.replace(a, b), &path)
+            .unwrap_err();
+        assert!(err.contains(reason), "{err}");
+        assert!(!path.exists());
+    }
+}

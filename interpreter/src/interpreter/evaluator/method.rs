@@ -132,7 +132,7 @@ impl ExprEvaluator {
         Self::call_on_value(object, obj, method, args, env)
     }
 
-    pub(super) fn call_on_value(
+    pub(crate) fn call_on_value(
         object: &Expr,
         obj: Value,
         method: &str,
@@ -287,6 +287,10 @@ impl ExprEvaluator {
         // Objects have value semantics. Commit only a successful mutation;
         // an unchanged receiver must not overwrite effects of argument evaluation.
         if let Some(updated) = env.pop_frame().and_then(|frame| frame.this)
+            && !matches!(
+                shared::oop::Accessor::parse(&method.algorithm.name),
+                Some((shared::oop::Accessor::Read, _))
+            )
             && &updated != this
         {
             match receiver {

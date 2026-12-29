@@ -953,6 +953,23 @@ impl AstToIr {
                 if self.constants.contains(&object) {
                     return Err("Нельзя изменить поле константы".into());
                 }
+                if let Some(property) = self
+                    .objects
+                    .layouts
+                    .get(&class)
+                    .and_then(|c| c.properties.get(field))
+                {
+                    if property.write.is_none() {
+                        return Err(format!("Свойство '{field}' доступно только для чтения"));
+                    }
+                    let target = self.method_target(
+                        &class,
+                        &shared::oop::Accessor::Write.symbol(field),
+                        false,
+                    )?;
+                    self.call_member(object, target, std::slice::from_ref(value), func, block_id)?;
+                    return Ok(());
+                }
                 self.objects.check_field(&class, field)?;
                 if self.objects.layouts[&class]
                     .fields
