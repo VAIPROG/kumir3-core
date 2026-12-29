@@ -37,8 +37,11 @@ impl Interpreter {
             RuntimeError::new(format!("Ошибка разбора: {}", e), RuntimeErrorKind::Other)
         })?;
 
+        let layouts = self.env.interactive_layouts(&program)?;
         self.load_program(&program)?;
-        self.validate_classes()?;
+        if let Some(layouts) = layouts {
+            self.env.install_members(layouts);
+        }
 
         for stmt in &program.globals {
             Executor::execute(stmt, &mut self.env)?;
@@ -77,10 +80,11 @@ impl Interpreter {
     }
 
     fn execute_program(&mut self, program: &Program) -> RuntimeResult<Value> {
-        shared::oop::resolve(program).map_err(|msg| {
+        let layouts = shared::oop::resolve(program).map_err(|msg| {
             super::error::RuntimeError::new(msg, super::error::RuntimeErrorKind::Other)
         })?;
         self.load_program(program)?;
+        self.env.install_members(layouts);
 
         for stmt in &program.globals {
             Executor::execute(stmt, &mut self.env)?;

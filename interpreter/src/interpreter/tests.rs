@@ -1634,3 +1634,29 @@ fn kite11_receiver_preserves_argument_effects() {
         .unwrap();
     assert_eq!(interpreter.get_output().trim_end(), "1\n1\n1\n1");
 }
+
+#[test]
+fn kite11_trait_defaults() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/trait_defaults.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "Привет, Лена\nЗдравствуй, Олег!\n0 1\nда\nда"
+    );
+}
+
+#[test]
+fn kite11_trait_repl() {
+    let mut repl = Interpreter::new();
+    repl.run_interactive("свойство Числовой\nалг цел число\nнач\nзнач := 42\nкон\nкон\n")
+        .unwrap();
+    repl.run_interactive("класс Ответ\nнач\nкон\n").unwrap();
+    repl.run_interactive("реализация Числовой для Ответ\nкон\n")
+        .unwrap();
+    repl.run_interactive("авто ответ := новый Ответ()\n")
+        .unwrap();
+    repl.run_interactive("вывод ответ.число()\n").unwrap();
+    assert_eq!(repl.get_output().trim_end(), "42");
+}

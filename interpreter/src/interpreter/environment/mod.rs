@@ -27,6 +27,12 @@ use scope::Scope;
 //                            ENVIRONMENT
 // =============================================================================
 
+#[derive(Clone, Default)]
+pub(crate) struct ResolvedMembers {
+    pub extensions: HashMap<String, (String, shared::types::Method)>,
+    pub types: std::collections::HashSet<String>,
+}
+
 /// Runtime environment for program execution.
 pub struct Environment {
     /// Global variables
@@ -52,6 +58,7 @@ pub struct Environment {
 
     /// Trait implementations (target_type → trait_name → ImplDef)
     impls: HashMap<String, HashMap<String, ImplDef>>,
+    pub(super) resolved: HashMap<String, ResolvedMembers>,
 
     /// Defined enumerations (enum_name → variants)
     enums: HashMap<String, Vec<String>>,
@@ -90,7 +97,79 @@ pub struct Environment {
     kumir_runtime: Arc<KumirRuntime>,
 }
 
+type Layouts = std::collections::BTreeMap<String, shared::oop::Layout>;
+
 impl Environment {
+    pub(super) fn install_members(&mut self, layouts: Layouts) {
+        self.resolved.clear();
+        for (class, layout) in layouts {
+            let members = self.resolved.entry(class).or_default();
+            members.types = layout.interfaces;
+            for (owner, method) in layout.methods.into_iter().skip(layout.extension_start) {
+                members
+                    .extensions
+                    .entry(method.algorithm.name.to_string())
+                    .or_insert((owner, method));
+            }
+        }
+    }
+
+    /// Resolve a REPL declaration against earlier entries without modifying the
+    /// session if the new declaration is invalid.
+    pub(super) fn interactive_layouts(&self, fragment: &Program) -> RuntimeResult<Option<Layouts>> {
+        use shared::types::Stmt;
+        if fragment.classes.is_empty()
+            && !fragment.globals.iter().any(|s| {
+                matches!(
+                    s,
+                    Stmt::TraitDecl(_)
+                        | Stmt::ImplBlock(_)
+                        | Stmt::StructDecl(_)
+                        | Stmt::InterfaceDecl(_)
+                )
+            })
+        {
+            return Ok(None);
+        }
+        let mut program = fragment.clone();
+        for c in self.classes.values() {
+            if !fragment.classes.iter().any(|d| d.name == c.name)
+                && !fragment
+                    .globals
+                    .iter()
+                    .any(|s| matches!(s,Stmt::StructDecl(d) if d.name==c.name))
+            {
+                program.classes.push(c.clone());
+            }
+        }
+        for t in self.traits.values() {
+            if !fragment
+                .globals
+                .iter()
+                .any(|s| matches!(s,Stmt::TraitDecl(d) if d.name==t.name))
+            {
+                program.globals.push(Stmt::TraitDecl(t.clone()));
+            }
+        }
+        for i in self.interfaces.values() {
+            if !fragment
+                .globals
+                .iter()
+                .any(|s| matches!(s,Stmt::InterfaceDecl(d) if d.name==i.name))
+            {
+                program.globals.push(Stmt::InterfaceDecl(i.clone()));
+            }
+        }
+        for ext in self.impls.values().flat_map(|m| m.values()) {
+            if !fragment.globals.iter().any(|s|matches!(s,Stmt::ImplBlock(d) if d.target==ext.target && d.trait_name==ext.trait_name)){
+                program.globals.push(Stmt::ImplBlock(ext.clone()));
+            }
+        }
+        shared::oop::resolve(&program)
+            .map(Some)
+            .map_err(|msg| RuntimeError::new(msg, RuntimeErrorKind::Other))
+    }
+
     /// Creates a new runtime environment.
     pub fn new() -> Self {
         Self {
@@ -102,6 +181,7 @@ impl Environment {
             interfaces: HashMap::new(),
             traits: HashMap::new(),
             impls: HashMap::new(),
+            resolved: Default::default(),
             enums: HashMap::new(),
             native_functions: HashMap::new(),
             type_registry: Arc::new(RwLock::new(TypeRegistry::new())),
@@ -922,6 +1002,7 @@ impl Clone for Environment {
             interfaces: self.interfaces.clone(),
             traits: self.traits.clone(),
             impls: self.impls.clone(),
+            resolved: self.resolved.clone(),
             enums: self.enums.clone(),
             native_functions: self.native_functions.clone(),
             type_registry: Arc::clone(&self.type_registry),

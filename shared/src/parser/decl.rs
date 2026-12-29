@@ -65,7 +65,18 @@ impl Parser {
         let has_algorithm = self.has_token_ahead(&Token::Alg);
 
         // ── bare code (no алг) ── wrap in anonymous algorithm ──────────
-        if !has_algorithm {
+        // A REPL entry may consist solely of declarations with no methods.
+        let declares_type = matches!(
+            self.peek(),
+            Token::Class
+                | Token::Final
+                | Token::Abstract
+                | Token::Struct
+                | Token::Trait
+                | Token::Interface
+                | Token::Impl
+        );
+        if !has_algorithm && !declares_type {
             warnings.push(
                 "Предупреждение: программа не содержит объявления алгоритма (алг).\n\
                  Код был автоматически обёрнут в анонимный алгоритм.\n\
