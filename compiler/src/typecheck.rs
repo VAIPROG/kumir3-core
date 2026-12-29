@@ -13,7 +13,7 @@
 // =============================================================================
 
 use shared::codegen::ir::{
-    BinaryOp, IrFunction, IrInstruction, IrModule, IrType, IrValue, LoopKind, UnaryOp, VarId,
+    BinaryOp, Guard, IrFunction, IrInstruction, IrModule, IrType, IrValue, LoopKind, UnaryOp, VarId,
 };
 use shared::types::value::TypeKind;
 use shared::typesys::{TypeError, TypeOp, TypeSystem};
@@ -115,6 +115,15 @@ fn scalar_kind(typ: &IrType) -> Option<TypeKind> {
 
 impl TypeChecker {
     fn check_scalar(&self, target: &IrType, source: &IrType) -> Result<(), String> {
+        if target != source
+            && (matches!(target, IrType::Option(_)) || matches!(source, IrType::Option(_)))
+        {
+            if matches!((target,source), (IrType::Option(_),IrType::Option(inner)) if **inner == IrType::Unknown)
+            {
+                return Ok(());
+            }
+            return Err(format!("Несовместимые типы опции: {target:?} и {source:?}"));
+        }
         if target != source && (function_table(target) || function_table(source)) {
             return Err("Ожидается таблица функций с указанной сигнатурой".into());
         }
@@ -372,11 +381,67 @@ impl TypeChecker {
                 types.insert(call.dest, ty);
                 continue;
             }
-            if let IrInstruction::ShortCircuit { rhs, .. } = instr {
+            if let IrInstruction::ShortCircuit { rhs, .. }
+            | IrInstruction::Guarded { body: rhs, .. } = instr
+            {
                 self.infer_instructions(module, function, rhs, types)?;
             }
             let lookup = |id: &VarId| types.get(id).cloned().unwrap_or(IrType::Unknown);
             let (id, typ) = match instr {
+                IrInstruction::Guarded {
+                    dest, left, guard, ..
+                } => {
+                    let ty = lookup(left);
+                    let dynamic = crate::system::dynamic();
+                    let nullable = matches!(ty, IrType::Option(_)) || ty == dynamic;
+                    let valid = |t: &IrType| {
+                        !matches!(
+                            t,
+                            IrType::Unknown
+                                | IrType::Void
+                                | IrType::Function(..)
+                                | IrType::Promise(_)
+                        ) && !function_table(t)
+                    };
+                    if !valid(&ty) {
+                        return Err("Ожидается значение слева от ?? или ?.".into());
+                    }
+                    if let Guard::Method { args, .. } = guard
+                        && args.iter().any(|id| !valid(&lookup(id)))
+                    {
+                        return Err("Аргумент метода должен быть значением".into());
+                    }
+                    let result = match guard {
+                        Guard::Fallback(id) => {
+                            let fallback = lookup(id);
+                            if !valid(&fallback) {
+                                return Err("Ожидается значение справа от ??".into());
+                            }
+                            match ty {
+                                IrType::Option(inner)
+                                    if *inner == IrType::Unknown || *inner == fallback =>
+                                {
+                                    fallback
+                                }
+                                IrType::Option(_) => dynamic,
+                                _ => ty,
+                            }
+                        }
+                        Guard::Field(_) | Guard::Method { .. } if matches!(&ty, IrType::Option(inner) if **inner == IrType::Unknown) => {
+                            ty
+                        }
+                        Guard::Field(_) | Guard::Method { .. } if nullable => dynamic,
+                        Guard::Field(field) => crate::system::field_type(&ty, field)?,
+                        Guard::Method { name, args } => {
+                            let symbol = crate::ast_to_ir::method_symbol(name)
+                                .ok_or_else(|| format!("Неизвестный метод: {name}"))?;
+                            let mut params = vec![ty];
+                            params.extend(args.iter().map(lookup));
+                            crate::system::signature(symbol, &params)?
+                        }
+                    };
+                    (dest, result)
+                }
                 IrInstruction::Alloc { dest, typ } => (dest, typ.clone()),
                 IrInstruction::LoadConst { dest, value } => (
                     dest,
@@ -388,7 +453,7 @@ impl TypeChecker {
                         IrValue::Float(_) => IrType::Float,
                         IrValue::Char(_) => IrType::Char,
                         IrValue::String(_) => IrType::String,
-                        IrValue::Null => IrType::Unknown,
+                        IrValue::Null => IrType::Option(Box::new(IrType::Unknown)),
                     },
                 ),
                 IrInstruction::ArrayLiteral {

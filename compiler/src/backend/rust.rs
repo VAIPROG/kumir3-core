@@ -8,7 +8,7 @@
 use super::Backend;
 use crate::typecheck::{TypeChecker, ValueTypes, function_table};
 use shared::codegen::ir::{
-    BasicBlock, BinaryOp, IrFunction, IrInstruction, IrModule, IrType, LoopKind, VarId,
+    BasicBlock, BinaryOp, Guard, IrFunction, IrInstruction, IrModule, IrType, LoopKind, VarId,
 };
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -97,7 +97,9 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
                 }
             }
             IrInstruction::Transform(call) => collect_writes(&call.body, writes),
-            IrInstruction::ShortCircuit { rhs, .. } => collect_writes(rhs, writes),
+            IrInstruction::Guarded { body: rhs, .. } | IrInstruction::ShortCircuit { rhs, .. } => {
+                collect_writes(rhs, writes)
+            }
             IrInstruction::ArrayWrite { array: dest, .. } | IrInstruction::Store { dest, .. } => {
                 *writes.entry(*dest).or_default() += 1;
             }
@@ -286,7 +288,7 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
         | IrInstruction::ArrayGet { .. }
         | IrInstruction::ArrayWrite { .. }
         | IrInstruction::Alloc {
-            typ: IrType::Array(_) | IrType::Float128,
+            typ: IrType::Array(_) | IrType::Float128 | IrType::Option(_),
             ..
         } => true,
         IrInstruction::Call { func, .. } => {
@@ -311,7 +313,12 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
                 || requires_runtime(return_type)
                 || uses_runtime(body, types)
         }
-        IrInstruction::Transform(_) => true,
+        IrInstruction::Guarded { .. }
+        | IrInstruction::LoadConst {
+            value: shared::codegen::ir::IrValue::Null,
+            ..
+        }
+        | IrInstruction::Transform(_) => true,
         IrInstruction::ShortCircuit { rhs, .. } => uses_runtime(rhs, types),
         _ => false,
     })
@@ -890,7 +897,7 @@ impl RustBackend {
                     IrValue::Bool(b) => b.to_string(),
                     IrValue::Char(c) => format!("{c:?}"),
                     IrValue::String(s) => format!("{s:?}.to_owned()"),
-                    IrValue::Null => "0i64".to_string(),
+                    IrValue::Null => "Value::Null".to_string(),
                     _ => return Err(format!("Неподдерживаемое значение: {:?}", value)),
                 };
                 code.push_str(&format!("    let v{} = {};\n", dest.0, val_str));
@@ -945,6 +952,70 @@ impl RustBackend {
                     .collect::<Vec<_>>()
                     .join(", ");
                 code.push_str(&format!("    let v{} = v{}({args});\n", dest.0, callee.0));
+            }
+            IrInstruction::Guarded {
+                dest,
+                left,
+                body,
+                guard,
+            } => {
+                let d = dest.0;
+                let l = left.0;
+                if !matches!(guard, Guard::Fallback(_))
+                    && matches!(&types[left], IrType::Option(inner) if **inner == IrType::Unknown)
+                {
+                    code.push_str(&format!("    let v{d} = v{l}.clone();\n"));
+                    return Ok(());
+                }
+                if matches!(guard, Guard::Fallback(_))
+                    && !matches!(types.get(left), Some(IrType::Option(_)))
+                    && types[left] != crate::system::dynamic()
+                {
+                    code.push_str(&format!("    let v{d} = v{l}.clone();\n"));
+                    return Ok(());
+                }
+                code.push_str(&format!(
+                    "    let guarded = {{ let receiver = Value::from(v{l}.clone());\n"
+                ));
+                if matches!(guard, Guard::Fallback(_)) {
+                    code.push_str(
+                        "    match present_value(receiver) { Some(value) => value, None => {\n",
+                    );
+                } else {
+                    code.push_str("    if matches!(&receiver,Value::Null) || receiver.as_option().is_some_and(Option::is_none) { Value::Null } else {\n");
+                }
+                let mut writes = HashMap::new();
+                collect_writes(body, &mut writes);
+                self.generate_body(body, types, &writes, code)?;
+                match guard {
+                    Guard::Fallback(id) => {
+                        code.push_str(&format!("    Value::from(v{}) }} }}\n", id.0))
+                    }
+                    Guard::Field(field) => {
+                        code.push_str(&format!("    safe_field(receiver, {field:?}) }}\n"))
+                    }
+                    Guard::Method { name, args } => {
+                        if let Some(symbol) = crate::ast_to_ir::method_symbol(name) {
+                            code.push_str(&format!(
+                                "    library_call({:?}, &[receiver",
+                                &symbol[1..]
+                            ));
+                            for arg in args {
+                                code.push_str(&format!(", Value::from(v{})", arg.0));
+                            }
+                            code.push_str("]) }\n");
+                        } else {
+                            for arg in args {
+                                code.push_str(&format!("    let _ = v{};\n", arg.0));
+                            }
+                            code.push_str(&format!(
+                                "    library_error({name:?}, \"Неизвестный метод\") }}\n"
+                            ));
+                        }
+                    }
+                }
+                code.push_str("    };\n");
+                bind_result(code, *dest, types, "?. или ??", "guarded")?;
             }
             IrInstruction::Transform(call) => self.transform(call, types, code)?,
             IrInstruction::ShortCircuit {

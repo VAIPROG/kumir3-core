@@ -9,7 +9,7 @@
 //! - Expression simplification
 
 use shared::codegen::ir::{
-    BinaryOp, IrFunction, IrInstruction, IrModule, IrValue, LoopKind, UnaryOp, VarId,
+    BinaryOp, Guard, IrFunction, IrInstruction, IrModule, IrValue, LoopKind, UnaryOp, VarId,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -110,7 +110,8 @@ impl IrOptimizer {
                     self.fold_instructions(&mut call.body);
                     continue;
                 }
-                IrInstruction::Closure { body: rhs, .. }
+                IrInstruction::Guarded { body: rhs, .. }
+                | IrInstruction::Closure { body: rhs, .. }
                 | IrInstruction::ShortCircuit { rhs, .. } => {
                     self.fold_instructions(rhs);
                     continue;
@@ -297,6 +298,19 @@ impl IrOptimizer {
                         used_vars.extend(call.seed);
                         collect_uses(&call.body, used_vars);
                     }
+                    IrInstruction::Guarded {
+                        left, body, guard, ..
+                    } => {
+                        used_vars.insert(*left);
+                        match guard {
+                            Guard::Fallback(id) => {
+                                used_vars.insert(*id);
+                            }
+                            Guard::Method { args, .. } => used_vars.extend(args),
+                            Guard::Field(_) => {}
+                        }
+                        collect_uses(body, used_vars);
+                    }
                     IrInstruction::ShortCircuit {
                         left, right, rhs, ..
                     } => {
@@ -395,7 +409,9 @@ impl IrOptimizer {
                         prune(then_body, used, level);
                         prune(else_body, used, level);
                     }
-                    IrInstruction::Closure { body, .. } => prune(body, used, level),
+                    IrInstruction::Guarded { body, .. } | IrInstruction::Closure { body, .. } => {
+                        prune(body, used, level)
+                    }
                     IrInstruction::Transform(call) => prune(&mut call.body, used, level),
                     IrInstruction::ShortCircuit { rhs, .. } => prune(rhs, used, level),
                     _ => {}

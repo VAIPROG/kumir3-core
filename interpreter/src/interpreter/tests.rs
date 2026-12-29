@@ -1581,3 +1581,15 @@ fn kite4_globals() {
         "3 старт\n7 старт!!\n100"
     );
 }
+
+#[test]
+fn kite13_lazy_fallback_and_safe_access() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/safe_access.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "0\nнет\n[]\n5\n8\nЁЖ\n9\n42\n10\n1"
+    );
+}

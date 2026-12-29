@@ -1067,3 +1067,12 @@ fn kite4_invalid_globals() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn kite13_lazy_fallback_and_safe_access() {
+    assert_native_output(
+        "kite13-guard",
+        include_str!("../../examples/safe_access.kum"),
+        "0\nнет\n[]\n5\n8\nЁЖ\n9\n42\n10\n1\n",
+    );
+}

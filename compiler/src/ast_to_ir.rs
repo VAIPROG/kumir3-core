@@ -7,11 +7,38 @@
 //! for further compilation.
 
 use shared::codegen::ir::{
-    BinaryOp, BlockId, BranchResult, FuncId, IrFunction, IrInstruction, IrModule, IrType, IrValue,
-    LoopKind, UnaryOp, VarId,
+    BinaryOp, BlockId, BranchResult, FuncId, Guard, IrFunction, IrInstruction, IrModule, IrType,
+    IrValue, LoopKind, UnaryOp, VarId,
 };
 use shared::types::{Algorithm, Expr, ParamMode, Program, Stmt, TypeKind, Value};
 use std::collections::{HashMap, HashSet};
+
+pub(crate) fn method_symbol(method: &str) -> Option<&'static str> {
+    Some(match shared::collections::canonical(method) {
+        "длина" | "length" | "len" => "@core::len",
+        "размер" | "size" => "@core::array_len",
+        "верхний_регистр" | "to_upper" | "upper" => "@core::upper",
+        "нижний_регистр" | "to_lower" | "lower" => "@core::lower",
+        "обрезать" | "trim" => "@core::trim",
+        "заменить" | "replace" => "@core::replace",
+        "разделить" | "split" => "@core::split",
+        "starts_with" => "@core::starts_with",
+        "ends_with" => "@core::ends_with",
+        "contains" => "@core::contains",
+        "empty" => "@core::empty",
+        "first" => "@core::first",
+        "last" => "@core::last",
+        "sum" => "@core::sum",
+        "sort" => "@core::sort",
+        "unique" => "@core::unique",
+        "occurrences" => "@core::occurrences",
+        "avg" => "@core::avg",
+        "reverse" => "@core::reverse",
+        "index_of" => "@core::index_of",
+        "соединить" | "join" => "@core::join",
+        _ => return None,
+    })
+}
 
 // Only direct algorithm parameters and results accept a table of callbacks.
 fn signature_type(kind: &TypeKind) -> Result<IrType, String> {
@@ -38,6 +65,13 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
                 );
             }
             IrType::Array(Box::new(ty))
+        }
+        TypeKind::Option(inner) => {
+            let ty = scalar_type(inner)?;
+            if matches!(ty, IrType::Function(..)) {
+                return Err("Опции функций пока не поддерживаются".into());
+            }
+            IrType::Option(Box::new(ty))
         }
         TypeKind::Bool => IrType::Bool,
         TypeKind::Char => IrType::Char,
@@ -714,6 +748,9 @@ impl AstToIr {
                             dest: var,
                             typ: match type_kind {
                                 TypeKind::Auto if func.name == Self::INIT => IrType::Unknown,
+                                TypeKind::Any if matches!(init, Some(Expr::None)) => {
+                                    IrType::Unknown
+                                }
                                 TypeKind::Array(elem) if **elem == TypeKind::Auto => {
                                     IrType::Struct(crate::system::TABLE.into())
                                 }
@@ -1669,35 +1706,9 @@ impl AstToIr {
                         write_back: vec![],
                         dest: Some(dest),
                         func: FuncId(
-                            match shared::collections::canonical(method.as_str()) {
-                                "длина" | "length" | "len" => "@core::len",
-                                "размер" | "size" => "@core::array_len",
-                                "верхний_регистр" | "to_upper" | "upper" => {
-                                    "@core::upper"
-                                }
-                                "нижний_регистр" | "to_lower" | "lower" => {
-                                    "@core::lower"
-                                }
-                                "обрезать" | "trim" => "@core::trim",
-                                "заменить" | "replace" => "@core::replace",
-                                "разделить" | "split" => "@core::split",
-                                "starts_with" => "@core::starts_with",
-                                "ends_with" => "@core::ends_with",
-                                "contains" => "@core::contains",
-                                "empty" => "@core::empty",
-                                "first" => "@core::first",
-                                "last" => "@core::last",
-                                "sum" => "@core::sum",
-                                "sort" => "@core::sort",
-                                "unique" => "@core::unique",
-                                "occurrences" => "@core::occurrences",
-                                "avg" => "@core::avg",
-                                "reverse" => "@core::reverse",
-                                "index_of" => "@core::index_of",
-                                "соединить" | "join" => "@core::join",
-                                _ => return Err(format!("Неизвестный метод: {method}")),
-                            }
-                            .into(),
+                            method_symbol(method)
+                                .ok_or_else(|| format!("Неизвестный метод: {method}"))?
+                                .into(),
                         ),
                         args: arg_vars,
                     },
@@ -1730,16 +1741,40 @@ impl AstToIr {
                 Ok(dest)
             }
 
-            // [KITE-0002] Compiler support for ?? is not yet implemented.
-            Expr::Coalesce(_, _) => {
-                Err("Оператор ?? пока не поддерживается компилятором".to_string())
+            Expr::Coalesce(object, _)
+            | Expr::SafeMethod { object, .. }
+            | Expr::SafeField { object, .. } => {
+                let left = self.convert_expr(object, func, block_id)?;
+                let start = func.blocks[block_id.0 as usize].instructions.len();
+                let guard = match expr {
+                    Expr::Coalesce(_, fallback) => {
+                        Guard::Fallback(self.convert_expr(fallback, func, block_id)?)
+                    }
+                    Expr::SafeField { field, .. } => Guard::Field(field.clone()),
+                    Expr::SafeMethod { method, args, .. } => Guard::Method {
+                        name: method.clone(),
+                        args: args
+                            .iter()
+                            .map(|arg| self.convert_expr(arg, func, block_id))
+                            .collect::<Result<_, _>>()?,
+                    },
+                    _ => unreachable!(),
+                };
+                let body = func.blocks[block_id.0 as usize]
+                    .instructions
+                    .split_off(start);
+                let dest = self.alloc_var();
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::Guarded {
+                        dest,
+                        left,
+                        body,
+                        guard,
+                    },
+                );
+                Ok(dest)
             }
-
-            // [KITE-0002] Safe navigation is not yet supported by the compiler backend.
-            Expr::SafeField { .. } | Expr::SafeMethod { .. } => Err(
-                "Оператор безопасной навигации (?.) пока не поддерживается компилятором"
-                    .to_string(),
-            ),
 
             // Non-escaping lambdas are handled by local_value and lower_transform.
             Expr::Lambda { .. } => Err("В этом контексте лямбда не поддерживается".to_string()),
