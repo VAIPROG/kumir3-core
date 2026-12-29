@@ -237,6 +237,17 @@ impl TypeChecker {
                 self.infer_instructions(module, function, body, types)?;
                 continue;
             }
+            if let IrInstruction::TryCatch {
+                body,
+                error,
+                handler,
+            } = instr
+            {
+                self.infer_instructions(module, function, body, types)?;
+                types.insert(*error, IrType::String);
+                self.infer_instructions(module, function, handler, types)?;
+                continue;
+            }
             if let IrInstruction::If {
                 condition,
                 then_body,
@@ -513,11 +524,46 @@ impl TypeChecker {
                     }
                     continue;
                 }
+                IrInstruction::FieldSet {
+                    object,
+                    field,
+                    value,
+                } => {
+                    let target = field_type(module, &lookup(object), field)?;
+                    let source = lookup(value);
+                    if target != source && !(target.is_numeric() && source.is_numeric()) {
+                        return Err(format!(
+                            "Поле '{field}': ожидался {target:?}, получен {source:?}"
+                        ));
+                    }
+                    self.check_scalar(&target, &source)?;
+                    continue;
+                }
                 IrInstruction::FieldGet {
                     dest,
                     object,
                     field,
-                } => (dest, crate::system::field_type(&lookup(object), field)?),
+                } => {
+                    let ty = lookup(object);
+                    // Computed receivers (including array elements and keyed reads)
+                    // only acquire their nominal class during IR inference.
+                    let dispatch = &module.dispatch;
+                    if let IrType::Struct(class) = &ty
+                        && let Some((owner, visibility)) =
+                            dispatch.restricted.get(&(class.clone(), field.clone()))
+                    {
+                        let caller = dispatch.owners.get(&function.name);
+                        let inherited = caller
+                            .and_then(|c| dispatch.ancestors.get(c))
+                            .is_some_and(|chain| chain.contains(owner));
+                        if caller != Some(owner)
+                            && !(*visibility == shared::types::Visibility::Protected && inherited)
+                        {
+                            return Err(format!("Поле '{field}' закрыто для внешнего доступа"));
+                        }
+                    }
+                    (dest, field_type(module, &ty, field)?)
+                }
                 IrInstruction::Load { dest, src } => (dest, lookup(src)),
                 IrInstruction::Store { dest, src } => {
                     let target = lookup(dest);
@@ -711,6 +757,37 @@ impl TypeChecker {
                         .strip_prefix("$spawn:")
                         .or_else(|| func.0.strip_prefix("$cpu:"));
                     let result = match spawn.unwrap_or(&func.0) {
+                        op if op.starts_with("$is:") => IrType::Bool,
+                        "$throw" => IrType::Void,
+                        op if op.starts_with("$virtual:") => {
+                            let name = &op[9..];
+                            let targets = module
+                                .dispatch
+                                .methods
+                                .get(name)
+                                .ok_or_else(|| format!("Неизвестный метод '{name}'"))?;
+                            if !matches!(lookup(&args[0]), IrType::Struct(n) if n.starts_with("object:"))
+                            {
+                                return Err(format!("Метод '{name}' требует объект"));
+                            }
+                            let mut result = None;
+                            for (_, target) in targets {
+                                let f = &module.functions[target];
+                                if f.outputs != [0]
+                                    || f.params.len() != args.len()
+                                    || f.params
+                                        .iter()
+                                        .zip(args)
+                                        .skip(1)
+                                        .any(|((_, t), v)| *t != lookup(v))
+                                    || result.as_ref().is_some_and(|t| *t != f.return_type)
+                                {
+                                    return Err(format!("Несовместимая сигнатура метода '{name}'"));
+                                }
+                                result = Some(f.return_type.clone());
+                            }
+                            result.ok_or("Нет реализации метода")?
+                        }
                         op if op.starts_with("$http.") => IrType::String,
                         "$web" => {
                             if module.routes.is_empty() {
@@ -826,6 +903,19 @@ impl Default for TypeChecker {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn field_type(module: &IrModule, ty: &IrType, name: &str) -> Result<IrType, String> {
+    if let IrType::Struct(class) = ty
+        && let Some(fields) = module.structs.get(class)
+    {
+        return fields
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, ty)| ty.clone())
+            .ok_or_else(|| format!("Нет поля '{name}'"));
+    }
+    crate::system::field_type(ty, name)
 }
 
 // =============================================================================

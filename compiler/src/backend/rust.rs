@@ -51,6 +51,7 @@ fn scalar(typ: &IrType) -> Result<(&'static str, &'static str), String> {
         {
             ("Value", "Value::Null")
         }
+        IrType::Struct(name) if name.starts_with("object:") => ("Value", "Value::Null"),
         IrType::Option(_) => ("Value", "Value::Option(Box::new(None))"),
         IrType::Array(_) => ("Value", "Value::Array(Vec::new())"),
         IrType::String => ("String", "String::new()"),
@@ -100,7 +101,9 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
             IrInstruction::Guarded { body: rhs, .. } | IrInstruction::ShortCircuit { rhs, .. } => {
                 collect_writes(rhs, writes)
             }
-            IrInstruction::ArrayWrite { array: dest, .. } | IrInstruction::Store { dest, .. } => {
+            IrInstruction::FieldSet { object: dest, .. }
+            | IrInstruction::ArrayWrite { array: dest, .. }
+            | IrInstruction::Store { dest, .. } => {
                 *writes.entry(*dest).or_default() += 1;
             }
             IrInstruction::Loop { kind, body } => {
@@ -111,6 +114,10 @@ fn collect_writes(body: &[IrInstruction], writes: &mut HashMap<VarId, usize>) {
                     collect_writes(test, writes);
                 }
                 collect_writes(body, writes);
+            }
+            IrInstruction::TryCatch { body, handler, .. } => {
+                collect_writes(body, writes);
+                collect_writes(handler, writes);
             }
             IrInstruction::If {
                 then_body,
@@ -193,6 +200,7 @@ fn initialized_locals(body: &[IrInstruction]) -> HashSet<VarId> {
 fn breaks_current_loop(body: &[IrInstruction]) -> bool {
     body.iter().any(|op| match op {
         IrInstruction::Break => true,
+        IrInstruction::TryCatch { handler, .. } => breaks_current_loop(handler),
         IrInstruction::If {
             then_body,
             else_body,
@@ -291,6 +299,7 @@ fn uses_runtime(body: &[IrInstruction], types: &ValueTypes) -> bool {
             typ: IrType::Array(_) | IrType::Float128 | IrType::Option(_),
             ..
         } => true,
+        IrInstruction::TryCatch { .. } => true,
         IrInstruction::Call { func, .. } => {
             func.0.starts_with(['@', '$']) || matches!(func.0.as_str(), "input" | "ввод")
         }
@@ -371,6 +380,7 @@ fn bind_result(
 
 /// Бэкенд генерации Rust кода.
 pub struct RustBackend {
+    dispatch: std::sync::Arc<shared::codegen::ir::ObjectDispatch>,
     globals: HashMap<VarId, String>,
     initializing: bool,
     debug: bool,
@@ -380,6 +390,7 @@ impl RustBackend {
     /// Создаёт новый Rust бэкенд.
     pub fn new() -> Self {
         Self {
+            dispatch: Default::default(),
             debug: false,
             globals: HashMap::new(),
             initializing: false,
@@ -487,6 +498,11 @@ impl RustBackend {
             needs_runtime |= requires_runtime(typ);
             code.push_str(&format!("#[allow(non_upper_case_globals)]\nstatic GLOBAL_{name}: std::sync::Mutex<Option<{ty}>> = std::sync::Mutex::new(None);\n"));
         }
+        let dispatch = std::sync::Arc::new(module.dispatch.clone());
+        for (name, id) in &dispatch.classes {
+            needs_runtime = true;
+            code.push_str(&format!("#[allow(non_snake_case,dead_code)] fn make_object_{name}()->Value {{ Value::Object {{ type_id: shared::types::TypeId({id}), fields:Default::default() }} }}\n"));
+        }
         for func in module.functions.values() {
             let types = checker.value_types(module, func)?;
             needs_runtime |= requires_runtime(&func.return_type)
@@ -496,6 +512,7 @@ impl RustBackend {
                     .iter()
                     .any(|b| uses_runtime(&b.instructions, &types));
             let emitter = Self {
+                dispatch: dispatch.clone(),
                 debug: self.debug,
                 globals: func.global_slots.clone(),
                 initializing: func.name == crate::ast_to_ir::AstToIr::INIT,
@@ -542,6 +559,9 @@ impl RustBackend {
         types: &ValueTypes,
         code: &mut String,
     ) -> Result<(), String> {
+        if func.name.starts_with("__kite11_") {
+            code.push_str("#[allow(dead_code)]\n");
+        }
         // Сохраняем регистр пользовательского имени.
         // Loop counters have a language default even if the first iteration overwrites it.
         code.push_str("#[allow(non_snake_case, unused_assignments)]\n");
@@ -676,6 +696,25 @@ impl RustBackend {
                 }
                 self.generate_body(body, types, writes, code)?;
                 code.push_str("    }\n");
+            } else if let IrInstruction::TryCatch {
+                body,
+                error,
+                handler,
+            } = instr
+            {
+                let mutable = if writes.contains_key(error) {
+                    "mut "
+                } else {
+                    ""
+                };
+                code.push_str(&format!(
+                    "    if let Err({mutable}v{}) = shared::runtime::tasks::capture(|| {{\n",
+                    error.0
+                ));
+                self.generate_body(body, types, writes, code)?;
+                code.push_str("    }) {\n");
+                self.generate_body(handler, types, writes, code)?;
+                code.push_str("    }\n");
             } else if let IrInstruction::If {
                 condition,
                 then_body,
@@ -747,7 +786,12 @@ impl RustBackend {
                     };
                     code.push_str(&format!("    let {mutable}v{}: {rust_type};\n", dest.0));
                 } else {
-                    let default = scalar(typ)?.1;
+                    let default = match typ {
+                        IrType::Struct(t) if t.starts_with("object:") => {
+                            format!("make_object_{}()", &t[7..])
+                        }
+                        _ => scalar(typ)?.1.to_owned(),
+                    };
                     code.push_str(&format!("    let {mutable}v{} = {default};\n", dest.0));
                 }
             } else {
@@ -817,6 +861,7 @@ impl RustBackend {
             }
             IrInstruction::ArrayGet { array: src, .. }
             | IrInstruction::ArrayWrite { array: src, .. }
+            | IrInstruction::FieldSet { object: src, .. }
             | IrInstruction::FieldGet { object: src, .. } => self.read_global(*src, code),
             IrInstruction::Closure { captures, .. } => {
                 for (_, outer) in captures {
@@ -827,9 +872,9 @@ impl RustBackend {
         }
         self.emit_instruction(instr, types, code)?;
         match instr {
-            IrInstruction::Store { dest, .. } | IrInstruction::ArrayWrite { array: dest, .. } => {
-                self.write_global(*dest, code)
-            }
+            IrInstruction::FieldSet { object: dest, .. }
+            | IrInstruction::Store { dest, .. }
+            | IrInstruction::ArrayWrite { array: dest, .. } => self.write_global(*dest, code),
             IrInstruction::Call { write_back, .. } => {
                 for slot in write_back {
                     self.write_global(*slot, code);
@@ -1297,6 +1342,22 @@ impl RustBackend {
                     array.0, value.0
                 ));
             }
+            IrInstruction::FieldSet {
+                object,
+                field,
+                value,
+            } => {
+                code.push_str(&format!("    if let Value::Object {{fields,..}} = &mut v{} {{fields.insert({field:?}.into(),Value::from(v{}.clone()));}} else {{library_error({field:?},\"Ожидался объект\")}}\n",object.0,value.0));
+            }
+            IrInstruction::FieldGet {
+                dest,
+                object,
+                field,
+            } if matches!(types.get(object),Some(IrType::Struct(name)) if name.starts_with("object:")) =>
+            {
+                let expr = format!("safe_field(v{}, {field:?})", object.0);
+                bind_result(code, *dest, types, field, &expr)?;
+            }
             IrInstruction::FieldGet {
                 dest,
                 object,
@@ -1316,7 +1377,47 @@ impl RustBackend {
             } => {
                 // Обработка встроенных функций
                 let func_name = &func.0;
-                if func_name == "@core::len"
+                if let Some(target) = func_name.strip_prefix("$is:") {
+                    if let Some(d) = dest {
+                        let ids = self
+                            .dispatch
+                            .subtypes
+                            .get(target)
+                            .map(Vec::as_slice)
+                            .unwrap_or_default();
+                        let check = if matches!(types.get(&args[0]),Some(IrType::Struct(name)) if name.starts_with("object:"))
+                        {
+                            format!(
+                                "matches!(&v{},Value::Object{{type_id,..}} if {ids:?}.contains(&type_id.0))",
+                                args[0].0
+                            )
+                        } else {
+                            "false".into()
+                        };
+                        code.push_str(&format!("    let v{} = {check};\n", d.0));
+                    }
+                } else if func_name == "$throw" {
+                    code.push_str(&format!(
+                        "    shared::runtime::tasks::fail(v{}.to_string());\n",
+                        args[0].0
+                    ));
+                } else if let Some(method) = func_name.strip_prefix("$virtual:") {
+                    if let Some(d) = dest {
+                        code.push_str(&format!("    let v{} = ", d.0));
+                    }
+                    code.push_str(&format!("match &v{} {{\n", args[0].0));
+                    let params = args
+                        .iter()
+                        .map(|v| format!("v{}.clone()", v.0))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    for (id, target) in &self.dispatch.methods[method] {
+                        code.push_str(&format!("Value::Object{{type_id:shared::types::TypeId({id}),..}}=>kumir_{target}({params}).0,\n"));
+                    }
+                    code.push_str(&format!(
+                        "_=>library_error({method:?},\"Метод не найден\")}};\n"
+                    ));
+                } else if func_name == "@core::len"
                     && let [table] = args.as_slice()
                     && types.get(table).is_some_and(function_table)
                 {
@@ -1494,7 +1595,18 @@ impl RustBackend {
                     }
                     code.push_str(");\n");
                     for (i, slot) in write_back.iter().enumerate() {
-                        code.push_str(&format!("    v{} = out{i};\n", slot.0));
+                        if i == 0 && self.dispatch.owners.contains_key(func_name) {
+                            // Preserve side effects in arguments when the method left this unchanged.
+                            if self.globals.contains_key(slot) {
+                                self.read_global(*slot, code);
+                            }
+                            code.push_str(&format!(
+                                "    if out0 != v{} {{ v{} = out0; }}\n",
+                                args[0].0, slot.0
+                            ));
+                        } else {
+                            code.push_str(&format!("    v{} = out{i};\n", slot.0));
+                        }
                     }
                 }
             }

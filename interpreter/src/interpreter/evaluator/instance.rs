@@ -31,9 +31,24 @@ impl ExprEvaluator {
             ));
         }
 
-        // Create fields with default values.
+        let mut lineage = vec![&class];
+        while let Some(parent) = lineage.last().unwrap().parent.as_deref() {
+            if lineage.iter().any(|c| c.name.as_ref() == parent) {
+                return Err(RuntimeError::user_exception("Цикл наследования"));
+            }
+            lineage.push(env.get_class(parent)?);
+        }
+        let fields_in_order: Vec<_> = lineage
+            .iter()
+            .rev()
+            .flat_map(|c| c.fields.iter().cloned())
+            .collect();
+        let owner = lineage
+            .iter()
+            .find(|c| !c.constructors.is_empty())
+            .map(|c| (*c).clone());
         let mut fields = BTreeMap::new();
-        for field in &class.fields {
+        for field in &fields_in_order {
             let value = if let Some(default) = &field.default {
                 Self::evaluate(default, env)?
             } else {
@@ -41,9 +56,7 @@ impl ExprEvaluator {
             };
             fields.insert(field.name.to_string(), value);
         }
-
-        // If there is a constructor, call it.
-        if !class.constructors.is_empty() {
+        if let Some(class) = owner {
             // Find suitable constructor by argument count.
             let constructor = class
                 .constructors
@@ -74,6 +87,7 @@ impl ExprEvaluator {
 
             // Call constructor.
             env.push_method_frame(format!("{}::конструктор", class_name), obj.clone())?;
+            env.set_current_defining_class(class.name.as_ref());
             for (name, value) in bound {
                 env.define_local(name, value);
             }
@@ -101,6 +115,19 @@ impl ExprEvaluator {
             return Ok(updated_obj);
         }
 
+        if !args.is_empty() {
+            let count = if class.kind == shared::types::ClassKind::Struct {
+                class.fields.len()
+            } else {
+                0
+            };
+            if args.len() != count {
+                return Err(RuntimeError::argument_count(class_name, count, args.len()));
+            }
+            for (field, arg) in class.fields.iter().zip(args) {
+                fields.insert(field.name.to_string(), Self::evaluate(arg, env)?);
+            }
+        }
         // Return object without constructor [KITE 11: stable type_id].
         Ok(Value::Object {
             type_id: env.class_type_id(class_name),

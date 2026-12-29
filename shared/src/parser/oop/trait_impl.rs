@@ -172,7 +172,8 @@ impl Parser {
         let type_params = self.try_parse_type_params();
 
         // Check for "для" (for) — trait impl
-        let (trait_name, target) = if self.match_keyword("для") {
+        let (trait_name, target) = if self.match_token(&Token::For) || self.match_keyword("для")
+        {
             let target: Arc<str> = Arc::from(self.expect_ident("имя целевого типа")?.as_str());
             (Some(first_name), target)
         } else {

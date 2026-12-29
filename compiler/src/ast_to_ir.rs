@@ -6,6 +6,7 @@
 //! Converts abstract syntax tree (AST) into intermediate representation (IR)
 //! for further compilation.
 
+mod objects;
 use shared::codegen::ir::{
     BinaryOp, BlockId, BranchResult, FuncId, Guard, IrFunction, IrInstruction, IrModule, IrType,
     IrValue, LoopKind, UnaryOp, VarId,
@@ -73,6 +74,7 @@ pub(crate) fn scalar_type(kind: &TypeKind) -> Result<IrType, String> {
             }
             IrType::Option(Box::new(ty))
         }
+        TypeKind::Object(name) => IrType::Struct(format!("object:{name}")),
         TypeKind::Bool => IrType::Bool,
         TypeKind::Char => IrType::Char,
         TypeKind::String => IrType::String,
@@ -108,9 +110,11 @@ struct LocalClosure {
 
 /// Конвертер AST → IR.
 pub struct AstToIr {
+    objects: objects::Objects,
     /// Счётчик переменных
     var_counter: u32,
     loop_depth: usize,
+    catching: bool,
     /// Счётчик блоков
     block_counter: u32,
     /// Таблица переменных (имя → ID)
@@ -136,8 +140,10 @@ impl AstToIr {
     /// Создаёт новый конвертер.
     pub fn new() -> Self {
         Self {
+            objects: Default::default(),
             var_counter: 0,
             loop_depth: 0,
+            catching: false,
             block_counter: 0,
             var_map: HashMap::new(),
             closures: HashMap::new(),
@@ -165,13 +171,19 @@ impl AstToIr {
         self.imports = crate::system::imports(program)?;
         let mut module = IrModule::new("main");
 
+        let members = self.objects.prepare(program, &mut module)?;
         // Resolve signatures before lowering forward and recursive calls.
         self.outputs.clear();
         self.signatures.clear();
         self.task_mode = program.task_mode();
         self.isolated.clear();
         self.async_names.clear();
-        for alg in program.algorithms.iter().chain(program.main.iter()) {
+        for alg in program
+            .algorithms
+            .iter()
+            .chain(program.main.iter())
+            .chain(&members)
+        {
             if !alg.attributes.is_empty() {
                 module
                     .routes
@@ -256,13 +268,22 @@ impl AstToIr {
                     return Err(format!("Повторная глобальная переменная '{name}'"));
                 }
                 init.global_slots.insert(self.var_map[name], name.clone());
-                globals.push((name.clone(), typ.clone(), modifiers.constant));
+                let resolved = self.objects.slots.get(&self.var_map[name]).map_or_else(
+                    || typ.clone(),
+                    |class| IrType::Struct(format!("object:{class}")),
+                );
+                globals.push((name.clone(), resolved, modifiers.constant));
             }
         }
         if !globals.is_empty() {
             module.add_function(init);
         }
-        for alg in program.algorithms.iter().chain(program.main.iter()) {
+        for alg in program
+            .algorithms
+            .iter()
+            .chain(program.main.iter())
+            .chain(&members)
+        {
             let func = self.convert_algorithm(alg, &globals)?;
             module.add_function(func);
         }
@@ -297,6 +318,8 @@ impl AstToIr {
     fn reset_frame(&mut self) {
         self.result_slot = None;
         self.route = false;
+        self.objects.slots.clear();
+        self.objects.owner = None;
         self.var_map.clear();
         self.closures.clear();
         self.function_slots.clear();
@@ -313,6 +336,7 @@ impl AstToIr {
         globals: &[(String, IrType, bool)],
     ) -> Result<IrFunction, String> {
         self.reset_frame();
+        self.objects.owner = self.objects.owners.get(alg.name.as_ref()).cloned();
         self.route = !alg.attributes.is_empty();
         let (parameter_types, return_type) = &self.signatures[alg.name.as_ref()];
         let params = alg
@@ -342,6 +366,14 @@ impl AstToIr {
         for (name, ty) in &func.params {
             let var_id = self.alloc_var();
             self.track_function(var_id, ty);
+            if let IrType::Struct(t) = ty
+                && let Some(class) = t.strip_prefix("object:")
+            {
+                if !self.objects.layouts.contains_key(class) {
+                    return Err(format!("Неизвестный класс '{class}'"));
+                }
+                self.objects.slots.insert(var_id, class.to_owned());
+            }
             self.var_map.insert(name.clone(), var_id);
         }
 
@@ -351,6 +383,11 @@ impl AstToIr {
             }
             let dest = self.alloc_var();
             self.var_map.insert(name.clone(), dest);
+            if let IrType::Struct(t) = typ
+                && let Some(class) = t.strip_prefix("object:")
+            {
+                self.objects.slots.insert(dest, class.to_owned());
+            }
             func.global_slots.insert(dest, name.clone());
             if *constant {
                 self.constants.insert(dest);
@@ -619,6 +656,9 @@ impl AstToIr {
                 );
             }
 
+            Stmt::Return | Stmt::ReturnValue(_) if self.catching => {
+                return Err("Выход из попытки пока не поддержан".into());
+            }
             Stmt::Return => {
                 func.push_to_block(block_id, IrInstruction::Return { value: None });
             }
@@ -803,6 +843,47 @@ impl AstToIr {
                 }
             }
 
+            Stmt::TryCatch {
+                try_block,
+                catch_var,
+                catch_type: None,
+                catch_block,
+                finally_block: None,
+            } => {
+                let before = self.var_map.clone();
+                let depth = std::mem::take(&mut self.loop_depth);
+                let catching = std::mem::replace(&mut self.catching, true);
+                let body = self.convert_arm(try_block, func, block_id);
+                self.loop_depth = depth;
+                self.catching = catching;
+                self.var_map = before.clone();
+                let error = self.alloc_var();
+                if let Some(name) = catch_var {
+                    self.var_map.insert(name.clone(), error);
+                }
+                let handler = self.convert_arm(catch_block, func, block_id)?;
+                self.var_map = before;
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::TryCatch {
+                        body: body?,
+                        error,
+                        handler,
+                    },
+                );
+            }
+            Stmt::Throw(expr) => {
+                let value = self.convert_expr(expr, func, block_id)?;
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::Call {
+                        dest: None,
+                        func: FuncId("$throw".into()),
+                        args: vec![value],
+                        write_back: vec![],
+                    },
+                );
+            }
             Stmt::Assert(expr) => {
                 let cond_var = self.convert_expr(expr, func, block_id)?;
                 func.push_to_block(
@@ -816,6 +897,29 @@ impl AstToIr {
                 );
             }
 
+            Stmt::FieldAssignment {
+                object,
+                field,
+                value,
+            } => {
+                let (object, class) = self
+                    .objects
+                    .receiver(&self.var_map, object)
+                    .ok_or("Для записи поля нужен объект")?;
+                if self.constants.contains(&object) {
+                    return Err("Нельзя изменить поле константы".into());
+                }
+                self.objects.check_field(&class, field)?;
+                let value = self.convert_expr(value, func, block_id)?;
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::FieldSet {
+                        object,
+                        field: field.clone(),
+                        value,
+                    },
+                );
+            }
             Stmt::ArrayAssignment(name, indices, value) => {
                 let array = *self
                     .var_map
@@ -1046,6 +1150,9 @@ impl AstToIr {
     }
 
     fn copy_signature(&mut self, dest: VarId, src: VarId) {
+        if let Some(name) = self.objects.slots.get(&src).cloned() {
+            self.objects.slots.insert(dest, name);
+        }
         if let Some(ty) = self.function_tables.get(&src).cloned() {
             self.function_tables.insert(dest, ty);
         }
@@ -1652,17 +1759,67 @@ impl AstToIr {
                 Ok(final_result)
             }
 
-            Expr::FieldAccess(object, field) => {
-                let _object_var = self.convert_expr(object, func, block_id)?;
+            Expr::NewInstance { class_name, args } => {
+                self.new_object(class_name, args, func, block_id)
+            }
+            Expr::SelfRef => {
+                self.convert_expr(&Expr::Variable(objects::THIS.to_owned()), func, block_id)
+            }
+            Expr::TypeCheck {
+                expr,
+                check_type: TypeKind::Object(target),
+            } => {
+                let var = self.convert_expr(expr, func, block_id)?;
                 let dest = self.alloc_var();
                 func.push_to_block(
                     block_id,
-                    IrInstruction::Comment(format!("FieldAccess: .{}", field)),
+                    IrInstruction::Call {
+                        dest: Some(dest),
+                        func: FuncId(format!("$is:{target}")),
+                        args: vec![var],
+                        write_back: vec![],
+                    },
                 );
-                // TODO: реализовать доступ к полям через IR
                 Ok(dest)
             }
-
+            Expr::SuperRef => Err(
+                "'предок' можно использовать только как вызов метода предка: 'предок.метод(...)'"
+                    .into(),
+            ),
+            Expr::FieldAccess(object, field) | Expr::SafeField { object, field }
+                if matches!(expr, Expr::FieldAccess(..))
+                    || self.objects.receiver(&self.var_map, object).is_some() =>
+            {
+                let object = self.convert_expr(object, func, block_id)?;
+                if let Some(class) = self.objects.slots.get(&object) {
+                    self.objects.check_field(class, field)?;
+                }
+                let dest = self.alloc_var();
+                func.push_to_block(
+                    block_id,
+                    IrInstruction::FieldGet {
+                        dest,
+                        object,
+                        field: field.clone(),
+                    },
+                );
+                Ok(dest)
+            }
+            Expr::MethodCall {
+                object,
+                method,
+                args,
+            }
+            | Expr::SafeMethod {
+                object,
+                method,
+                args,
+            } if self.objects.receiver(&self.var_map, object).is_some() => {
+                let (slot, class) = self.objects.receiver(&self.var_map, object).unwrap();
+                let target =
+                    self.method_target(&class, method, matches!(object.as_ref(), Expr::SuperRef))?;
+                self.call_member(slot, target, args, func, block_id)
+            }
             Expr::MethodCall {
                 object,
                 method,
@@ -1705,11 +1862,17 @@ impl AstToIr {
                     IrInstruction::Call {
                         write_back: vec![],
                         dest: Some(dest),
-                        func: FuncId(
-                            method_symbol(method)
-                                .ok_or_else(|| format!("Неизвестный метод: {method}"))?
-                                .into(),
-                        ),
+                        func: FuncId(if let Some(builtin) = method_symbol(method) {
+                            builtin.into()
+                        } else if self.objects.layouts.values().any(|l| {
+                            l.methods
+                                .iter()
+                                .any(|(_, m)| m.algorithm.name.as_ref() == method)
+                        }) {
+                            format!("$virtual:{method}")
+                        } else {
+                            return Err(format!("Неизвестный метод: {method}"));
+                        }),
                         args: arg_vars,
                     },
                 );
@@ -1719,6 +1882,20 @@ impl AstToIr {
 
             Expr::Cast { expr, target_type } => {
                 let typ = scalar_type(target_type)?;
+                if typ == IrType::String {
+                    let src = self.convert_expr(expr, func, block_id)?;
+                    let dest = self.alloc_var();
+                    func.push_to_block(
+                        block_id,
+                        IrInstruction::Call {
+                            dest: Some(dest),
+                            func: FuncId("@core::to_string".into()),
+                            args: vec![src],
+                            write_back: vec![],
+                        },
+                    );
+                    return Ok(dest);
+                }
                 if !typ.is_numeric() {
                     return Err("В нативной сборке поддержано только числовое приведение".into());
                 }

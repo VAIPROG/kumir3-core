@@ -97,7 +97,12 @@ impl IrOptimizer {
                     self.fold_instructions(body);
                     continue;
                 }
-                IrInstruction::If {
+                IrInstruction::TryCatch {
+                    body: then_body,
+                    handler: else_body,
+                    ..
+                }
+                | IrInstruction::If {
                     then_body,
                     else_body,
                     ..
@@ -266,6 +271,10 @@ impl IrOptimizer {
                         }
                         collect_uses(body, used_vars);
                     }
+                    IrInstruction::TryCatch { body, handler, .. } => {
+                        collect_uses(body, used_vars);
+                        collect_uses(handler, used_vars);
+                    }
                     IrInstruction::If {
                         condition,
                         then_body,
@@ -401,7 +410,12 @@ impl IrOptimizer {
                         }
                         prune(body, used, level);
                     }
-                    IrInstruction::If {
+                    IrInstruction::TryCatch {
+                        body: then_body,
+                        handler: else_body,
+                        ..
+                    }
+                    | IrInstruction::If {
                         then_body,
                         else_body,
                         ..

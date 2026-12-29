@@ -100,27 +100,37 @@ impl Parser {
             }
 
             // ── Member modifiers ────────────────────────────────────
+            let visibility = match self.peek() {
+                Token::Public => Some(Visibility::Public),
+                Token::Private => Some(Visibility::Private),
+                Token::Protected => Some(Visibility::Protected),
+                _ => None,
+            };
+            if visibility.is_some() {
+                self.advance();
+            }
+            let visibility = visibility.unwrap_or(current_visibility);
             let mods = self.parse_member_modifiers();
 
             match self.peek() {
                 // ── Constructor ──────────────────────────────────────
                 Token::Constructor => {
-                    constructors.push(self.parse_constructor(current_visibility)?);
+                    constructors.push(self.parse_constructor(visibility)?);
                 }
 
                 // ── Destructor ──────────────────────────────────────
                 Token::Destructor => {
-                    destructor = Some(self.parse_destructor(current_visibility)?);
+                    destructor = Some(self.parse_destructor(visibility)?);
                 }
 
                 // ── Method (алг) ────────────────────────────────────
                 Token::Alg => {
-                    methods.push(self.parse_method(current_visibility, &mods)?);
+                    methods.push(self.parse_method(visibility, &mods)?);
                 }
 
                 // ── Field (type-led) ────────────────────────────────
                 _ if self.is_type_start_with_custom() => {
-                    let new_fields = self.parse_fields(current_visibility, &mods)?;
+                    let new_fields = self.parse_fields(visibility, &mods)?;
                     fields.extend(new_fields);
                 }
 

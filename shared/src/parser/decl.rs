@@ -177,7 +177,7 @@ impl Parser {
 
                 // OOP: class/struct/interface/trait/impl
                 // Abstract classes start with Token::Abstract
-                Token::Class | Token::Abstract => {
+                Token::Class | Token::Abstract | Token::Final => {
                     classes.push(self.parse_class_decl()?);
                 }
                 Token::Struct => globals.push(self.parse_struct_decl()?),

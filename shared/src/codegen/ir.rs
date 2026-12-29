@@ -272,6 +272,11 @@ pub enum IrInstruction {
         kind: LoopKind,
         body: Vec<IrInstruction>,
     },
+    TryCatch {
+        body: Vec<IrInstruction>,
+        error: VarId,
+        handler: Vec<IrInstruction>,
+    },
     Break,
     Continue,
     /// После выбранной ветви выполнение продолжается со следующей инструкции.
@@ -548,6 +553,18 @@ impl IrFunction {
     }
 }
 
+/// Native object identities, nominal supertypes and method implementations.
+#[derive(Debug, Clone, Default)]
+pub struct ObjectDispatch {
+    /// Lexical owner of each specialized method, independent of receiver type.
+    pub owners: HashMap<String, String>,
+    pub ancestors: HashMap<String, Vec<String>>,
+    pub restricted: HashMap<(String, String), (String, crate::types::Visibility)>,
+    pub classes: std::collections::BTreeMap<String, usize>,
+    pub subtypes: HashMap<String, Vec<usize>>,
+    pub methods: HashMap<String, Vec<(usize, String)>>,
+}
+
 /// IR-модуль (единица компиляции)
 #[derive(Debug, Clone)]
 pub struct IrModule {
@@ -555,6 +572,7 @@ pub struct IrModule {
     pub name: String,
     pub functions: HashMap<String, IrFunction>,
     pub globals: HashMap<String, (IrType, Option<IrValue>)>,
+    pub dispatch: ObjectDispatch,
     pub structs: HashMap<String, Vec<(String, IrType)>>,
     pub imports: Vec<String>,
 }
@@ -566,6 +584,7 @@ impl IrModule {
             functions: HashMap::new(),
             routes: Vec::new(),
             globals: HashMap::new(),
+            dispatch: Default::default(),
             structs: HashMap::new(),
             imports: Vec::new(),
         }

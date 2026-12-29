@@ -57,7 +57,11 @@ impl ExprEvaluator {
     /// [KITE 11, step 5] Checks field visibility on access.
     /// Public fields are always accessible; private fields only from the owning class;
     /// protected fields from the owner and its descendants.
-    fn check_field_access(object_class: &str, field: &str, env: &Environment) -> RuntimeResult<()> {
+    pub(crate) fn check_field_access(
+        object_class: &str,
+        field: &str,
+        env: &Environment,
+    ) -> RuntimeResult<()> {
         use shared::types::Visibility;
         let mut current = object_class.to_string();
         loop {

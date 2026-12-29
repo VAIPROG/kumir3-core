@@ -118,6 +118,16 @@ impl ExprEvaluator {
 
         let obj = Self::evaluate(object, env)?;
 
+        Self::call_on_value(object, obj, method, args, env)
+    }
+
+    pub(super) fn call_on_value(
+        object: &Expr,
+        obj: Value,
+        method: &str,
+        args: &[Expr],
+        env: &mut Environment,
+    ) -> RuntimeResult<Value> {
         // Built-in methods for standard types.
         match &obj {
             Value::String(s) => {
@@ -139,6 +149,7 @@ impl ExprEvaluator {
                         Self::find_method_in_hierarchy(&class_name, method, env)
                     {
                         return Self::call_class_method(
+                            object,
                             &obj,
                             owner.name.as_ref(),
                             &method_def,
@@ -150,7 +161,14 @@ impl ExprEvaluator {
                     if let Some((owner_name, method_def)) =
                         Self::find_impl_method_in_hierarchy(&class_name, method, env)
                     {
-                        return Self::call_class_method(&obj, &owner_name, &method_def, args, env);
+                        return Self::call_class_method(
+                            object,
+                            &obj,
+                            &owner_name,
+                            &method_def,
+                            args,
+                            env,
+                        );
                     }
                 }
             }
@@ -165,6 +183,7 @@ impl ExprEvaluator {
 
     /// Calls class/impl-block method (owner passed by name—KITE 11).
     fn call_class_method(
+        receiver: &Expr,
         this: &Value,
         class_name: &str,
         method: &shared::types::Method,
@@ -237,7 +256,21 @@ impl ExprEvaluator {
             }
         };
 
-        env.pop_frame();
+        // Objects have value semantics. Commit only a successful mutation;
+        // an unchanged receiver must not overwrite effects of argument evaluation.
+        if let Some(updated) = env.pop_frame().and_then(|frame| frame.this)
+            && &updated != this
+        {
+            match receiver {
+                Expr::Variable(name) => env.set_variable(name, updated)?,
+                Expr::SelfRef => {
+                    if let Some(frame) = env.current_frame_mut() {
+                        frame.this = Some(updated);
+                    }
+                }
+                _ => {}
+            }
+        }
         Ok(return_value.unwrap_or(Value::Null))
     }
 
@@ -396,7 +429,14 @@ impl ExprEvaluator {
                     RuntimeErrorKind::Other,
                 )
             })?;
-        Self::call_class_method(&this, owner.name.as_ref(), &method_def, args, env)
+        Self::call_class_method(
+            &Expr::SelfRef,
+            &this,
+            owner.name.as_ref(),
+            &method_def,
+            args,
+            env,
+        )
     }
 }
 
