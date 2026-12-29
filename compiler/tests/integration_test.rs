@@ -978,3 +978,23 @@ fn typed_function_table_literal_rejects_wrong_arity() {
     assert!(error.to_string().contains("параметров"), "{error}");
     assert!(!path.exists());
 }
+
+#[test]
+fn typed_local_functions() {
+    assert_native_output(
+        "typed-local-functions",
+        include_str!("../../examples/typed_local_functions.kum"),
+        "7\n8\n7\n",
+    );
+}
+
+#[test]
+fn typed_local_functions_require_a_matching_initializer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid-function.rs");
+    for decl in ["(цел) -> цел f", "(цел) -> цел f := (x, y) => x + y"] {
+        let source = format!("алг главный\nнач\n{decl}\nкон\n");
+        assert!(Compiler::new().compile_to_rust(&source, &path).is_err());
+        assert!(!path.exists());
+    }
+}

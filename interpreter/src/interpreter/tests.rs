@@ -1548,3 +1548,24 @@ fn typed_function_table_literal_rejects_wrong_arity() {
         "{error}"
     );
 }
+
+#[test]
+fn typed_local_functions() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/typed_local_functions.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "7\n8\n7");
+}
+
+#[test]
+fn typed_local_functions_require_a_matching_initializer() {
+    for (decl, message) in [
+        ("(цел) -> цел f", "начальное значение"),
+        ("(цел) -> цел f := (x, y) => x + y", "Несоответствие типов"),
+    ] {
+        let source = format!("алг главный\nнач\n{decl}\nкон\n");
+        let error = Interpreter::new().run(&source).unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+    }
+}
