@@ -1337,7 +1337,7 @@ fn test_bare_super_ref_is_clear_error() {
 
 #[test]
 fn test_destructor_declaration_warns() {
-    // [KITE-0011] Деструкторы не исполняются (детерминированной точки
+    // [KITE-0011] Деструкторы не исполняются автоматически (детерминированной точки
     // разрушения в текущей объектной модели нет) — но молчать нельзя.
     let source = r#"
 класс Ресурс
@@ -1366,7 +1366,7 @@ fn test_destructor_declaration_warns() {
         "ожидалось предупреждение о деструкторе: {:?}",
         interpreter.warnings()
     );
-    // И тело деструктора действительно не исполняется.
+    // Без явного вызова тело деструктора не исполняется.
     assert!(
         !interpreter.get_output().contains("закрыто"),
         "деструктор не должен исполняться: {}",
@@ -1759,6 +1759,27 @@ fn kite11_generic_pair() {
         source
             .replace("это.первое := левое", "это.первое := это.первое")
             .replace("(7, \"семь\")", "(\"семь\", \"семь\")"),
+    ] {
+        assert!(Interpreter::new().run(&invalid).is_err());
+    }
+}
+
+#[test]
+fn kite11_destructors() {
+    let source = include_str!("../../../examples/destructors.kum");
+    let mut interpreter = Interpreter::new();
+    interpreter.run(source).unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "канал\nресурс 7\nнет да\nканал\nресурс 7"
+    );
+    for invalid in [
+        source.replace("защищённый", "закрытый"),
+        source.replace("канал1.деструктор()", "канал1.деструктор(1)"),
+        source.replace(
+            "защищённый деструктор",
+            "деструктор\n нач\n кон\n деструктор",
+        ),
     ] {
         assert!(Interpreter::new().run(&invalid).is_err());
     }

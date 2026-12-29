@@ -101,7 +101,14 @@ impl Parser {
                 // Field: obj.field
                 Token::Dot => {
                     self.advance();
-                    let field = self.expect_ident("имя поля")?;
+                    if self.check(&Token::Destructor) && !matches!(expr, Expr::Variable(_)) {
+                        return Err(ParseError::custom(
+                            "Для деструктора нужна переменная объекта",
+                            self.span(),
+                        )
+                        .into());
+                    }
+                    let field = self.parse_object_member()?;
                     expr = Expr::FieldAccess(Box::new(expr), field);
                 }
                 // Index: arr[i]
@@ -184,10 +191,11 @@ impl Parser {
 
     /// Parses `this.field := expr` or `self.method(args)`.
     pub(super) fn parse_field_assignment(&mut self) -> ParseResult<Stmt> {
-        self.advance(); // consume this/self
+        let parent = self.check(&Token::Super);
+        self.advance();
 
         self.expect(&Token::Dot, ".")?;
-        let field = self.expect_ident("имя поля")?;
+        let field = self.parse_object_member()?;
 
         // Method call: self.method(args)
         if self.match_token(&Token::LParen) {
@@ -195,12 +203,19 @@ impl Parser {
             self.expect(&Token::RParen, ")")?;
             self.expect_eol()?;
             return Ok(Stmt::ExprStmt(Expr::MethodCall {
-                object: Box::new(Expr::SelfRef),
+                object: Box::new(if parent {
+                    Expr::SuperRef
+                } else {
+                    Expr::SelfRef
+                }),
                 method: field,
                 args,
             }));
         }
 
+        if parent {
+            return Err(ParseError::custom("Ожидался вызов метода предка", self.span()).into());
+        }
         // Field assignment: self.field := expr
         self.expect(&Token::Assign, ":=")?;
         let value = self.parse_expr()?;
@@ -238,6 +253,23 @@ impl Parser {
                 Some(Token::Slash)
             }
             _ => None,
+        }
+    }
+}
+
+impl Parser {
+    fn parse_object_member(&mut self) -> ParseResult<String> {
+        if self.match_token(&Token::Destructor) {
+            if !self.check(&Token::LParen) || !matches!(self.peek_n(1), Token::RParen) {
+                return Err(ParseError::custom(
+                    "Деструктор вызывается без аргументов через деструктор()",
+                    self.span(),
+                )
+                .into());
+            }
+            Ok("деструктор".into())
+        } else {
+            self.expect_ident("имя поля")
         }
     }
 }

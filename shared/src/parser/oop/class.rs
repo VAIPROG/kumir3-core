@@ -161,7 +161,31 @@ impl Parser {
 
                 // ── Destructor ──────────────────────────────────────
                 Token::Destructor => {
-                    destructor = Some(self.parse_destructor(visibility)?);
+                    if destructor.is_some() {
+                        return Err(ParseError::custom(
+                            format!("Повторный деструктор класса '{name}'"),
+                            self.span(),
+                        )
+                        .into());
+                    }
+                    if mods.is_static
+                        || mods.is_async
+                        || mods.is_abstract
+                        || mods.is_virtual
+                        || mods.is_override
+                        || mods.is_final
+                    {
+                        return Err(ParseError::custom(
+                            "Деструктор допускает только модификатор видимости",
+                            self.span(),
+                        )
+                        .into());
+                    }
+                    let declared = self.parse_destructor(visibility)?;
+                    let (guard, method) = destructor_members(&name, &declared);
+                    fields.push(guard);
+                    methods.push(method);
+                    destructor = Some(declared);
                 }
 
                 // ── Method (алг) ────────────────────────────────────
@@ -216,4 +240,46 @@ impl Parser {
             doc: None,
         })
     }
+}
+
+/// Lower explicit cleanup into an ordinary method so both engines use the
+/// same visibility, inheritance and commit-on-success rules. Each declaring
+/// class owns its own flag. The source cannot spell an identifier with '@'.
+fn destructor_members(owner: &str, declared: &Method) -> (crate::types::Field, Method) {
+    use crate::types::{AlgorithmKind, Expr, Field, Stmt, TypeKind, Value};
+    let flag = format!("@destroyed:{owner}");
+    let field = Field {
+        id: NodeId::default(),
+        name: flag.clone().into(),
+        type_kind: TypeKind::Bool,
+        visibility: Visibility::Private,
+        default: Some(Expr::Literal(Value::Boolean(false))),
+        is_static: false,
+        is_mutable: true,
+        attributes: Vec::new(),
+        span: declared.span.clone(),
+        doc: None,
+    };
+    let mut method = declared.clone();
+    method.algorithm.name = "деструктор".into();
+    method.algorithm.kind = AlgorithmKind::Method;
+    let mut body = method.algorithm.body.take().unwrap_or_default();
+    // Mark before entering the body, including recursive calls through this.
+    body.insert(
+        0,
+        Stmt::FieldAssignment {
+            object: Expr::SelfRef,
+            field: flag.clone(),
+            value: Expr::Literal(Value::Boolean(true)),
+        },
+    );
+    method.algorithm.body = Some(vec![Stmt::If {
+        condition: Expr::UnaryOp(
+            Token::Not,
+            Box::new(Expr::FieldAccess(Box::new(Expr::SelfRef), flag)),
+        ),
+        then_branch: body,
+        else_branch: None,
+    }]);
+    (field, method)
 }

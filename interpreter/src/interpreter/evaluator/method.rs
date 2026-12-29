@@ -77,6 +77,17 @@ impl ExprEvaluator {
             return Ok(value.clone());
         }
 
+        if method == "деструктор"
+            && let Expr::Variable(name) = object
+        {
+            if env.is_const(name) {
+                return Err(RuntimeError::new(
+                    "Нельзя вызвать деструктор константы",
+                    RuntimeErrorKind::Other,
+                ));
+            }
+            env.variable_mut(name)?;
+        }
         // First check if object is a library or module identifier.
         // Example: Net.http_get("url") or MyLibrary.square(5)
         if let Expr::Variable(lib_name) = object {
