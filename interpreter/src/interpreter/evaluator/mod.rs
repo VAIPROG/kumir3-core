@@ -66,7 +66,7 @@ impl ExprEvaluator {
                 if Self::is_null_or_none(&obj) {
                     return Ok(Value::Null);
                 }
-                Self::eval_method_call(&Expr::Literal(obj), method, args, env)
+                Self::call_on_value(object, obj, method, args, env)
             }
 
             // ООП: создание экземпляра

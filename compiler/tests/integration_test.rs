@@ -1076,3 +1076,71 @@ fn kite13_lazy_fallback_and_safe_access() {
         "0\nнет\n[]\n5\n8\nЁЖ\n9\n42\n10\n1\n",
     );
 }
+
+#[test]
+fn kite11_objects() {
+    assert_native_output(
+        "kite11-objects",
+        include_str!("../../examples/objects.kum"),
+        "счётчик времени 6\n5\nда\nда\nсчётчик\nсчётчик времени\nнет\n7 2\n",
+    );
+}
+
+#[test]
+fn kite11_reject_invalid_classes() {
+    let indexed = include_str!("../../examples/objects.kum").replace(
+        "вывод список[0].подпись()",
+        "авто копии := массив(т, т)\n    вывод копии[0].число",
+    );
+    let path = std::env::temp_dir().join(format!("kumir-invalid-object-{}.rs", std::process::id()));
+    let source = include_str!("../../examples/objects.kum");
+    for (invalid, reason) in [
+        (indexed, "закрыто"),
+        (
+            source.replacen("алг лит подпись", "алг цел подпись", 1),
+            "сигнатурой",
+        ),
+        (source.replace("т.увеличить()", "т.число := 1"), "защищено"),
+        (
+            source.replace(
+                "класс Счётчик реализует",
+                "класс Счётчик расширяет Таймер реализует",
+            ),
+            "Цикл",
+        ),
+        (
+            source.replace("класс Счётчик реализует", "финал класс Счётчик реализует"),
+            "финал",
+        ),
+    ] {
+        let err = Compiler::new()
+            .compile_to_rust(&invalid, &path)
+            .unwrap_err();
+        assert!(err.contains(reason), "{err}");
+    }
+}
+
+#[test]
+fn kite11_failed_constructor() {
+    let corpus = include_str!("../../examples/corpus/3-oop-funkc/klassy/metody.kum");
+    let mut parts = corpus.split("| КЕЙС:");
+    let source = format!(
+        "{}\n| КЕЙС:{}",
+        parts.next().unwrap(),
+        parts.nth(1).unwrap()
+    );
+    assert_native_output(
+        "kite11-constructor",
+        &source,
+        "S=6 P=10\nперехвачено: стороны прямоугольника должны быть положительны\nобъект не создан\n",
+    );
+}
+
+#[test]
+fn kite11_receiver_preserves_argument_effects() {
+    assert_native_output(
+        "kite11-object-args",
+        include_str!("../../examples/object_arguments.kum"),
+        "1\n1\n1\n1\n",
+    );
+}

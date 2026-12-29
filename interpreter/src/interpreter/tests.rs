@@ -1593,3 +1593,44 @@ fn kite13_lazy_fallback_and_safe_access() {
         "0\nнет\n[]\n5\n8\nЁЖ\n9\n42\n10\n1"
     );
 }
+
+#[test]
+fn kite11_objects() {
+    let source = include_str!("../../../examples/objects.kum");
+    let mut interpreter = Interpreter::new();
+    interpreter.run(source).unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "счётчик времени 6\n5\nда\nда\nсчётчик\nсчётчик времени\nнет\n7 2"
+    );
+    for (invalid, reason) in [
+        (
+            source.replacen("алг лит подпись", "алг цел подпись", 1),
+            "сигнатурой",
+        ),
+        (source.replace("т.увеличить()", "т.число := 1"), "защищено"),
+        (
+            source.replace(
+                "класс Счётчик реализует",
+                "класс Счётчик расширяет Таймер реализует",
+            ),
+            "Цикл",
+        ),
+        (
+            source.replace("класс Счётчик реализует", "финал класс Счётчик реализует"),
+            "финал",
+        ),
+    ] {
+        let err = Interpreter::new().run(&invalid).unwrap_err();
+        assert!(err.to_string().contains(reason), "{err}");
+    }
+}
+
+#[test]
+fn kite11_receiver_preserves_argument_effects() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/object_arguments.kum"))
+        .unwrap();
+    assert_eq!(interpreter.get_output().trim_end(), "1\n1\n1\n1");
+}

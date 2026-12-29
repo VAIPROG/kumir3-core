@@ -77,10 +77,10 @@ impl Interpreter {
     }
 
     fn execute_program(&mut self, program: &Program) -> RuntimeResult<Value> {
+        shared::oop::resolve(program).map_err(|msg| {
+            super::error::RuntimeError::new(msg, super::error::RuntimeErrorKind::Other)
+        })?;
         self.load_program(program)?;
-
-        // [KITE 11] OOP checks: final override, abstract methods.
-        self.validate_classes()?;
 
         for stmt in &program.globals {
             Executor::execute(stmt, &mut self.env)?;

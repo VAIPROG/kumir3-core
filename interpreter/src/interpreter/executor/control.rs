@@ -92,49 +92,38 @@ impl Executor {
     ) -> RuntimeResult<ControlFlow> {
         let value = ExprEvaluator::evaluate(value_expr, env)?;
 
-        // Get the variable name containing the object.
-        let var_name = match object {
-            Expr::Variable(name) => name.clone(),
-            Expr::SelfRef => {
-                // Work with this.
-                if let Some(this) = env.get_this().cloned()
-                    && let Value::Object {
-                        type_id,
-                        mut fields,
-                    } = this
-                {
-                    fields.insert(field.to_string(), value);
-                    // Update this in the current frame.
-                    if let Some(frame) = env.current_frame_mut() {
-                        frame.this = Some(Value::Object { type_id, fields });
-                    }
-                }
-                return Ok(ControlFlow::None);
-            }
+        let object_value = match object {
+            Expr::Variable(name) => env.get_variable(name)?,
+            Expr::SelfRef => env
+                .get_this()
+                .ok_or_else(|| RuntimeError::user_exception("это вне метода"))?,
             _ => {
-                return Err(RuntimeError::new(
+                return Err(RuntimeError::user_exception(
                     "Ожидалась переменная для присваивания полю",
-                    RuntimeErrorKind::Other,
                 ));
             }
         };
-
-        // Fetch the object.
-        let obj = env.get_variable(&var_name)?.clone();
-
-        match obj {
-            Value::Object {
-                type_id,
-                mut fields,
-            } => {
-                fields.insert(field.to_string(), value);
-                env.set_variable(&var_name, Value::Object { type_id, fields })?;
-            }
-            _ => {
-                return Err(RuntimeError::type_mismatch("объект", "не объект"));
-            }
+        let Value::Object { type_id, fields } = object_value else {
+            return Err(RuntimeError::type_mismatch("объект", "не объект"));
+        };
+        if let Some(class) = env.class_name_by_type_id(*type_id) {
+            ExprEvaluator::check_field_access(&class, field, env)?;
         }
-
+        if !fields.contains_key(field) {
+            return Err(RuntimeError::new(
+                format!("Поле '{field}' не найдено"),
+                RuntimeErrorKind::Other,
+            ));
+        }
+        let mut updated = object_value.clone();
+        if let Value::Object { fields, .. } = &mut updated {
+            fields.insert(field.into(), value);
+        }
+        if let Expr::Variable(name) = object {
+            env.set_variable(name, updated)?;
+        } else if let Some(frame) = env.current_frame_mut() {
+            frame.this = Some(updated);
+        }
         Ok(ControlFlow::None)
     }
 }

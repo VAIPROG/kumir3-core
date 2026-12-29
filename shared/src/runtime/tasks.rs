@@ -141,7 +141,8 @@ impl Drop for Active {
     }
 }
 
-pub(super) fn capture<T>(run: impl FnOnce() -> T) -> Result<T, String> {
+/// Execute a fallible native block, including a task or a KITE exception handler.
+pub fn capture<T>(run: impl FnOnce() -> T) -> Result<T, String> {
     DEPTH.set(DEPTH.get() + 1);
     let _active = Active;
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).map_err(|payload| {

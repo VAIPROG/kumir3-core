@@ -238,6 +238,13 @@ pub fn signature(symbol: &str, args: &[IrType]) -> Result<IrType, String> {
             ("array", items) if items.is_empty() || items.iter().all(|t| *t == items[0]) => Ok(
                 Array(Box::new(items.first().cloned().unwrap_or(IrType::Unknown))),
             ),
+            ("array", items)
+                if items
+                    .iter()
+                    .all(|t| matches!(t,IrType::Struct(n) if n.starts_with("object:"))) =>
+            {
+                Ok(Array(Box::new(IrType::Struct("object:*".into()))))
+            }
             ("to_int", [x])
                 if x.is_numeric() || matches!(x, Text | IrType::Bool) || *x == dynamic() =>
             {

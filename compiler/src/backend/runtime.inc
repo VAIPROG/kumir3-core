@@ -130,6 +130,7 @@ pub fn present_value(value: Value) -> Option<Value> {
 
 pub fn safe_field(value: Value, field: &str) -> Value {
     match (value, field) {
+        (Value::Object { mut fields, .. }, _) => fields.remove(field).unwrap_or_else(|| library_error(field, "Нет поля")),
         (Value::Pair(a, _) | Value::Triple(a, _, _), "первый" | "first" | "a") => *a,
         (Value::Pair(_, b) | Value::Triple(_, b, _), "второй" | "second" | "b") => *b,
         (Value::Triple(_, _, c), "третий" | "third" | "c") => *c,
