@@ -488,6 +488,8 @@ pub struct IrFunction {
     pub return_type: IrType,
     pub blocks: Vec<BasicBlock>,
     pub locals: HashMap<String, (VarId, IrType)>,
+    /// Function-local IDs referring to program storage, independent of name shadowing.
+    pub global_slots: HashMap<VarId, String>,
     /// Входной блок
     pub entry_block: BlockId,
 }
@@ -502,6 +504,7 @@ impl IrFunction {
             return_type,
             blocks: vec![entry],
             locals: HashMap::new(),
+            global_slots: HashMap::new(),
             entry_block: BlockId(0),
         }
     }

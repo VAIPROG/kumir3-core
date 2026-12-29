@@ -156,6 +156,8 @@ impl Parser {
                     }
                 }
 
+                Token::Const => globals.push(self.parse_stmt()?),
+                _ if self.at_sized_numeric_decl() => globals.push(self.parse_var_decl_global()?),
                 // Global variable declaration (starts with a type keyword)
                 Token::IntType
                 | Token::FloatType

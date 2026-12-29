@@ -1569,3 +1569,15 @@ fn typed_local_functions_require_a_matching_initializer() {
         assert!(error.to_string().contains(message), "{error}");
     }
 }
+
+#[test]
+fn kite4_globals() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/globals.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "3 старт\n7 старт!!\n100"
+    );
+}

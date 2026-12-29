@@ -229,6 +229,10 @@ impl IrOptimizer {
     fn dead_code_elimination(&self, func: &mut IrFunction) {
         // Находим используемые переменные
         let mut used_vars: HashSet<VarId> = HashSet::new();
+        // Global default initialization is observable from other algorithms.
+        if func.name == crate::ast_to_ir::AstToIr::INIT {
+            used_vars.extend(func.global_slots.keys().copied());
+        }
 
         fn collect_uses(instructions: &[IrInstruction], used_vars: &mut HashSet<VarId>) {
             for instr in instructions {

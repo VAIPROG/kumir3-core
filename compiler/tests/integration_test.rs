@@ -998,3 +998,72 @@ fn typed_local_functions_require_a_matching_initializer() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn kite4_globals() {
+    assert_native_output(
+        "kite4-table",
+        r#"таб цел данные := массив(1, 2)
+авто текст := "абв"
+цел сумма
+алг увеличить
+нач
+  данные[0] := данные[0] + 10
+  сумма := данные[0] + длина(текст)
+кон
+алг главный
+нач
+  увеличить()
+  вывод данные[0], " ", сумма
+кон
+"#,
+        "11 14\n",
+    );
+    assert_native_output(
+        "kite4-globals",
+        include_str!("../../examples/globals.kum"),
+        "3 старт\n7 старт!!\n100\n",
+    );
+    assert_native_output(
+        "kite4-init",
+        r#"цел вызовы
+авто начало := увеличить()
+цел итог := начало + увеличить()
+алг цел увеличить
+нач
+  вызовы := вызовы + 1
+  знач := вызовы
+кон
+алг печать_аргумента(цел вызовы)
+нач
+  вывод вызовы
+кон
+алг главный
+нач
+  печать_аргумента(10)
+  вывод вызовы, " ", итог
+  вывод увеличить() + вызовы
+кон"#,
+        "10\n2 3\n6\n",
+    );
+}
+
+#[test]
+fn kite4_invalid_globals() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.rs");
+    for (decl, stmt) in [
+        ("конст цел x := 1", "x := 2"),
+        ("конст цел x := 1", "ввод x"),
+        ("цел x\nлит x", "вывод x"),
+        ("цел x := y\nцел y := 3", "вывод x"),
+        ("цел x", "x := \"abc\""),
+    ] {
+        let source = format!("{decl}\nалг главный\nнач\n{stmt}\nкон\n");
+        assert!(
+            Compiler::new().compile_to_rust(&source, &path).is_err(),
+            "{source}"
+        );
+        assert!(!path.exists());
+    }
+}

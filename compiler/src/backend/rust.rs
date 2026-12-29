@@ -364,13 +364,19 @@ fn bind_result(
 
 /// Бэкенд генерации Rust кода.
 pub struct RustBackend {
+    globals: HashMap<VarId, String>,
+    initializing: bool,
     debug: bool,
 }
 
 impl RustBackend {
     /// Создаёт новый Rust бэкенд.
     pub fn new() -> Self {
-        Self { debug: false }
+        Self {
+            debug: false,
+            globals: HashMap::new(),
+            initializing: false,
+        }
     }
 
     /// Включает режим отладки.
@@ -469,6 +475,11 @@ impl RustBackend {
             }
             code.push_str("    router\n}\n");
         }
+        for (name, (typ, _)) in &module.globals {
+            let ty = rust_type(typ)?;
+            needs_runtime |= requires_runtime(typ);
+            code.push_str(&format!("#[allow(non_upper_case_globals)]\nstatic GLOBAL_{name}: std::sync::Mutex<Option<{ty}>> = std::sync::Mutex::new(None);\n"));
+        }
         for func in module.functions.values() {
             let types = checker.value_types(module, func)?;
             needs_runtime |= requires_runtime(&func.return_type)
@@ -477,7 +488,12 @@ impl RustBackend {
                     .blocks
                     .iter()
                     .any(|b| uses_runtime(&b.instructions, &types));
-            self.generate_function(func, &types, &mut code)?;
+            let emitter = Self {
+                debug: self.debug,
+                globals: func.global_slots.clone(),
+                initializing: func.name == crate::ast_to_ir::AstToIr::INIT,
+            };
+            emitter.generate_function(func, &types, &mut code)?;
             code.push('\n');
         }
 
@@ -485,7 +501,12 @@ impl RustBackend {
             .into_iter()
             .find(|entry| module.functions.contains_key(*entry))
         {
-            code.push_str(&format!("fn main() {{ kumir_{entry}(); }}\n"));
+            let init = if module.globals.is_empty() {
+                ""
+            } else {
+                "init_globals(); "
+            };
+            code.push_str(&format!("fn main() {{ {init}kumir_{entry}(); }}\n"));
         }
 
         if code.contains("runtime_numeric_error(") {
@@ -517,7 +538,11 @@ impl RustBackend {
         // Сохраняем регистр пользовательского имени.
         // Loop counters have a language default even if the first iteration overwrites it.
         code.push_str("#[allow(non_snake_case, unused_assignments)]\n");
-        code.push_str(&format!("fn kumir_{}(", func.name));
+        if func.name == crate::ast_to_ir::AstToIr::INIT {
+            code.push_str("fn init_globals(");
+        } else {
+            code.push_str(&format!("fn kumir_{}(", func.name));
+        }
 
         // Параметры
         let mut writes = HashMap::new();
@@ -566,6 +591,26 @@ impl RustBackend {
         code.push_str("}\n");
 
         Ok(())
+    }
+
+    // Hold a lock for one read or write only. In particular a nested call may
+    // change a global before the next instruction of the calling algorithm.
+    fn read_global(&self, id: VarId, code: &mut String) {
+        if let Some(name) = self.globals.get(&id) {
+            code.push_str(&format!(
+                "    v{} = GLOBAL_{name}.lock().unwrap().clone().unwrap_or_else(||runtime_numeric_error(\"Глобальная переменная {name} ещё не определена\"));\n",
+                id.0
+            ));
+        }
+    }
+
+    fn write_global(&self, id: VarId, code: &mut String) {
+        if let Some(name) = self.globals.get(&id) {
+            code.push_str(&format!(
+                "    *GLOBAL_{name}.lock().unwrap() = Some(v{}.clone());\n",
+                id.0
+            ));
+        }
     }
 
     /// Генерирует Rust код для базового блока.
@@ -619,6 +664,9 @@ impl RustBackend {
                         }
                     }
                 }
+                if let LoopKind::Range { counter, .. } | LoopKind::Each { counter, .. } = kind {
+                    self.write_global(*counter, code);
+                }
                 self.generate_body(body, types, writes, code)?;
                 code.push_str("    }\n");
             } else if let IrInstruction::If {
@@ -639,6 +687,7 @@ impl RustBackend {
                 code.push_str(&format!("    if v{} {{\n", condition.0));
                 self.generate_body(then_body, types, writes, code)?;
                 for result in results {
+                    self.read_global(result.then_value, code);
                     code.push_str(&format!(
                         "    v{} = v{};\n",
                         result.dest.0, result.then_value.0
@@ -648,6 +697,7 @@ impl RustBackend {
                     code.push_str("    } else {\n");
                     self.generate_body(else_body, types, writes, code)?;
                     for result in results {
+                        self.read_global(result.else_value, code);
                         code.push_str(&format!(
                             "    v{} = v{};\n",
                             result.dest.0, result.else_value.0
@@ -657,6 +707,20 @@ impl RustBackend {
                 code.push_str("    }\n");
             } else if let IrInstruction::Alloc { dest, typ } = instr {
                 let typ = types.get(dest).unwrap_or(typ);
+                if let Some(name) = self.globals.get(dest) {
+                    if self.initializing && !writes.contains_key(dest) {
+                        let default = scalar(typ)?.1;
+                        code.push_str(&format!(
+                            "    *GLOBAL_{name}.lock().unwrap() = Some({default});\n"
+                        ));
+                    }
+                    code.push_str(&format!(
+                        "    #[allow(unused_mut,unused_variables)] let mut v{}: {};\n",
+                        dest.0,
+                        rust_type(typ)?
+                    ));
+                    continue;
+                }
                 // Function slots have no default. A result assigned on both
                 // sides of an if is initialized exactly once on each path.
                 let assigned = initialized.contains(dest)
@@ -733,6 +797,43 @@ impl RustBackend {
 
     /// Генерирует Rust код для инструкции.
     fn generate_instruction(
+        &self,
+        instr: &IrInstruction,
+        types: &ValueTypes,
+        code: &mut String,
+    ) -> Result<(), String> {
+        match instr {
+            IrInstruction::Load { src, dest } if self.globals.contains_key(src) => {
+                self.read_global(*src, code);
+                code.push_str(&format!("    let v{} = v{};\n", dest.0, src.0));
+                return Ok(());
+            }
+            IrInstruction::ArrayGet { array: src, .. }
+            | IrInstruction::ArrayWrite { array: src, .. }
+            | IrInstruction::FieldGet { object: src, .. } => self.read_global(*src, code),
+            IrInstruction::Closure { captures, .. } => {
+                for (_, outer) in captures {
+                    self.read_global(*outer, code);
+                }
+            }
+            _ => {}
+        }
+        self.emit_instruction(instr, types, code)?;
+        match instr {
+            IrInstruction::Store { dest, .. } | IrInstruction::ArrayWrite { array: dest, .. } => {
+                self.write_global(*dest, code)
+            }
+            IrInstruction::Call { write_back, .. } => {
+                for slot in write_back {
+                    self.write_global(*slot, code);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn emit_instruction(
         &self,
         instr: &IrInstruction,
         types: &ValueTypes,
