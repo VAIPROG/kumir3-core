@@ -1351,3 +1351,41 @@ fn kite11_generic_errors() {
         );
     }
 }
+
+#[test]
+fn kite11_destructors() {
+    assert_native_output(
+        "kite11-destructors",
+        include_str!("../../examples/destructors.kum"),
+        "канал\nресурс 7\nнет да\nканал\nресурс 7\n",
+    );
+}
+
+#[test]
+fn kite11_destructor_errors() {
+    let source = include_str!("../../examples/destructors.kum");
+    let path = std::env::temp_dir().join(format!("invalid-destructor-{}.rs", std::process::id()));
+    for (from, to, why) in [
+        ("защищённый", "закрытый", "закрыт"),
+        (
+            "канал1.деструктор()",
+            "канал1.деструктор(1)",
+            "без аргументов",
+        ),
+        (
+            "защищённый деструктор",
+            "статический деструктор",
+            "видимости",
+        ),
+        (
+            "защищённый деструктор",
+            "деструктор\n нач\n кон\n деструктор",
+            "Повторный",
+        ),
+    ] {
+        let err = Compiler::new()
+            .compile_to_rust(&source.replace(from, to), &path)
+            .unwrap_err();
+        assert!(err.contains(why), "{err}");
+    }
+}

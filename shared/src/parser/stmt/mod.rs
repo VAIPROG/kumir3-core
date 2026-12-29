@@ -289,7 +289,7 @@ impl Parser {
             Token::Clone => self.parse_clone_stmt(),
 
             // ── this/self field assignment or method ─────────────────
-            Token::This | Token::Self_ => self.parse_field_assignment(),
+            Token::This | Token::Self_ | Token::Super => self.parse_field_assignment(),
 
             // ── Identifier — assignment, call, method call ──────────
             Token::Ident(_)

@@ -1962,6 +1962,9 @@ impl AstToIr {
                 args,
             } if self.objects.receiver(&self.var_map, object).is_some() => {
                 let (slot, class) = self.objects.receiver(&self.var_map, object).unwrap();
+                if method == "деструктор" && self.constants.contains(&slot) {
+                    return Err("Нельзя вызвать деструктор константы".into());
+                }
                 let target =
                     self.method_target(&class, method, matches!(object.as_ref(), Expr::SuperRef))?;
                 self.call_member(slot, target, args, func, block_id)
