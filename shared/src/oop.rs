@@ -5,6 +5,36 @@ use crate::types::{
 };
 use std::collections::{BTreeMap, HashSet};
 
+/// A diagnostic shared by the interpreter and the native compiler.
+pub enum Member<'a> {
+    Field(&'a str),
+    Method(&'a str),
+    Constructor,
+}
+
+impl Member<'_> {
+    pub fn denied(&self, owner: &str, visibility: crate::types::Visibility) -> String {
+        let private = visibility == crate::types::Visibility::Private;
+        let reason = if private {
+            "закрыт"
+        } else {
+            "защищён"
+        };
+        match self {
+            Self::Field(name) => {
+                let reason = if private {
+                    "закрыто"
+                } else {
+                    "защищено"
+                };
+                format!("Поле '{name}' {reason} (класс '{owner}')")
+            }
+            Self::Method(name) => format!("Метод '{name}' {reason} (класс '{owner}')"),
+            Self::Constructor => format!("Конструктор класса '{owner}' {reason}"),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Layout {
     pub kind: ClassKind,
@@ -12,6 +42,8 @@ pub struct Layout {
     /// Actual type first, then each ancestor.
     pub chain: Vec<String>,
     pub interfaces: HashSet<String>,
+    pub static_fields: Vec<(String, Field)>,
+    pub static_methods: Vec<(String, Method)>,
     pub fields: Vec<(String, Field)>,
     pub constructors: Vec<(String, Constructor)>,
     /// Class methods precede extensions, most derived first in each group.
@@ -54,6 +86,15 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
     }
     traits.validate()?;
     for c in all {
+        let mut names = HashSet::new();
+        for field in &c.fields {
+            if !names.insert(&field.name) {
+                return Err(format!(
+                    "Повторное поле '{}' в классе '{}'",
+                    field.name, c.name
+                ));
+            }
+        }
         if classes.insert(c.name.as_ref(), c).is_some() {
             return Err(format!("Повторное объявление класса '{}'", c.name));
         }
@@ -79,6 +120,8 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             abstract_class: class.is_abstract,
             chain: lineage.iter().map(|c| c.name.to_string()).collect(),
             interfaces: HashSet::new(),
+            static_fields: vec![],
+            static_methods: vec![],
             fields: vec![],
             constructors: vec![],
             extension_start: 0,
@@ -86,6 +129,17 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
         };
         for c in lineage.iter().rev() {
             for f in &c.fields {
+                if !f.is_mutable && f.default.is_none() {
+                    return Err(format!(
+                        "Поле-константа '{}' требует начального значения",
+                        f.name
+                    ));
+                }
+                if f.is_static {
+                    layout.static_fields.retain(|(_, prev)| prev.name != f.name);
+                    layout.static_fields.push((c.name.to_string(), f.clone()));
+                    continue;
+                }
                 layout.fields.retain(|(_, prev)| prev.name != f.name);
                 layout.fields.push((c.name.to_string(), f.clone()));
             }
@@ -99,6 +153,16 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
                 );
             }
             for m in &c.methods {
+                if m.is_static {
+                    if m.is_abstract || m.is_virtual || m.is_override {
+                        return Err(format!(
+                            "Статический метод '{}' не может быть виртуальным, абстрактным или переопределённым",
+                            m.algorithm.name
+                        ));
+                    }
+                    layout.static_methods.push((c.name.to_string(), m.clone()));
+                    continue;
+                }
                 if m.is_final
                     && layout
                         .methods

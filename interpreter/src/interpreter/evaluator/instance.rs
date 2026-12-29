@@ -41,7 +41,7 @@ impl ExprEvaluator {
         let fields_in_order: Vec<_> = lineage
             .iter()
             .rev()
-            .flat_map(|c| c.fields.iter().cloned())
+            .flat_map(|c| c.fields.iter().filter(|f| !f.is_static).cloned())
             .collect();
         let owner = lineage
             .iter()
@@ -54,7 +54,7 @@ impl ExprEvaluator {
             } else {
                 Self::default_value_for_type(&field.type_kind)
             };
-            fields.insert(field.name.to_string(), value);
+            fields.insert(field.name.to_string(), Self::fit_field(value, field)?);
         }
         if let Some(class) = owner {
             // Find suitable constructor by argument count.
@@ -71,6 +71,12 @@ impl ExprEvaluator {
                 })?
                 .clone();
 
+            Self::check_visibility(
+                &class.name,
+                shared::oop::Member::Constructor,
+                constructor.visibility,
+                env,
+            )?;
             // Create object [KITE 11: stable type_id from registry].
             let obj = Value::Object {
                 type_id: env.class_type_id(class_name),
@@ -125,7 +131,10 @@ impl ExprEvaluator {
                 return Err(RuntimeError::argument_count(class_name, count, args.len()));
             }
             for (field, arg) in class.fields.iter().zip(args) {
-                fields.insert(field.name.to_string(), Self::evaluate(arg, env)?);
+                fields.insert(
+                    field.name.to_string(),
+                    Self::fit_field(Self::evaluate(arg, env)?, field)?,
+                );
             }
         }
         // Return object without constructor [KITE 11: stable type_id].

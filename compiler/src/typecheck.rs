@@ -772,6 +772,22 @@ impl TypeChecker {
                             }
                             let mut result = None;
                             for (_, target) in targets {
+                                let dispatch = &module.dispatch;
+                                if let Some(vis) = dispatch.method_visibility.get(target) {
+                                    let owner = &dispatch.owners[target];
+                                    let caller = dispatch.owners.get(&function.name);
+                                    let inherited = caller
+                                        .and_then(|c| dispatch.ancestors.get(c))
+                                        .is_some_and(|chain| chain.contains(owner));
+                                    if caller != Some(owner)
+                                        && !(*vis == shared::types::Visibility::Protected
+                                            && inherited)
+                                    {
+                                        return Err(format!(
+                                            "Метод '{name}' недоступен вне класса '{owner}'"
+                                        ));
+                                    }
+                                }
                                 let f = &module.functions[target];
                                 if f.outputs != [0]
                                     || f.params.len() != args.len()

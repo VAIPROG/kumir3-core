@@ -15,6 +15,14 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+// Static slots cannot be named by a source identifier.
+fn global_symbol(name: &str) -> String {
+    match name.strip_prefix('@') {
+        Some(slot) => format!("STATIC_{slot}"),
+        None => format!("GLOBAL_{name}"),
+    }
+}
+
 fn checked_integer(code: &mut String, dest: VarId, expr: &str) {
     code.push_str(&format!("    let v{} = {expr}.unwrap_or_else(|| {{ runtime_numeric_error(\"Переполнение числа\") }});\n", dest.0));
 }
@@ -494,9 +502,10 @@ impl RustBackend {
             code.push_str("    router\n}\n");
         }
         for (name, (typ, _)) in &module.globals {
+            let symbol = global_symbol(name);
             let ty = rust_type(typ)?;
             needs_runtime |= requires_runtime(typ);
-            code.push_str(&format!("#[allow(non_upper_case_globals)]\nstatic GLOBAL_{name}: std::sync::Mutex<Option<{ty}>> = std::sync::Mutex::new(None);\n"));
+            code.push_str(&format!("#[allow(non_upper_case_globals)]\nstatic {symbol}: std::sync::Mutex<Option<{ty}>> = std::sync::Mutex::new(None);\n"));
         }
         let dispatch = std::sync::Arc::new(module.dispatch.clone());
         for (name, id) in &dispatch.classes {
@@ -624,8 +633,9 @@ impl RustBackend {
     // change a global before the next instruction of the calling algorithm.
     fn read_global(&self, id: VarId, code: &mut String) {
         if let Some(name) = self.globals.get(&id) {
+            let symbol = global_symbol(name);
             code.push_str(&format!(
-                "    v{} = GLOBAL_{name}.lock().unwrap().clone().unwrap_or_else(||runtime_numeric_error(\"Глобальная переменная {name} ещё не определена\"));\n",
+                "    v{} = {symbol}.lock().unwrap().clone().unwrap_or_else(||runtime_numeric_error(\"Глобальная переменная {name} ещё не определена\"));\n",
                 id.0
             ));
         }
@@ -633,8 +643,9 @@ impl RustBackend {
 
     fn write_global(&self, id: VarId, code: &mut String) {
         if let Some(name) = self.globals.get(&id) {
+            let symbol = global_symbol(name);
             code.push_str(&format!(
-                "    *GLOBAL_{name}.lock().unwrap() = Some(v{}.clone());\n",
+                "    *{symbol}.lock().unwrap() = Some(v{}.clone());\n",
                 id.0
             ));
         }
@@ -755,9 +766,10 @@ impl RustBackend {
                 let typ = types.get(dest).unwrap_or(typ);
                 if let Some(name) = self.globals.get(dest) {
                     if self.initializing && !writes.contains_key(dest) {
+                        let symbol = global_symbol(name);
                         let default = scalar(typ)?.1;
                         code.push_str(&format!(
-                            "    *GLOBAL_{name}.lock().unwrap() = Some({default});\n"
+                            "    *{symbol}.lock().unwrap() = Some({default});\n"
                         ));
                     }
                     code.push_str(&format!(
@@ -1595,7 +1607,7 @@ impl RustBackend {
                     }
                     code.push_str(");\n");
                     for (i, slot) in write_back.iter().enumerate() {
-                        if i == 0 && self.dispatch.owners.contains_key(func_name) {
+                        if i == 0 && self.dispatch.receivers.contains(func_name) {
                             // Preserve side effects in arguments when the method left this unchanged.
                             if self.globals.contains_key(slot) {
                                 self.read_global(*slot, code);

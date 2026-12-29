@@ -129,7 +129,9 @@ impl Parser {
                 }
 
                 // ── Field (type-led) ────────────────────────────────
-                _ if self.is_type_start_with_custom() => {
+                _ if self.is_type_start_with_custom()
+                    || matches!(self.peek(), Token::Const | Token::Mut) =>
+                {
                     let new_fields = self.parse_fields(visibility, &mods)?;
                     fields.extend(new_fields);
                 }

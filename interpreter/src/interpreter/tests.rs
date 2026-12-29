@@ -1660,3 +1660,30 @@ fn kite11_trait_repl() {
     repl.run_interactive("вывод ответ.число()\n").unwrap();
     assert_eq!(repl.get_output().trim_end(), "42");
 }
+
+#[test]
+fn kite11_static_members() {
+    for (source, expected) in [
+        (
+            include_str!("../../../examples/static_members.kum"),
+            "0\nА101 102 999\n2 2",
+        ),
+        (include_str!("../../../examples/static_factory.kum"), "21"),
+    ] {
+        let mut interpreter = Interpreter::new();
+        interpreter.run(source).unwrap();
+        assert_eq!(interpreter.get_output().trim_end(), expected);
+    }
+}
+
+#[test]
+fn kite11_static_repl() {
+    let mut repl = Interpreter::new();
+    repl.run_interactive("класс Итоги\nнач\nстатический цел сумма := 10\nкон\n")
+        .unwrap();
+    repl.run_interactive("Итоги.сумма := Итоги.сумма + 5\n")
+        .unwrap();
+    repl.run_interactive("класс Другой\nнач\nкон\n").unwrap();
+    repl.run_interactive("вывод Итоги.сумма\n").unwrap();
+    assert_eq!(repl.get_output().trim_end(), "15");
+}

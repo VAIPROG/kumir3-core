@@ -2,7 +2,7 @@
 //! The lexical owner controls visibility and super, while this keeps the
 //! concrete type. The receiver is an ordinary copy-in/copy-out parameter.
 use super::*;
-use shared::oop::Layout;
+use shared::oop::{Layout, Member};
 use shared::types::{ClassKind, Parameter, Visibility};
 use std::collections::BTreeMap;
 
@@ -13,6 +13,11 @@ pub(super) struct Objects {
     pub slots: HashMap<VarId, String>,
     pub owners: HashMap<String, String>,
     pub owner: Option<String>,
+}
+
+pub(super) fn static_name(owner: &str, kind: &str, name: &str) -> String {
+    let prefix = if kind == "field" { "@" } else { "" };
+    format!("{prefix}__kite11_{}_{owner}_{kind}_{name}", owner.len())
 }
 
 fn symbol(class: &str, kind: &str, index: usize) -> String {
@@ -41,6 +46,16 @@ impl Objects {
                 .dispatch
                 .ancestors
                 .insert(name.clone(), layout.chain.clone());
+            for (owner, m) in &layout.static_methods {
+                if owner != name {
+                    continue;
+                }
+                let mut alg = m.algorithm.clone();
+                let id = static_name(owner, "static", &alg.name);
+                self.owners.insert(id.clone(), owner.clone());
+                alg.name = id.into();
+                algorithms.push(alg);
+            }
             if layout.abstract_class {
                 continue;
             }
@@ -65,6 +80,12 @@ impl Objects {
             let mut seen = HashSet::new();
             for (i, (_, m)) in layout.methods.iter().enumerate() {
                 if !m.is_abstract && seen.insert(&m.algorithm.name) {
+                    if m.visibility != Visibility::Public {
+                        module
+                            .dispatch
+                            .method_visibility
+                            .insert(symbol(name, "method", i), m.visibility);
+                    }
                     module
                         .dispatch
                         .methods
@@ -85,6 +106,7 @@ impl Objects {
                 .enumerate()
                 .map(|(i, (owner, c))| (owner, &c.algorithm, symbol(name, "init", i)));
             for (owner, alg, id) in methods.chain(constructors) {
+                module.dispatch.receivers.insert(id.clone());
                 let mut alg = alg.clone();
                 self.owners.insert(id.clone(), owner.clone());
                 alg.name = id.into();
@@ -117,21 +139,80 @@ impl Objects {
         Some((slot, self.slots.get(&slot)?.clone()))
     }
 
+    pub fn class_receiver<'a>(
+        &self,
+        vars: &HashMap<String, VarId>,
+        expr: &'a Expr,
+    ) -> Option<&'a str> {
+        if let Expr::Variable(name) = expr
+            && !vars.contains_key(name)
+            && self.layouts.contains_key(name)
+        {
+            Some(name)
+        } else {
+            None
+        }
+    }
+
+    pub fn static_member(
+        &self,
+        class: &str,
+        name: &str,
+        method: bool,
+        write: bool,
+    ) -> Result<String, String> {
+        let layout = &self.layouts[class];
+        let (owner, visibility, kind) = if method {
+            let (owner, m) = layout
+                .static_methods
+                .iter()
+                .find(|(_, m)| m.algorithm.name.as_ref() == name)
+                .ok_or_else(|| format!("Нет статического метода '{class}.{name}'"))?;
+            (owner, m.visibility, "static")
+        } else {
+            let (owner, f) = layout
+                .static_fields
+                .iter()
+                .find(|(_, f)| f.name.as_ref() == name)
+                .ok_or_else(|| format!("Нет статического поля '{class}.{name}'"))?;
+            if write && !f.is_mutable {
+                return Err(format!("Нельзя изменить поле-константу '{name}'"));
+            }
+            (owner, f.visibility, "field")
+        };
+        self.check_visibility(
+            owner,
+            if method {
+                Member::Method(name)
+            } else {
+                Member::Field(name)
+            },
+            visibility,
+        )?;
+        Ok(static_name(owner, kind, name))
+    }
+
     pub fn check_field(&self, class: &str, field: &str) -> Result<(), String> {
         let (owner, f) = self
             .layouts
             .get(class)
             .and_then(|c| c.fields.iter().find(|(_, f)| f.name.as_ref() == field))
             .ok_or_else(|| format!("Поле '{field}' не найдено в классе '{class}'"))?;
+        self.check_visibility(owner, Member::Field(field), f.visibility)
+    }
+    fn check_visibility(
+        &self,
+        owner: &String,
+        member: Member<'_>,
+        visibility: Visibility,
+    ) -> Result<(), String> {
         let caller = self.owner.as_ref();
-        match f.visibility {
-            Visibility::Private if caller != Some(owner) => {
-                Err(format!("Поле '{field}' закрыто (класс '{owner}')"))
-            }
+        match visibility {
+            Visibility::Private if caller != Some(owner) => Err(member.denied(owner, visibility)),
             Visibility::Protected
                 if !caller.is_some_and(|n| self.layouts[n].chain.contains(owner)) =>
             {
-                Err(format!("Поле '{field}' защищено (класс '{owner}')"))
+                Err(member.denied(owner, visibility))
             }
             _ => Ok(()),
         }
@@ -139,6 +220,14 @@ impl Objects {
 }
 
 impl AstToIr {
+    pub(super) fn track_object_result(&mut self, target: &str, dest: VarId) {
+        if let Some((_, IrType::Struct(t))) = self.signatures.get(target)
+            && let Some(class) = t.strip_prefix("object:")
+        {
+            self.objects.slots.insert(dest, class.to_string());
+        }
+    }
+
     pub(super) fn new_object(
         &mut self,
         name: &str,
@@ -171,6 +260,11 @@ impl AstToIr {
                 "Нет конструктора '{name}' для {} аргументов",
                 args.len()
             ));
+        }
+        if let Some(index) = constructor {
+            let (owner, ctor) = &layout.constructors[index];
+            self.objects
+                .check_visibility(owner, Member::Constructor, ctor.visibility)?;
         }
         let fields = layout.fields.clone();
         let object = self.alloc_var();
@@ -252,6 +346,9 @@ impl AstToIr {
                     && !m.is_abstract
             })
             .ok_or_else(|| format!("Метод '{method}' не найден в классе '{class}'"))?;
+        let (owner, m) = &layout.methods[index];
+        self.objects
+            .check_visibility(owner, Member::Method(method), m.visibility)?;
         Ok(symbol(class, "method", index))
     }
 
@@ -300,6 +397,7 @@ impl AstToIr {
             );
         }
         let dest = self.alloc_var();
+        self.track_object_result(&target, dest);
         func.push_to_block(
             block,
             IrInstruction::Call {

@@ -556,6 +556,8 @@ impl IrFunction {
 /// Native object identities, nominal supertypes and method implementations.
 #[derive(Debug, Clone, Default)]
 pub struct ObjectDispatch {
+    pub receivers: std::collections::HashSet<String>,
+    pub method_visibility: HashMap<String, crate::types::Visibility>,
     /// Lexical owner of each specialized method, independent of receiver type.
     pub owners: HashMap<String, String>,
     pub ancestors: HashMap<String, Vec<String>>,

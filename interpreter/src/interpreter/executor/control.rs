@@ -92,6 +92,11 @@ impl Executor {
     ) -> RuntimeResult<ControlFlow> {
         let value = ExprEvaluator::evaluate(value_expr, env)?;
 
+        if let Some(class) = ExprEvaluator::class_receiver(object, env) {
+            let (key, f) = ExprEvaluator::static_key(class, field, true, env)?;
+            env.set_variable(&key, ExprEvaluator::fit_field(value, f)?)?;
+            return Ok(ControlFlow::None);
+        }
         let object_value = match object {
             Expr::Variable(name) => env.get_variable(name)?,
             Expr::SelfRef => env
@@ -106,9 +111,12 @@ impl Executor {
         let Value::Object { type_id, fields } = object_value else {
             return Err(RuntimeError::type_mismatch("объект", "не объект"));
         };
-        if let Some(class) = env.class_name_by_type_id(*type_id) {
-            ExprEvaluator::check_field_access(&class, field, env)?;
-        }
+        let value = if let Some(class) = env.class_name_by_type_id(*type_id) {
+            let (_, f) = ExprEvaluator::check_field_access(&class, field, true, env)?;
+            ExprEvaluator::fit_field(value, f)?
+        } else {
+            value
+        };
         if !fields.contains_key(field) {
             return Err(RuntimeError::new(
                 format!("Поле '{field}' не найдено"),
