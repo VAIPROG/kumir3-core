@@ -376,7 +376,10 @@ impl Parser {
         mods: &MemberModifiers,
     ) -> ParseResult<Vec<Field>> {
         let _m = self.mark();
-        let is_mutable = self.match_token(&Token::Mut);
+        let is_mutable = !self.match_token(&Token::Const);
+        if is_mutable {
+            self.match_token(&Token::Mut);
+        }
         let type_kind = self.parse_type()?;
 
         let mut fields = Vec::new();
@@ -438,7 +441,8 @@ impl Parser {
                 break;
             }
 
-            if self.is_type_start_with_custom() {
+            if self.is_type_start_with_custom() || matches!(self.peek(), Token::Const | Token::Mut)
+            {
                 let new_fields = self.parse_fields(Visibility::Public, &mods)?;
                 fields.extend(new_fields);
             } else {

@@ -16,6 +16,17 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
+        if let Some(class) = Self::class_receiver(object, env) {
+            let (owner, m) = Self::find_method_in_hierarchy(class, method, env)
+                .filter(|(_, m)| m.is_static)
+                .ok_or_else(|| {
+                    RuntimeError::new(
+                        format!("Нет статического метода '{class}.{method}'"),
+                        RuntimeErrorKind::Other,
+                    )
+                })?;
+            return Self::call_class_method(object, &Value::Null, &owner.name, &m, args, env);
+        }
         // [KITE 11] Super method call: `super.method(...)` — dispatch starts
         // from the parent class where the current method is defined.
         if matches!(object, Expr::SuperRef) {
@@ -190,6 +201,21 @@ impl ExprEvaluator {
         args: &[Expr],
         env: &mut Environment,
     ) -> RuntimeResult<Value> {
+        Self::check_visibility(
+            class_name,
+            shared::oop::Member::Method(&method.algorithm.name),
+            method.visibility,
+            env,
+        )?;
+        if method.is_static && !matches!(this, Value::Null) {
+            return Err(RuntimeError::new(
+                format!(
+                    "Статический метод '{}' вызывается через имя класса",
+                    method.algorithm.name
+                ),
+                RuntimeErrorKind::Other,
+            ));
+        }
         // Check argument count.
         if args.len() != method.algorithm.params.len() {
             return Err(RuntimeError::argument_count(
@@ -229,10 +255,12 @@ impl ExprEvaluator {
         }
 
         // Create method call frame.
-        env.push_method_frame(
-            format!("{}.{}", class_name, method.algorithm.name),
-            this.clone(),
-        )?;
+        let frame = format!("{}.{}", class_name, method.algorithm.name);
+        if method.is_static {
+            env.push_frame(frame)?;
+        } else {
+            env.push_method_frame(frame, this.clone())?;
+        }
         // [KITE 11] Remember the method's owning class—for super resolution.
         env.set_current_defining_class(class_name);
         for (name, value) in bound {

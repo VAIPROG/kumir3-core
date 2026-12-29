@@ -1179,3 +1179,46 @@ fn kite11_trait_contracts() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn kite11_static_members() {
+    assert_native_output(
+        "kite11-static",
+        include_str!("../../examples/static_members.kum"),
+        "0\nА101 102 999\n2 2\n",
+    );
+    assert_native_output(
+        "kite11-factory",
+        include_str!("../../examples/static_factory.kum"),
+        "21\n",
+    );
+}
+
+#[test]
+fn kite11_member_access() {
+    let source = include_str!("../../examples/static_members.kum");
+    let path = std::env::temp_dir().join(format!("kite11-access-{}.rs", std::process::id()));
+    for (statement, reason) in [
+        ("дубликат.серия := \"Б\"", "поле-константу"),
+        ("Билет.начало := 42", "поле-константу"),
+        ("вывод Билет.следующий(1)", "закрыт"),
+        ("вывод Льготный.счётчик", "закрыто"),
+        ("вывод первый.выдано()", "выдано"),
+        ("дубликат.номер := \"ошибка\"", "номер"),
+    ] {
+        let invalid = source.replace("дубликат.номер := 999", statement);
+        let err = Compiler::new()
+            .compile_to_rust(&invalid, &path)
+            .unwrap_err();
+        assert!(err.contains(reason), "{err}");
+        assert!(!path.exists());
+    }
+    let invalid = include_str!("../../examples/static_factory.kum")
+        .replace("Товар.выпустить(20)", "новый Товар(20)");
+    assert!(
+        Compiler::new()
+            .compile_to_rust(&invalid, &path)
+            .unwrap_err()
+            .contains("закрыт")
+    );
+}

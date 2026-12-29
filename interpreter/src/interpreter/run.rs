@@ -43,6 +43,7 @@ impl Interpreter {
             self.env.install_members(layouts);
         }
 
+        self.init_static_fields(&program)?;
         for stmt in &program.globals {
             Executor::execute(stmt, &mut self.env)?;
         }
@@ -85,6 +86,7 @@ impl Interpreter {
         })?;
         self.load_program(program)?;
         self.env.install_members(layouts);
+        self.init_static_fields(program)?;
 
         for stmt in &program.globals {
             Executor::execute(stmt, &mut self.env)?;
@@ -118,6 +120,26 @@ impl Interpreter {
     }
 
     /// Loads program definitions into the environment.
+    fn init_static_fields(&mut self, program: &Program) -> RuntimeResult<()> {
+        for class in &program.classes {
+            for f in class.fields.iter().filter(|f| f.is_static) {
+                let key = format!("@static:{}:{}", class.name, f.name);
+                let value = if let Some(init) = &f.default {
+                    self.env.push_frame(&key)?;
+                    self.env.set_current_defining_class(class.name.as_ref());
+                    let result = ExprEvaluator::evaluate(init, &mut self.env);
+                    self.env.pop_frame();
+                    result?
+                } else {
+                    ExprEvaluator::default_value_for_type(&f.type_kind)
+                };
+                self.env
+                    .define_global(key, ExprEvaluator::fit_field(value, f)?);
+            }
+        }
+        Ok(())
+    }
+
     fn load_program(&mut self, program: &Program) -> RuntimeResult<()> {
         self.env.task_mode = program.task_mode();
         self.env.tasks = Default::default();

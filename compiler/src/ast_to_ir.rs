@@ -243,7 +243,29 @@ impl AstToIr {
         self.reset_frame();
         let mut init = IrFunction::new(Self::INIT, vec![], IrType::Void);
         let mut globals = Vec::new();
-        for stmt in &program.globals {
+        let mut statics = vec![];
+        for class in &program.classes {
+            for f in class.fields.iter().filter(|f| f.is_static) {
+                statics.push((
+                    class.name.to_string(),
+                    Stmt::VarDecl {
+                        type_kind: f.type_kind.clone(),
+                        names: vec![objects::static_name(&class.name, "field", &f.name)],
+                        init: f.default.clone(),
+                        modifiers: shared::types::VarModifiers {
+                            constant: !f.is_mutable,
+                            ..Default::default()
+                        },
+                    },
+                ));
+            }
+        }
+        for (owner, stmt) in statics
+            .iter()
+            .map(|(owner, s)| (Some(owner.clone()), s))
+            .chain(program.globals.iter().map(|s| (None, s)))
+        {
+            self.objects.owner = owner;
             let Stmt::VarDecl {
                 names,
                 type_kind,
@@ -909,6 +931,17 @@ impl AstToIr {
                 field,
                 value,
             } => {
+                if let Some(class) = self.objects.class_receiver(&self.var_map, object) {
+                    let key = self.objects.static_member(class, field, false, true)?;
+                    if !self.var_map.contains_key(&key) {
+                        return Err(format!("Поле '{field}' ещё не инициализировано"));
+                    }
+                    return self.convert_stmt(
+                        &Stmt::Assignment(key, value.clone()),
+                        func,
+                        block_id,
+                    );
+                }
                 let (object, class) = self
                     .objects
                     .receiver(&self.var_map, object)
@@ -917,6 +950,13 @@ impl AstToIr {
                     return Err("Нельзя изменить поле константы".into());
                 }
                 self.objects.check_field(&class, field)?;
+                if self.objects.layouts[&class]
+                    .fields
+                    .iter()
+                    .any(|(_, f)| f.name.as_ref() == field && !f.is_mutable)
+                {
+                    return Err(format!("Нельзя изменить поле-константу '{field}'"));
+                }
                 let value = self.convert_expr(value, func, block_id)?;
                 func.push_to_block(
                     block_id,
@@ -1594,7 +1634,11 @@ impl AstToIr {
                 self.lower_spawn("spawn", name, args, func, block_id)
             }
             Expr::Call(name, args) => {
-                let target = self.imports.get(name.as_str()).cloned().unwrap_or_else(|| {
+                if self.objects.owners.contains_key(name) {
+                    return Err(format!("Неизвестный алгоритм '{name}'"));
+                }
+                let name = name.strip_prefix("@method:").unwrap_or(name);
+                let target = self.imports.get(name).cloned().unwrap_or_else(|| {
                     if name == "@stderr" {
                         "@core::stderr".into()
                     } else {
@@ -1640,6 +1684,7 @@ impl AstToIr {
                     write_back.push(slot);
                 }
                 let dest = self.alloc_var();
+                self.track_object_result(&target, dest);
                 if let Some((_, ty)) = self.signatures.get(&target)
                     && (matches!(ty, IrType::Function(..)) || crate::typecheck::function_table(ty))
                 {
@@ -1793,6 +1838,26 @@ impl AstToIr {
                 "'предок' можно использовать только как вызов метода предка: 'предок.метод(...)'"
                     .into(),
             ),
+            Expr::FieldAccess(object, field)
+                if self.objects.class_receiver(&self.var_map, object).is_some() =>
+            {
+                let class = self.objects.class_receiver(&self.var_map, object).unwrap();
+                let key = self.objects.static_member(class, field, false, false)?;
+                self.convert_expr(&Expr::Variable(key), func, block_id)
+            }
+            Expr::MethodCall {
+                object,
+                method,
+                args,
+            } if self.objects.class_receiver(&self.var_map, object).is_some() => {
+                let class = self.objects.class_receiver(&self.var_map, object).unwrap();
+                let target = self.objects.static_member(class, method, true, false)?;
+                self.convert_expr(
+                    &Expr::Call(format!("@method:{target}"), args.clone()),
+                    func,
+                    block_id,
+                )
+            }
             Expr::FieldAccess(object, field) | Expr::SafeField { object, field }
                 if matches!(expr, Expr::FieldAccess(..))
                     || self.objects.receiver(&self.var_map, object).is_some() =>
