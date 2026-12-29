@@ -1222,3 +1222,37 @@ fn kite11_member_access() {
             .contains("закрыт")
     );
 }
+
+#[test]
+fn kite11_constructor_chain() {
+    assert_native_output(
+        "kite11-chain",
+        include_str!("../../examples/constructor_chain.kum"),
+        "отрицательный номер\nоснова 7\nзапись 12\nкарточка 3\n7 12\n",
+    );
+}
+
+#[test]
+fn kite11_invalid_parent_calls() {
+    let source = include_str!("../../examples/constructor_chain.kum");
+    let path = std::env::temp_dir().join(format!("invalid-parent-{}.rs", std::process::id()));
+    for (invalid, reason) in [
+        (source.replace("защищённый", "закрытый"), "закрыт"),
+        (
+            source.replace("предок(номер + 1)", "предок()"),
+            "нет конструктора",
+        ),
+        (source.replace("предок(номер + 1)", "предок"), "("),
+        (source.replace(" расширяет Основа", ""), "нет предка"),
+        (
+            source.replace("новый Карточка(3)", "новый Карточка(3, 5)"),
+            "Нет конструктора",
+        ),
+    ] {
+        let err = Compiler::new()
+            .compile_to_rust(&invalid, &path)
+            .unwrap_err();
+        assert!(err.contains(reason), "{err}");
+        assert!(!path.exists());
+    }
+}

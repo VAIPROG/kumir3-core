@@ -45,10 +45,78 @@ pub struct Layout {
     pub static_fields: Vec<(String, Field)>,
     pub static_methods: Vec<(String, Method)>,
     pub fields: Vec<(String, Field)>,
-    pub constructors: Vec<(String, Constructor)>,
+    pub constructors: Vec<ConstructorChain>,
     /// Class methods precede extensions, most derived first in each group.
     pub extension_start: usize,
     pub methods: Vec<(String, Method)>,
+}
+
+/// One entry per externally selectable arity. Parent steps are only reachable
+/// from the preceding constructor, never directly via new.
+pub type ConstructorChain = Vec<(String, Constructor)>;
+
+pub fn constructor_chains(lineage: &[&ClassDef]) -> Result<Vec<ConstructorChain>, String> {
+    let Some((start, owner)) = lineage
+        .iter()
+        .enumerate()
+        .find(|(_, c)| !c.constructors.is_empty())
+    else {
+        return Ok(vec![]);
+    };
+    let mut chains = vec![];
+    let mut arities = HashSet::new();
+    for entry in &owner.constructors {
+        if !arities.insert(entry.algorithm.params.len()) {
+            return Err(format!(
+                "Неоднозначный конструктор класса '{}' для {} аргументов",
+                owner.name,
+                entry.algorithm.params.len()
+            ));
+        }
+        let mut chain = vec![];
+        let mut index = start;
+        let mut ctor = entry;
+        loop {
+            let class = lineage[index];
+            chain.push((class.name.to_string(), ctor.clone()));
+            let Some(args) = &ctor.super_call else { break };
+            let rest = &lineage[index + 1..];
+            if rest.is_empty() {
+                return Err(format!(
+                    "У класса '{}' нет предка для вызова предок(...)",
+                    class.name
+                ));
+            }
+            let Some(offset) = rest.iter().position(|c| !c.constructors.is_empty()) else {
+                if args.is_empty() {
+                    break;
+                }
+                return Err(format!(
+                    "У предка '{}' нет конструктора для {} аргументов",
+                    rest[0].name,
+                    args.len()
+                ));
+            };
+            index += offset + 1;
+            let parent = lineage[index];
+            ctor = parent
+                .constructors
+                .iter()
+                .find(|c| c.algorithm.params.len() == args.len())
+                .ok_or_else(|| {
+                    format!(
+                        "У предка '{}' нет конструктора для {} аргументов",
+                        parent.name,
+                        args.len()
+                    )
+                })?;
+            if ctor.visibility == crate::types::Visibility::Private {
+                return Err(Member::Constructor.denied(&parent.name, ctor.visibility));
+            }
+        }
+        chains.push(chain);
+    }
+    Ok(chains)
 }
 
 fn conforms(method: &Method, signature: &MethodSignature) -> bool {
@@ -123,7 +191,7 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             static_fields: vec![],
             static_methods: vec![],
             fields: vec![],
-            constructors: vec![],
+            constructors: constructor_chains(&lineage)?,
             extension_start: 0,
             methods: vec![],
         };
@@ -145,13 +213,6 @@ pub fn resolve(program: &Program) -> Result<BTreeMap<String, Layout>, String> {
             }
         }
         for c in &lineage {
-            if layout.constructors.is_empty() {
-                layout.constructors.extend(
-                    c.constructors
-                        .iter()
-                        .map(|ctor| (c.name.to_string(), ctor.clone())),
-                );
-            }
             for m in &c.methods {
                 if m.is_static {
                     if m.is_abstract || m.is_virtual || m.is_override {

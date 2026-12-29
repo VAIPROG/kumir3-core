@@ -1687,3 +1687,16 @@ fn kite11_static_repl() {
     repl.run_interactive("вывод Итоги.сумма\n").unwrap();
     assert_eq!(repl.get_output().trim_end(), "15");
 }
+
+#[test]
+fn kite11_constructor_chain() {
+    let mut interpreter = Interpreter::new();
+    interpreter
+        .run(include_str!("../../../examples/constructor_chain.kum"))
+        .unwrap();
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "отрицательный номер\nоснова 7\nзапись 12\nкарточка 3\n7 12"
+    );
+    assert_eq!(interpreter.env.call_depth(), 0);
+}
