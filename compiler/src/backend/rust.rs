@@ -1377,7 +1377,7 @@ impl RustBackend {
                     ));
                     return Ok(());
                 }
-                let expr = format!("safe_field(v{}, {field:?})", object.0);
+                let expr = format!("object_field(&v{}, {field:?})", object.0);
                 bind_result(code, *dest, types, field, &expr)?;
             }
             IrInstruction::FieldGet {

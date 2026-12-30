@@ -33,7 +33,7 @@ pub(crate) struct ResolvedMembers {
     pub properties: std::collections::BTreeMap<String, shared::oop::Property>,
     pub fields: Arc<[shared::types::Field]>,
     pub constructors: Arc<[shared::oop::ConstructorChain]>,
-    pub extensions: HashMap<String, (String, shared::types::Method)>,
+    pub methods: HashMap<String, (Arc<str>, Arc<shared::types::Method>)>,
     pub types: std::collections::HashSet<String>,
 }
 
@@ -113,11 +113,12 @@ impl Environment {
             members.types = layout.interfaces;
             members.fields = layout.fields.into_iter().map(|(_, field)| field).collect();
             members.constructors = layout.constructors.into();
-            for (owner, method) in layout.methods.into_iter().skip(layout.extension_start) {
+            // Resolution already orders overrides before ancestors and extensions.
+            for (owner, method) in layout.methods.into_iter().chain(layout.static_methods) {
                 members
-                    .extensions
+                    .methods
                     .entry(method.algorithm.name.to_string())
-                    .or_insert((owner, method));
+                    .or_insert_with(|| (owner.into(), Arc::new(method)));
             }
         }
     }

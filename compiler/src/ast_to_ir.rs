@@ -1936,7 +1936,12 @@ impl AstToIr {
                 if matches!(expr, Expr::FieldAccess(..))
                     || self.objects.receiver(&self.var_map, object).is_some() =>
             {
-                let object = self.convert_expr(object, func, block_id)?;
+                // FieldGet borrows an object slot. Keep a snapshot for
+                // expressions with effects and preserve the bare-super error.
+                let object = match self.objects.receiver(&self.var_map, object) {
+                    Some((slot, _)) if !matches!(object.as_ref(), Expr::SuperRef) => slot,
+                    _ => self.convert_expr(object, func, block_id)?,
+                };
                 if let Some(class) = self.objects.slots.get(&object) {
                     self.objects.check_field(class, field)?;
                 }

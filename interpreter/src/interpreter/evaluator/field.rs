@@ -19,6 +19,23 @@ impl ExprEvaluator {
             let (key, _) = Self::static_key(class, field, false, env)?;
             return env.get_variable(&key).cloned();
         }
+        // A plain field needs only its own value. Getters still run on a
+        // snapshot, and nontrivial receivers are evaluated exactly once.
+        let borrowed = match object {
+            Expr::Variable(name) => Some(env.get_variable(name)?),
+            Expr::SelfRef => env.get_this(),
+            _ => None,
+        };
+        if let Some(Value::Object { type_id, fields }) = borrowed
+            && let Some(value) = fields.get(field)
+        {
+            if let Some(class) = Self::find_class_name_by_type_id(type_id, env)
+                .or_else(|| Self::find_class_by_fields(fields, env))
+            {
+                Self::check_field_access(&class, field, false, env)?;
+            }
+            return Ok(value.clone());
+        }
         let obj = Self::evaluate(object, env)?;
 
         match obj {

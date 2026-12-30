@@ -1632,7 +1632,10 @@ fn kite11_receiver_preserves_argument_effects() {
     interpreter
         .run(include_str!("../../../examples/object_arguments.kum"))
         .unwrap();
-    assert_eq!(interpreter.get_output().trim_end(), "1\n1\n1\n1");
+    assert_eq!(
+        interpreter.get_output().trim_end(),
+        "1\n1\n1\n1\n1 2 2\n1 1"
+    );
 }
 
 #[test]

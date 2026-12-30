@@ -1141,7 +1141,7 @@ fn kite11_receiver_preserves_argument_effects() {
     assert_native_output(
         "kite11-object-args",
         include_str!("../../examples/object_arguments.kum"),
-        "1\n1\n1\n1\n",
+        "1\n1\n1\n1\n1 2 2\n1 1\n",
     );
 }
 
