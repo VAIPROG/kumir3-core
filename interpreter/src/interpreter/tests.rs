@@ -1787,3 +1787,45 @@ fn kite11_destructors() {
         assert!(Interpreter::new().run(&invalid).is_err());
     }
 }
+
+#[test]
+fn library_imports_in_scripts_and_repl() {
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("моя библиотека");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(
+        project.join("kumir.toml"),
+        "[package]\nname = 'demo'\nmain = 'src/lib.kum'\n",
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("src/lib.kum"),
+        "алг цел удвоить(цел x)\nнач\nзнач := x * 2\nкон\n",
+    )
+    .unwrap();
+
+    for path in ["моя библиотека/src/lib.kum", "./моя библиотека"] {
+        for keyword in ["подключить", "использовать"] {
+            let import = format!("{keyword} \"{path}\"\n");
+            let call = "вывод удвоить(21)\n";
+            let mut script = Interpreter::new();
+            script.set_base_dir(root.path());
+            script.run(&format!("| пример\n{import}{call}")).unwrap();
+            assert_eq!(script.get_output().trim(), "42");
+
+            let mut repl = Interpreter::new();
+            repl.set_base_dir(root.path());
+            repl.run_interactive(&import).unwrap();
+            repl.run_interactive(call).unwrap();
+            assert_eq!(repl.get_output().trim(), "42");
+        }
+    }
+    let mut repl = Interpreter::new();
+    repl.set_base_dir(root.path());
+    let err = repl
+        .run_interactive("подключить \"нет.kum\"\n")
+        .unwrap_err();
+    assert!(err.to_string().contains("нет.kum"), "{err}");
+    repl.run_interactive("вывод 7\n").unwrap();
+    assert_eq!(repl.get_output().trim(), "7");
+}
