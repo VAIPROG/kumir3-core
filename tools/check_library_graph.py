@@ -61,6 +61,35 @@ def check_graph(interpreter, compiler):
                     if trace.count("a.kum") != 2 or "base.kum" not in trace:
                         raise AssertionError(trace)
 
+        # Same private name in two independent packages, including recursive calls.
+        for name, public, number in [("one", "первый_ответ", 20), ("two", "второй_ответ", 22)]:
+            package = app / name
+            package.mkdir()
+            (package / "kumir.toml").write_text(
+                f"[package]\nname='{name}'\nexports=['{public}']\n", encoding="utf8")
+            (package / "lib.kum").write_text(
+                f"алг цел {public}\nнач\nзнач := помощник(2)\nкон\n"
+                "алг цел помощник(цел n)\nнач\nесли n = 0 то\n"
+                f"знач := {number}\nиначе\nзнач := помощник(n-1)\nвсе\nкон\n",
+                encoding="utf8")
+        imports = 'подключить "./one"\nподключить "./two"\n'
+        main.write_text(imports + "вывод первый_ответ() + второй_ответ()\n", encoding="utf8")
+        run(compiler, main, "-o", exe)
+        for result in [run(interpreter, main), run(exe)]:
+            if result.stdout != "42\n" or result.stderr:
+                raise AssertionError((result.stdout, result.stderr))
+
+        for exports, call, error in [
+            ("['первый_ответ']", "помощник(0)", "помощник"),
+            ("[]", "первый_ответ()", "первый_ответ"),
+            ("['опечатка']", "1", "exports"),
+            ("['первый_ответ','первый_ответ']", "1", "exports"),
+        ]:
+            (app / "one/kumir.toml").write_text(f"[package]\nexports={exports}\n", encoding="utf8")
+            main.write_text(imports + f"вывод {call}\n", encoding="utf8")
+            run(interpreter, main, error=error)
+            run(compiler, main, "-t", "rust", error=error)
+
 
 if __name__ == "__main__":
     check_graph(*sys.argv[1:])

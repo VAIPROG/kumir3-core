@@ -1882,3 +1882,31 @@ fn repl_retries_a_failed_import_graph_without_partial_registration() {
     repl.run_interactive("вывод итог()\n").unwrap();
     assert_eq!(repl.get_output().trim(), "42");
 }
+
+#[test]
+fn repl_import_keeps_helpers_private_and_legacy_files_public() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("kumir.toml"),
+        "[package]\nexports=['итог']\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("lib.kum"), "алг цел помощник(цел n)\nнач\nзнач := n+1\nкон\nалг цел итог\nнач\nзнач := помощник(41)\nкон\n").unwrap();
+    let mut repl = Interpreter::new();
+    repl.set_base_dir(dir.path());
+    repl.run_interactive("подключить \"./\"\n").unwrap();
+    assert!(!repl.env.has_algorithm("помощник"));
+    assert!(!repl.env.has_algorithm("lib.помощник"));
+    repl.run_interactive("вывод итог()\n").unwrap();
+    assert_eq!(repl.get_output().trim(), "42");
+    let error = repl
+        .run_interactive("подключить \"lib.kum\"\n")
+        .unwrap_err();
+    assert!(error.to_string().contains("exports"));
+    let mut legacy = Interpreter::new();
+    legacy.set_base_dir(dir.path());
+    legacy
+        .run_interactive("подключить \"lib.kum\"\nвывод помощник(1)\n")
+        .unwrap();
+    assert_eq!(legacy.get_output().trim(), "2");
+}
