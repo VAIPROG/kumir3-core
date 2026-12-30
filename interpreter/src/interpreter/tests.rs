@@ -1929,3 +1929,27 @@ fn repl_alias_preserves_recursive_calls_after_a_conflict() {
     repl.run_interactive("вывод Демо::вычислить(2)\n").unwrap();
     assert_eq!(repl.get_output().trim(), "42");
 }
+
+#[test]
+fn repl_selection_is_per_import_and_failed_selection_is_atomic() {
+    let root = tempfile::tempdir().unwrap();
+    let mut repl = Interpreter::new();
+    repl.set_base_dir(root.path());
+    std::fs::write(
+        root.path().join("lib.kum"),
+        "алг цел ответ\nнач\nзнач := база() + 2\nкон\nалг цел база\nнач\nзнач := 40\nкон\n",
+    )
+    .unwrap();
+    repl.run_interactive("подключить \"lib.kum\": ответ\n")
+        .unwrap();
+    assert!(!repl.env.has_algorithm("база"));
+    assert!(
+        repl.run_interactive("подключить \"lib.kum\": база, опечатка\n")
+            .is_err()
+    );
+    assert!(!repl.env.has_algorithm("база"));
+    repl.run_interactive("подключить \"lib.kum\": база\n")
+        .unwrap();
+    repl.run_interactive("вывод ответ() + база()\n").unwrap();
+    assert_eq!(repl.get_output().trim(), "82");
+}
