@@ -191,3 +191,10 @@ test('KITE 16: collections, overloads and system library documentation', () => {
     for (const fn of lib.functions) assert.ok(fn.description, fn.names[0])
   }
 })
+
+test('catalog extracts text nodes and decodes entities only once', () => {
+  const { plain } = require('./catalog')
+  assert.equal(plain('<b title="a > b">цел</b>&nbsp;<i>число</i>'), 'цел число')
+  assert.equal(plain('&amp;lt; &lt;цел&gt; <!-- note -->'), '&lt; <цел>')
+  assert.equal(plain('до<script>ignored</script><style>ignored</style>после'), 'допосле')
+})
