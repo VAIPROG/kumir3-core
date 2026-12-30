@@ -26,10 +26,10 @@
     };
   };
 
-  const el = (tag, cls, html) => {
+  const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
-    if (html != null) e.innerHTML = html;
+    if (text != null) e.textContent = text;
     return e;
   };
 
@@ -205,8 +205,12 @@
   // --- INDEX ENHANCEMENT ---
   const enhanceIndex = (container) => {
     const cards = Array.from(container.querySelectorAll(".kite-card"));
-    const empty = el("div", "kite-empty",
-      '<img src="./assets/lost.png" alt="" width="58" height="58"> Нет совпадений. Измените запрос или фильтр.');
+    const empty = el("div", "kite-empty", " Нет совпадений. Измените запрос или фильтр.");
+    const lost = el("img");
+    lost.src = "./assets/lost.png";
+    lost.alt = "";
+    lost.width = lost.height = 58;
+    empty.prepend(lost);
     const controls = el("div", "kite-filters");
     const count = el("output");
     const star = el("img");
@@ -502,7 +506,7 @@
     picker.append(summary, bar);
     mast.append(picker);
     const layout = initWorkspace(mast);
-    const base = document.querySelector('link[href*="kite.css"]').href;
+    const base = new URL(document.querySelector('link[href*="kite.css"]').href);
     const custom = el("details", "kite-custom");
     const form = el("form", "kite-theme-panel");
     const input = el("input");
@@ -519,10 +523,22 @@
     const buttons = new Map();
     let pending;
     const select = (id, remember = true) => {
-      const href = id === "custom" ? input.value.trim() :
-        id === "original" ? null : new URL(`themes/kite-${id}.css`, base).href;
       if (pending) pending.remove();
+      pending = null;
       error.textContent = "";
+      let href;
+      if (id === "custom") {
+        const address = input.value.trim();
+        const url = URL.canParse(address) ? new URL(address) : null;
+        if (!url || url.protocol !== "https:" || url.username || url.password) {
+          error.textContent = "Укажите адрес HTTPS без логина и пароля.";
+          return;
+        }
+        href = url.href;
+      } else if (id !== "original") {
+        if (!buttons.has(id)) return;
+        href = new URL(`themes/kite-${id}.css`, base).href;
+      }
       const commit = (link) => {
         document.getElementById("kite-theme-override")?.remove();
         if (link) link.id = "kite-theme-override";
@@ -544,6 +560,7 @@
       const link = document.createElement("link");
       pending = link;
       link.rel = "stylesheet";
+      link.referrerPolicy = "no-referrer";
       link.href = href;
       link.onload = () => { if (link === pending) commit(link); };
       link.onerror = () => {
