@@ -6,7 +6,27 @@ import shutil
 import subprocess
 from contextlib import ExitStack
 
-from package_runtime import ROOT, stage
+from package_runtime import ROOT, stage_artifacts
+
+
+def runtime_packages():
+    """Keep the runtime closure without shipping the CLI or its UI dependencies."""
+    rust = subprocess.check_output(["rustc", "-vV"], text=True)
+    host = next(line.split()[1] for line in rust.splitlines() if line.startswith("host:"))
+    metadata = json.loads(subprocess.check_output([
+        "cargo", "metadata", "--format-version=1", "--locked", "--filter-platform", host,
+    ]))
+    graph = {node["id"]: node["deps"] for node in metadata["resolve"]["nodes"]}
+    todo = [next(p["id"] for p in metadata["packages"]
+                 if Path(p["manifest_path"]).parent == ROOT / "shared")]
+    seen = set()
+    while todo:
+        package = todo.pop()
+        if package not in seen:
+            seen.add(package)
+            todo.extend(dep["pkg"] for dep in graph[package]
+                        if any(kind["kind"] is None for kind in dep["dep_kinds"]))
+    return seen
 
 
 def test_dirs(messages):
@@ -27,14 +47,16 @@ def run():
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     runtime = dist / "runtime"
-    stage(runtime)
+    skip = os.environ.get("SKIP_TESTS") == "true"
     flags = ["--release", "--workspace", "--locked"]
-    subprocess.run(["cargo", "build", *flags], check=True)
-    if os.environ.get("SKIP_TESTS") == "true":
-        return
+    targets = [] if skip else ["--lib", "--bins", "--tests"]
+    # One feature resolution for shared, both CLIs, the compiler and test binaries.
     messages = subprocess.check_output([
-        "cargo", "test", *flags, "--no-run", "--message-format=json-render-diagnostics",
+        "cargo", "build", *flags, *targets, "--message-format=json-render-diagnostics",
     ])
+    stage_artifacts(runtime, messages, runtime_packages())
+    if skip:
+        return
     with ExitStack() as stack:
         for directory in test_dirs(messages):
             # Do not replace an existing runtime or leave it in the build cache.

@@ -22,6 +22,9 @@ jobs:
   check:
     name: Проверка на свежем stable
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
       issues: write
@@ -36,10 +39,12 @@ jobs:
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
           STABLE_VER="$(rustup run stable rustc --version)"
           echo "STABLE_VERSION=$STABLE_VER" >> "$GITHUB_ENV"
-          echo "### 🦀 Rust toolchain" >> "$GITHUB_STEP_SUMMARY"
-          echo '```'               >> "$GITHUB_STEP_SUMMARY"
-          echo "$STABLE_VER"       >> "$GITHUB_STEP_SUMMARY"
-          echo '```'               >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### 🦀 Rust toolchain"
+            echo '```'
+            echo "$STABLE_VER"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # ── Кэш ──────────────────────────────────────────────────
       # Ключ автоматически включает версию rustc, Cargo.lock и job-id.
@@ -71,7 +76,7 @@ jobs:
           echo "::group::cargo clippy"
           cargo +stable clippy \
             --workspace --all-targets --locked \
-            --message-format=json -- -D warnings 2>&1 \
+            --message-format=json -- -D warnings \
           | jq -r '
               select(.reason == "compiler-message")
               | .message
@@ -80,8 +85,6 @@ jobs:
               | (if .level == "error" then "error" else "warning" end) as $lvl
               | "::\($lvl) file=\($s.file_name),line=\($s.line_start),col=\($s.column_start)::\(.message)"
             ' | tee /tmp/clippy-annotations.log
-          # выход по реальному exit-коду clippy, а не jq
-          exit ${PIPESTATUS[0]}
           echo "::endgroup::"
 
       # ── test ──────────────────────────────────────────────────
