@@ -372,7 +372,7 @@ impl Parser {
                     self.expect(&Token::RParen, ")")?;
 
                     expr = match expr {
-                        Expr::Variable(name) => Expr::Call(name, args),
+                        Expr::Variable(name) => Expr::Call(self.call_name(name), args),
                         Expr::ModuleAccess(module, func) => {
                             Expr::Call(format!("{}::{}", module, func), args)
                         }

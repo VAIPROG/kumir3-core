@@ -228,6 +228,8 @@ pub struct KumirConfig {
     pub config_path: PathBuf,
     pub project_root: PathBuf,
     pub metadata: ProjectMetadata,
+    /// None keeps the legacy public API. An empty list exports nothing.
+    pub exports: Option<Vec<String>>,
     pub dependencies: HashMap<String, DependencySpec>,
     pub dev_dependencies: HashMap<String, DependencySpec>,
     pub build_dependencies: HashMap<String, DependencySpec>,
@@ -245,6 +247,7 @@ impl KumirConfig {
             config_path: root.join("kumir.toml"),
             project_root: root,
             metadata: ProjectMetadata::default(),
+            exports: None,
             dependencies: HashMap::new(),
             dev_dependencies: HashMap::new(),
             build_dependencies: HashMap::new(),
@@ -297,6 +300,29 @@ impl KumirConfig {
             .or_else(|| table.get("package"))
             && let Some(t) = project.as_table()
         {
+            if let Some(value) = t.get("exports") {
+                let entries = value.as_array().ok_or_else(|| {
+                    ConfigError::InvalidFormat("exports: ожидается массив имён алгоритмов".into())
+                })?;
+                let mut names = Vec::new();
+                let mut seen = std::collections::HashSet::new();
+                for entry in entries {
+                    let name =
+                        entry
+                            .as_str()
+                            .filter(|s| !s.trim().is_empty())
+                            .ok_or_else(|| {
+                                ConfigError::InvalidFormat("exports: ожидается непустое имя".into())
+                            })?;
+                    if !seen.insert(name) {
+                        return Err(ConfigError::InvalidFormat(format!(
+                            "exports: повтор имени '{name}'"
+                        )));
+                    }
+                    names.push(name.to_owned());
+                }
+                cfg.exports = Some(names);
+            }
             cfg.metadata.name = t
                 .get("name")
                 .or_else(|| t.get("имя"))
@@ -506,6 +532,10 @@ impl KumirConfig {
         out.push_str("[project]\n");
         out.push_str(&format!("name = \"{}\"\n", self.metadata.name));
         out.push_str(&format!("version = \"{}\"\n", self.metadata.version));
+        if let Some(exports) = &self.exports {
+            let list = Value::Array(exports.iter().cloned().map(Value::String).collect());
+            out.push_str(&format!("exports = {list}\n"));
+        }
         if let Some(desc) = &self.metadata.description {
             out.push_str(&format!("description = \"{}\"\n", desc));
         }
@@ -821,5 +851,34 @@ mod document_tests {
         .unwrap();
         let lock = LockFile::load(path).unwrap();
         assert_eq!(lock.entries["demo"].version, Version::new(1, 2, 3));
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn exports_preserve_absence_empty_and_order_when_saved() {
+        let path = Path::new("kumir.toml");
+        for entries in ["", "exports=[]", "exports=['утроить', 'удвоить']"] {
+            let cfg =
+                KumirConfig::parse(&format!("[package]\nname='demo'\n{entries}"), path).unwrap();
+            assert_eq!(cfg.exports.is_none(), entries.is_empty());
+            let saved = KumirConfig::parse(&cfg.to_toml(), path).unwrap();
+            assert_eq!(saved.exports, cfg.exports);
+        }
+    }
+
+    #[test]
+    fn invalid_exports_are_not_silently_treated_as_public() {
+        for entries in ["'name'", "['']", "['   ']", "[1]", "['a','a']"] {
+            let err = KumirConfig::parse(
+                &format!("[project]\nexports={entries}"),
+                Path::new("kumir.toml"),
+            )
+            .unwrap_err();
+            assert!(err.to_string().contains("exports"));
+        }
     }
 }

@@ -228,8 +228,7 @@ fn compile(cli: &Cli) -> Result<(), String> {
                             }
                         }
                     }
-                    let graph =
-                        shared::module_path::graph(roots, shared::module_path::parse_module)?;
+                    let graph = shared::module_path::load_graph(roots)?;
                     files.extend(graph.manifests);
                     files.extend(graph.modules.into_iter().map(|(path, _)| path));
                     dependencies = Some(files);

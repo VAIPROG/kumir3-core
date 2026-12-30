@@ -93,6 +93,7 @@ pub struct Mark {
 /// (expressions, statements, declarations, etc.) are implemented as
 /// `impl Parser` in sibling modules.
 pub struct Parser {
+    local_calls: std::collections::HashMap<String, String>,
     pub(super) instances: Vec<super::specialize::Request>,
     /// Lexed token stream (always ends with `Token::EOF`).
     tokens: Vec<SpannedToken>,
@@ -109,6 +110,24 @@ pub struct Parser {
 // =============================================================================
 
 impl Parser {
+    pub(crate) fn parse_bound_module(
+        &mut self,
+        bindings: std::collections::HashMap<String, String>,
+    ) -> ParseResult<crate::types::Program> {
+        self.local_calls = bindings;
+        let mut program = self.parse_program()?;
+        for alg in &mut program.algorithms {
+            if let Some(symbol) = self.local_calls.get(alg.name.as_ref()) {
+                alg.name = symbol.as_str().into();
+            }
+        }
+        Ok(program)
+    }
+
+    pub(super) fn call_name(&self, name: String) -> String {
+        self.local_calls.get(&name).cloned().unwrap_or(name)
+    }
+
     /// Creates a parser from source code (fail-fast mode).
     ///
     /// Tokenises the input; returns `Err` on the first lexer error.
@@ -116,6 +135,7 @@ impl Parser {
         let tokens = tokenize(source)?;
         Ok(Self {
             tokens,
+            local_calls: Default::default(),
             instances: Vec::new(),
             pos: 0,
             diagnostics: Diagnostics::new(),
@@ -136,6 +156,7 @@ impl Parser {
         }
         Self {
             tokens,
+            local_calls: Default::default(),
             instances: Vec::new(),
             pos: 0,
             diagnostics,
@@ -147,6 +168,7 @@ impl Parser {
     pub fn from_tokens(tokens: Vec<SpannedToken>) -> Self {
         Self {
             tokens,
+            local_calls: Default::default(),
             instances: Vec::new(),
             pos: 0,
             diagnostics: Diagnostics::new(),

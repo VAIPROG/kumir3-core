@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 
+use shared::module_path::Source;
 use shared::types::{Algorithm, ClassDef, Program, Stmt, Value};
 
 // =============================================================================
@@ -29,6 +30,7 @@ pub struct ImportedModule {
     pub path: PathBuf,
 
     pub(super) imports: Vec<Stmt>,
+    manifest_exports: Option<Vec<String>>,
 
     /// Exported algorithms.
     pub algorithms: HashMap<String, Algorithm>,
@@ -168,9 +170,10 @@ impl FileImporter {
 
     pub(super) fn import_resolved(
         &mut self,
-        resolved: PathBuf,
+        source: Source,
         alias: Option<&str>,
     ) -> RuntimeResult<Arc<ImportedModule>> {
+        let resolved = source.file.clone();
         // Check for circular imports
         if self.import_stack.contains(&resolved) {
             return Err(RuntimeError::new(
@@ -181,6 +184,12 @@ impl FileImporter {
 
         // Check cache
         if let Some(module) = self.loaded.get(&resolved) {
+            if module.manifest_exports != source.exports {
+                return Err(RuntimeError::new(
+                    format!("{}: несовместимые списки exports", resolved.display()),
+                    RuntimeErrorKind::Other,
+                ));
+            }
             // Register alias if provided
             if let Some(alias) = alias {
                 self.aliases.insert(alias.to_string(), resolved.clone());
@@ -190,7 +199,7 @@ impl FileImporter {
 
         // Load module
         self.import_stack.push(resolved.clone());
-        let result = self.load_module(&resolved, alias);
+        let result = self.load_module(&source, alias);
         self.import_stack.pop();
 
         // Cache
@@ -210,7 +219,7 @@ impl FileImporter {
         &self,
         path: &str,
         file_only: bool,
-    ) -> RuntimeResult<Option<PathBuf>> {
+    ) -> RuntimeResult<Option<Source>> {
         let mut base = &self.base_dir;
         if !Path::new(path).is_absolute()
             && !path.starts_with("./")
@@ -237,8 +246,9 @@ impl FileImporter {
             .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))
     }
 
-    fn load_module(&self, path: &Path, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
-        let (program, imports) = shared::module_path::parse_module(path)
+    fn load_module(&self, source: &Source, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
+        let path = &source.file;
+        let (program, imports) = shared::module_path::parse_module(source, self.loaded.len())
             .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
 
         let name = alias.map(String::from).unwrap_or_else(|| {
@@ -265,9 +275,13 @@ impl FileImporter {
             classes.insert(class.name.to_string(), class.clone());
         }
 
-        let exports = self.extract_exports(&program);
+        let exports = source
+            .exports
+            .clone()
+            .or_else(|| self.extract_exports(&program));
 
         Ok(ImportedModule {
+            manifest_exports: source.exports.clone(),
             imports,
             name,
             path: path.to_path_buf(),
@@ -368,6 +382,7 @@ mod tests {
     #[test]
     fn test_module_export_check() {
         let module = ImportedModule {
+            manifest_exports: None,
             imports: Vec::new(),
             name: "тест".to_string(),
             path: PathBuf::from("test.kum"),
@@ -385,6 +400,7 @@ mod tests {
     fn test_module_no_exports_all_public() {
         // Without an explicit export list, everything is public.
         let module = ImportedModule {
+            manifest_exports: None,
             imports: Vec::new(),
             name: "тест".to_string(),
             path: PathBuf::from("test.kum"),
