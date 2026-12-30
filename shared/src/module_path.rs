@@ -56,6 +56,8 @@ pub fn resolve(base: &Path, name: &str) -> Result<Option<Source>, String> {
 pub struct Graph<T> {
     pub modules: Vec<(PathBuf, T)>,
     pub manifests: Vec<PathBuf>,
+    /// Nested imports always request unqualified public names.
+    pub dependencies: std::collections::HashSet<PathBuf>,
 }
 
 /// Walk canonical source paths without using the native call stack.
@@ -76,6 +78,7 @@ pub fn graph<T>(
     let mut graph = Graph {
         modules: Vec::new(),
         manifests: Vec::new(),
+        dependencies: Default::default(),
     };
     while let Some(step) = steps.pop() {
         let source = match step {
@@ -131,6 +134,7 @@ pub fn graph<T>(
             if manifest.is_file() {
                 graph.manifests.push(manifest);
             }
+            graph.dependencies.insert(child.file.clone());
             steps.push(Step::Enter(child));
         }
         chain.push(file);
@@ -139,6 +143,15 @@ pub fn graph<T>(
 }
 
 const PRIVATE_PREFIX: &str = "0module";
+const QUALIFIED_PREFIX: &str = "0qualified";
+
+/// Recover the public spelling of a function loaded into an explicit namespace.
+pub fn qualified_member(symbol: &str) -> Option<&str> {
+    symbol
+        .strip_prefix(QUALIFIED_PREFIX)?
+        .split_once('_')
+        .map(|(_, name)| name)
+}
 
 pub fn is_private_symbol(name: &str) -> bool {
     name.starts_with(PRIVATE_PREFIX)
@@ -149,33 +162,42 @@ pub fn is_private_symbol(name: &str) -> bool {
 pub fn parse_module(
     source: &Source,
     id: usize,
+    qualified: bool,
 ) -> Result<(crate::types::Program, Vec<crate::types::Stmt>), String> {
     let file = source.file.display();
     let text = std::fs::read_to_string(&source.file).map_err(|e| format!("{file}: {e}"))?;
     let mut parser = crate::parser::Parser::new(&text).map_err(|e| format!("{file}: {e}"))?;
     let start = parser.checkpoint();
     let mut program = parser.parse_program().map_err(|e| format!("{file}: {e}"))?;
-    if let Some(exports) = &source.exports {
+    if qualified || source.exports.is_some() {
         let names: std::collections::HashSet<&str> = program
             .algorithms
             .iter()
             .map(|alg| alg.name.as_ref())
             .collect();
+        let exports = source.exports.as_deref().unwrap_or_default();
         for name in exports {
             if !names.contains(name.as_str()) {
                 return Err(format!("{file}: exports: алгоритм '{name}' не объявлен"));
             }
         }
         let public: std::collections::HashSet<_> = exports.iter().map(String::as_str).collect();
-        let private: std::collections::HashMap<_, _> = names
-            .difference(&public)
-            .map(|name| (name.to_string(), format!("{PRIVATE_PREFIX}{id}_{name}")))
-            .collect();
-        if !private.is_empty() {
+        let mut bindings = std::collections::HashMap::new();
+        for name in names {
+            let prefix = if source.exports.is_some() && !public.contains(name) {
+                PRIVATE_PREFIX
+            } else if qualified {
+                QUALIFIED_PREFIX
+            } else {
+                continue;
+            };
+            bindings.insert(name.to_owned(), format!("{prefix}{id}_{name}"));
+        }
+        if !bindings.is_empty() {
             // Reuse tokens for forward and recursive references.
             parser.backtrack(start);
             program = parser
-                .parse_bound_module(private)
+                .parse_bound_module(bindings)
                 .map_err(|e| format!("{file}: {e}"))?;
         }
     }
@@ -188,6 +210,6 @@ pub fn load_graph(roots: Vec<Source>) -> Result<Graph<crate::types::Program>, St
     let mut next = 0;
     graph(roots, |source| {
         next += 1;
-        parse_module(source, next)
+        parse_module(source, next, false)
     })
 }

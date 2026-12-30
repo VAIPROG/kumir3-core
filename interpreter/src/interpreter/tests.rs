@@ -1910,3 +1910,22 @@ fn repl_import_keeps_helpers_private_and_legacy_files_public() {
         .unwrap();
     assert_eq!(legacy.get_output().trim(), "2");
 }
+
+#[test]
+fn repl_alias_preserves_recursive_calls_after_a_conflict() {
+    let root = tempfile::tempdir().unwrap();
+    let mut repl = Interpreter::new();
+    repl.set_base_dir(root.path());
+    let library = "алг цел вычислить(цел n)\nнач\nесли n = 0 то\nзнач := 40\nиначе\nзнач := вычислить(n-1) + 1\nвсе\nкон\n";
+    std::fs::write(root.path().join("first.kum"), library).unwrap();
+    std::fs::write(root.path().join("second.kum"), library.replace("40", "1")).unwrap();
+    repl.run_interactive("подключить \"first.kum\" как Демо\n")
+        .unwrap();
+    let err = repl
+        .run_interactive("подключить \"second.kum\" как Демо\n")
+        .unwrap_err();
+    assert!(err.to_string().contains("псевдонима"));
+    assert!(!repl.env.has_algorithm("вычислить"));
+    repl.run_interactive("вывод Демо::вычислить(2)\n").unwrap();
+    assert_eq!(repl.get_output().trim(), "42");
+}

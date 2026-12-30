@@ -1481,7 +1481,10 @@ fn native_import_rejects_ambiguous_names_and_unsupported_modules() {
             "подключить \"a.kum\"\nподключить \"b.kum\"",
             "конфликт имени",
         ),
-        ("использовать \"a.kum\" как Демо", "псевдонима"),
+        (
+            "использовать \"a.kum\" как Демо\nиспользовать \"b.kum\" как Демо",
+            "псевдонима",
+        ),
     ] {
         let err = compiler
             .compile_to_ir(&format!("{imports}\nвывод 1\n"), &ir)
