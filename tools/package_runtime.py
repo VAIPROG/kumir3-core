@@ -24,10 +24,16 @@ def stage(runtime):
         "cargo", "build", "--release", "--locked", "-p", "shared",
         "--message-format=json-render-diagnostics",
     ], cwd=ROOT, env=env)
+    stage_artifacts(runtime, messages)
+
+
+def stage_artifacts(runtime, messages, packages=None):
     runtime.mkdir()
     for line in messages.splitlines():
         event = json.loads(line)
         if event["reason"] != "compiler-artifact":
+            continue
+        if packages is not None and event["package_id"] not in packages:
             continue
         macros = "proc-macro" in event["target"]["kind"]
         for file in map(Path, event["filenames"]):
@@ -92,5 +98,6 @@ def smoke_test(dist):
 
 if __name__ == "__main__":
     dist = Path(sys.argv[1]).resolve()
-    stage(dist / "runtime")
+    if "--smoke-only" not in sys.argv[2:]:
+        stage(dist / "runtime")
     smoke_test(dist)

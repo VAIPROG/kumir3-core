@@ -19,279 +19,52 @@ on:
         default: false
         type: boolean
 
-env:
-  CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
-  CARGO_INCREMENTAL: 0
-
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  # ───────────────────────── Стиль и линтеры (быстрый отказ) ─────────────────────────
-  lint:
-    name: Стиль и линтеры
-    if: ${{ !inputs.rebuild_only }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # Ставит тулчейн из rust-toolchain.toml, сам подключает rust-cache,
-      # даёт GitHub-аннотации ошибок cargo/clippy/rustfmt прямо в диффе PR.
-      - name: Установить Rust (с problem matchers)
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          components: clippy, rustfmt
-          cache-key: lint
-
-      - name: cargo fmt --check
-        run: |
-          echo "::group::cargo fmt --check"
-          cargo fmt --all -- --check
-          echo "::endgroup::"
-
-      - name: Install cargo-machete
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-machete@0.10.1
-
-      - name: Check direct dependencies
-        run: cargo machete --with-metadata
-
-      - name: Check Rust API documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --locked --no-deps
-
-      - name: cargo clippy
-        run: |
-          echo "::group::cargo clippy"
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          echo "::endgroup::"
-
-  # ───────────────────────────── Тесты на трёх системах ─────────────────────────────
-  test:
-    name: Тесты (${{ matrix.os }})
-    if: ${{ !inputs.rebuild_only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    # sccache включается только там, где он поставлен: RUSTC_WRAPPER на уровне
-    # workflow достался бы и линтерам с аудитом, где sccache нет, — и cargo
-    # упал бы, не найдя обёртку.
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      RUSTC_WRAPPER: "sccache"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Установить Rust (с problem matchers)
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          cache-key: test-${{ matrix.os }}
-
-      # sccache-кэш для компилятора (доп. к rust-cache); можно убрать если не нужен.
-      - uses: mozilla-actions/sccache-action@v0.0.10
-
-      # NASM нужен только под Windows: aws-lc-sys собирает там ассемблерные вставки,
-      # а на Linux и macOS обходится компилятором C. Ставим нативно, без Node-экшенов.
-      - name: Install NASM (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: choco install nasm -y --no-progress
-
-      # Быстрый прогон бинарных тестов + отдельно доктесты (nextest их не поддерживает).
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
-
-      - name: cargo nextest run
-        run: |
-          echo "::group::cargo nextest run"
-          cargo nextest run --workspace --locked
-          echo "::endgroup::"
-
-      - name: cargo test --doc
-        run: |
-          echo "::group::cargo test --doc"
-          cargo test --doc --workspace --locked
-          echo "::endgroup::"
-
-  # ──────────────────────── Аудит зависимостей ────────────────────────
-  audit:
-    name: Аудит зависимостей
-    if: ${{ !inputs.rebuild_only }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check advisories bans sources
-
-  # ─────────────────────── Сборка бинарников ───────────────────────
-  build:
-    name: Сборка (${{ matrix.os }})
-    needs: [lint, test]
-    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            archive: kumir3-linux-x86_64.tar.gz
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            archive: kumir3-windows-x86_64.zip
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            archive: kumir3-macos-arm64.tar.gz
-    runs-on: ${{ matrix.os }}
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      RUSTC_WRAPPER: "sccache"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Установить Rust (с problem matchers)
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          target: ${{ matrix.target }}
-          cache-key: build-${{ matrix.os }}
-        if: ${{ !inputs.force_clean }}
-
-      - name: Установить Rust (без кэша, force_clean)
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          target: ${{ matrix.target }}
-          cache: false
-        if: ${{ inputs.force_clean }}
-
-      - uses: mozilla-actions/sccache-action@v0.0.10
-
-      - name: Install NASM (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: choco install nasm -y --no-progress
-
-      # Для обычных прогонов — thin LTO (быстрее линковка).
-      # Для релизного тега — fat LTO + strip, ценой более долгой сборки, но лучшего рантайма.
-      - name: Build release
-        env:
-          CARGO_PROFILE_RELEASE_LTO: ${{ startsWith(github.ref, 'refs/tags/v') && 'fat' || 'thin' }}
-          CARGO_PROFILE_RELEASE_STRIP: ${{ startsWith(github.ref, 'refs/tags/v') && 'symbols' || 'none' }}
-        run: |
-          echo "::group::cargo build --release"
-          cargo build --release --workspace --locked --target ${{ matrix.target }}
-          echo "::endgroup::"
-
-      # Reuse the staged CLI and existing Rust caches. Always measure fresh samples.
-      - name: Cache Rust benchmark dependencies
-        if: runner.os == 'Linux' && !inputs.force_clean
-        uses: actions/cache@v5
-        with:
-          path: tools/target/release
-          key: kumir-bench-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/Cargo.lock', 'rust-toolchain.toml') }}
-
-      - name: Benchmark CLI, HTTP and local TLS termination
-        if: runner.os == 'Linux'
-        timeout-minutes: 10
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo fmt --manifest-path tools/Cargo.toml -- --check
-          cargo clippy --release --manifest-path tools/Cargo.toml --locked -- -D warnings
-          cargo bench --locked -p shared --bench collections --target "${{ matrix.target }}" | tee "$RUNNER_TEMP/collections.txt"
-          cargo run --release --locked --manifest-path tools/Cargo.toml -- \
-            "target/${{ matrix.target }}/release/kumir3-interpreter" | tee "$RUNNER_TEMP/bench.txt"
-          {
-            echo '### Kumir CLI · Linux x86_64'
-            echo '```text'
-            cat "$RUNNER_TEMP/collections.txt" "$RUNNER_TEMP/bench.txt"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Stage and test portable runtime
-        shell: bash
-        run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/kumir3-compiler${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
-          python tools/check_api.py "target/${{ matrix.target }}/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/api.kum
-          python tools/check_routes.py "target/${{ matrix.target }}/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/routes.kum
-          python -B tools/package_runtime.py dist
-          ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
-          python tools/check_kite_strings.py "target/${{ matrix.target }}/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
-          python tools/check_kite_parity.py "target/${{ matrix.target }}/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
-
-      - name: Package (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/kumir3-interpreter" dist/
-          cp "target/${{ matrix.target }}/release/kumir3-tui" dist/
-          cp README.md LICENSE-MIT LICENSE-APACHE dist/ 2>/dev/null || true
-          tar -czf "${{ matrix.archive }}" -C dist .
-          shasum -a 256 "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
-
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/kumir3-interpreter.exe" dist/
-          Copy-Item "target/${{ matrix.target }}/release/kumir3-tui.exe" dist/
-          Copy-Item README.md,LICENSE-MIT,LICENSE-APACHE dist/ -ErrorAction SilentlyContinue
-          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.archive }}"
-          $hash = (Get-FileHash "${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLower()
-          "$hash  ${{ matrix.archive }}" | Out-File -Encoding ascii "${{ matrix.archive }}.sha256"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.archive }}
-          path: |
-            ${{ matrix.archive }}
-            ${{ matrix.archive }}.sha256
-          if-no-files-found: error
+  verify:
+    uses: ./.github/workflows/verify.yml
+    with:
+      force_clean: ${{ startsWith(github.ref, 'refs/tags/') || inputs.force_clean || false }}
+      rebuild_only: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_only || false }}
 
   # ───────────────── Релиз (по тегу vX.Y.Z) ─────────────────
   release:
     name: Релиз
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
 
+      - name: Verify all three archives before publishing
+        working-directory: artifacts
+        run: |
+          for file in kumir3-linux-x86_64.tar.gz kumir3-macos-arm64.tar.gz kumir3-windows-x86_64.zip; do
+            test -s "$file"
+            test "$(sha256sum "$file")" = "$(tr -d '\r' < "$file.sha256")"
+          done
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'artifacts/*.tar.gz,artifacts/*.zip'
+          subject-path: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: artifacts/**/*
           generate_release_notes: true
