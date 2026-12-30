@@ -165,13 +165,14 @@ impl FileImporter {
                 RuntimeErrorKind::Other,
             )
         })?;
-        self.import_resolved(resolved, alias)
+        self.import_resolved(resolved, alias, alias.is_some())
     }
 
     pub(super) fn import_resolved(
         &mut self,
         source: Source,
         alias: Option<&str>,
+        scoped: bool,
     ) -> RuntimeResult<Arc<ImportedModule>> {
         let resolved = source.file.clone();
         if let Some(name) = alias
@@ -210,7 +211,7 @@ impl FileImporter {
 
         // Load module
         self.import_stack.push(resolved.clone());
-        let result = self.load_module(&source, alias);
+        let result = self.load_module(&source, alias, scoped);
         self.import_stack.pop();
 
         // Cache
@@ -257,10 +258,15 @@ impl FileImporter {
             .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))
     }
 
-    fn load_module(&self, source: &Source, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
+    fn load_module(
+        &self,
+        source: &Source,
+        alias: Option<&str>,
+        scoped: bool,
+    ) -> RuntimeResult<ImportedModule> {
         let path = &source.file;
         let (program, imports) =
-            shared::module_path::parse_module(source, self.loaded.len(), alias.is_some())
+            shared::module_path::parse_module(source, self.loaded.len(), scoped)
                 .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
 
         let name = alias.map(String::from).unwrap_or_else(|| {
