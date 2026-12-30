@@ -1829,3 +1829,27 @@ fn library_imports_in_scripts_and_repl() {
     repl.run_interactive("вывод 7\n").unwrap();
     assert_eq!(repl.get_output().trim(), "7");
 }
+
+#[test]
+fn script_library_precedes_search_path_and_bad_manifest_is_reported() {
+    let base = tempfile::tempdir().unwrap();
+    let extra = tempfile::tempdir().unwrap();
+    for (dir, value) in [(base.path(), 42), (extra.path(), 7)] {
+        std::fs::write(
+            dir.join("lib.kum"),
+            format!("алг цел ответ\nнач\nзнач := {value}\nкон\n"),
+        )
+        .unwrap();
+    }
+    let mut script = Interpreter::new();
+    script.set_base_dir(base.path());
+    script.add_module_path(extra.path());
+    script
+        .run("подключить \"lib.kum\"\nвывод ответ()\n")
+        .unwrap();
+    assert_eq!(script.get_output().trim(), "42");
+
+    std::fs::write(base.path().join("kumir.toml"), "[package").unwrap();
+    let error = script.run_interactive("подключить \"./\"\n").unwrap_err();
+    assert!(error.to_string().contains("kumir.toml"), "{error}");
+}

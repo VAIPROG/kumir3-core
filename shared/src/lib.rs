@@ -11,6 +11,7 @@ pub mod iostream;
 pub mod lexer;
 pub mod libraries;
 pub mod math;
+pub mod module_path;
 pub mod oop;
 pub mod parser;
 pub mod runtime;
