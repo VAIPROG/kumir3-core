@@ -60,6 +60,12 @@ impl Parser {
         let mut warnings = Vec::new();
 
         self.skip_newlines();
+        // Imports belong to the program even when the remaining statements
+        // are wrapped in an anonymous entry point (scripts and REPL input).
+        while matches!(self.peek(), Token::Import | Token::Use) {
+            imports.push(self.parse_import()?);
+            self.skip_newlines();
+        }
 
         // Check whether the source contains at least one algorithm keyword.
         let has_algorithm = self.has_token_ahead(&Token::Alg);
