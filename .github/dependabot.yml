@@ -13,6 +13,9 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      # Generated tables must match the runtime layout, including breaking upgrades.
+      phf-family:
+        patterns: ["phf", "phf_codegen"]
       compatible:
         update-types: [minor, patch]
   - package-ecosystem: npm
