@@ -1,6 +1,6 @@
 //! Project environment activation and lock file application.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::types::config::LockFile;
 use crate::types::environment::{LibrarySource, ResolvedDependency};
@@ -42,7 +42,7 @@ impl IntegratedLoader {
                 "registry" | "global" => LibrarySource::GlobalCache(paths.global_cache.clone()),
                 s if s.starts_with("path:") => {
                     let p = s.trim_start_matches("path:");
-                    LibrarySource::Path(PathBuf::from(p))
+                    LibrarySource::Path(path.parent().unwrap_or(Path::new(".")).join(p))
                 }
                 other => LibrarySource::Remote(other.to_string()),
             }

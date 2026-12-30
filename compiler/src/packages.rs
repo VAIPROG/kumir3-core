@@ -1,5 +1,6 @@
 //! Edit only the requested dependency, preserving the rest of kumir.toml.
 use shared::{module_path, types::KumirConfig};
+mod lock;
 use std::{fs, io::Write, path::Path};
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
@@ -10,7 +11,13 @@ pub enum Action {
     /// Удалить запись из манифеста, сохранив файлы библиотеки
     Remove { name: String },
     /// Проверить прямые зависимости и вывести пути
-    Check,
+    Check {
+        /// Сравнить локальный граф с kumir.lock без записи
+        #[arg(long)]
+        locked: bool,
+    },
+    /// Зафиксировать версии и контрольные суммы локальных зависимостей
+    Lock,
 }
 
 pub fn run(action: Action) -> Result<(), String> {
@@ -18,7 +25,9 @@ pub fn run(action: Action) -> Result<(), String> {
     let file = root.join("kumir.toml");
     let original = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let removing = matches!(action, Action::Remove { .. });
-    let edit = !matches!(action, Action::Check);
+    let edit = matches!(action, Action::Add { .. } | Action::Remove { .. });
+    let write_lock = matches!(action, Action::Lock);
+    let verify_lock = matches!(action, Action::Check { locked: true });
     let mut doc = original.parse::<DocumentMut>().map_err(|e| e.to_string())?;
     if edit {
         if file.is_symlink() {
@@ -50,7 +59,7 @@ pub fn run(action: Action) -> Result<(), String> {
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::Check => unreachable!(),
+            Action::Check { .. } | Action::Lock => unreachable!(),
         }
     }
     let updated = doc.to_string();
@@ -63,12 +72,19 @@ pub fn run(action: Action) -> Result<(), String> {
     deps.sort_unstable_by_key(|dep| &dep.name);
     let mut lines = Vec::new();
     let mut roots = Vec::new();
+    let mut entries = Vec::new();
     for dep in deps {
         let source = module_path::resolve_dependency(&config, dep)?;
         lines.push(format!("{} -> {}", dep.name, source.file.display()));
+        if write_lock || verify_lock {
+            entries.push((dep, source.file.clone()));
+        }
         roots.push(source);
     }
-    module_path::load_graph(roots)?;
+    let graph = module_path::load_graph(roots)?;
+    if write_lock || verify_lock {
+        lock::process(&config, entries, graph, write_lock)?;
+    }
     if edit {
         save(&file, &original, &updated).map_err(|e| e.to_string())?;
     }

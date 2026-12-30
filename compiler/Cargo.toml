@@ -13,6 +13,7 @@ keywords = ["kumir3", "kumir", "kumir3-compiler", "compiler"]
 shared = { path = "../shared", version = "0.2.0-alpha.9" }
 clap = { version = "4.5", features = ["derive"] }
 same-file = "1"
+sha2 = "0.10"
 tempfile = "3"
 toml = {workspace = true}
 toml_edit = "0.25"

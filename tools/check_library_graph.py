@@ -1,6 +1,7 @@
 """Cross-engine checks for nested imports. Run with interpreter and compiler paths."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -178,7 +179,43 @@ def check_graph(interpreter, compiler):
         for cmd in [(compiler, "pkg", "check"), (compiler, script, "-t", "rust"), (interpreter, script)]:
             run(*cmd, error="несовместимая версия")
         owner.write_bytes(saved)
+        lock = root / "kumir.lock"
+        locked = (compiler, "pkg", "check", "--locked")
+        run(*locked, error="Нет kumir.lock")
+        if lock.exists():
+            raise AssertionError("check wrote a lock")
+        nested = package / "часть.kum"
+        nested.write_text("алг цел пять\nнач\nзнач := 5\nкон\n", encoding="utf8")
+        lib.write_text('подключить "./часть.kum"\n' + lib.read_text(encoding="utf8"), encoding="utf8")
+        run(compiler, "pkg", "lock")
+        snapshot = lock.read_bytes()
+        if b"sha256:" not in snapshot or b"path:local libs/math" not in snapshot:
+            raise AssertionError(snapshot)
+        run(*locked)
+        run(compiler, "pkg", "lock")
+        if lock.read_bytes() != snapshot:
+            raise AssertionError("non-deterministic lock")
+        moved = root / "moved"
+        moved.mkdir()
+        shutil.copytree(package, moved / "local libs" / "math")
+        for file in (owner, lock):
+            shutil.copyfile(file, moved / file.name)
+        subprocess.run(locked, cwd=moved, capture_output=True, check=True, timeout=120)
+        for file in (owner, spec, lib, nested):
+            previous = file.read_bytes()
+            file.write_bytes(previous + b"\n")
+            run(*locked, error="kumir.lock")
+            if lock.read_bytes() != snapshot:
+                raise AssertionError("check changed the snapshot")
+            file.write_bytes(previous)
+        lock.write_bytes(b"invalid [")
+        run(*locked, error="kumir.lock")
+        lock.write_bytes(snapshot)
+        run(*locked)
         run(compiler, "pkg", "remove", "math")
+        run(*locked, error="kumir.lock")
+        run(compiler, "pkg", "lock")
+        run(*locked)
         if "math" in owner.read_text(encoding="utf8") or not lib.is_file():
             raise AssertionError("unexpected removal")
 
