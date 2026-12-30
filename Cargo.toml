@@ -18,7 +18,7 @@ too_many_lines = "allow"
 once_cell = "1.21"
 dirs = "6.0"
 tokio = { version = "1.49.0", features = ["full"] }
-toml = "0.8"
+toml = "1.1"
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 dns-lookup = "4.0.2"
 clap = { version = "4.5", features = ["derive", "color"] }

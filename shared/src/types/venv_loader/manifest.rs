@@ -55,12 +55,10 @@ impl LibraryManifest {
     /// Parse manifest from TOML string.
     pub fn parse(content: &str) -> LoaderResult<Self> {
         let value: Value =
-            content
-                .parse::<Value>()
-                .map_err(|e: toml::de::Error| LoaderError::ParseError {
-                    path: PathBuf::new(),
-                    message: e.to_string(),
-                })?;
+            toml::from_str(content).map_err(|e: toml::de::Error| LoaderError::ParseError {
+                path: PathBuf::new(),
+                message: e.to_string(),
+            })?;
 
         let table = value.as_table().ok_or_else(|| LoaderError::ParseError {
             path: PathBuf::new(),

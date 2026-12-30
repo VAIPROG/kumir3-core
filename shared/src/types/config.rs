@@ -277,8 +277,7 @@ impl KumirConfig {
     }
 
     pub fn parse(content: &str, config_path: &Path) -> Result<Self, ConfigError> {
-        let value: Value = content
-            .parse::<Value>()
+        let value: Value = toml::from_str(content)
             .map_err(|e| ConfigError::ParseError(format!("TOML parse error: {e}")))?;
 
         let project_root = config_path
@@ -594,8 +593,7 @@ impl LockFile {
             return Err(ConfigError::NotFound(path.to_path_buf()));
         }
         let content = fs::read_to_string(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
-        let value: Value = content
-            .parse::<Value>()
+        let value: Value = toml::from_str(&content)
             .map_err(|e| ConfigError::ParseError(format!("TOML parse error: {e}")))?;
         let table = value
             .as_table()
@@ -796,4 +794,32 @@ fn parse_deps_table(
         map.insert(name.clone(), spec);
     }
     Ok(map)
+}
+
+#[cfg(test)]
+mod document_tests {
+    use super::*;
+
+    #[test]
+    fn project_reads_a_full_toml_document() {
+        let path = Path::new("kumir.toml");
+        let cfg =
+            KumirConfig::parse("[package]\nname = 'demo'\nversion = '1.2.3'\n", path).unwrap();
+        assert_eq!(cfg.metadata.name, "demo");
+        assert_eq!(cfg.metadata.version, Version::new(1, 2, 3));
+        assert!(KumirConfig::parse("[package]\nname = ", path).is_err());
+    }
+
+    #[test]
+    fn lock_reads_package_tables_after_format_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kumir.lock");
+        fs::write(
+            &path,
+            "format_version = 1\n[[package]]\nname = 'demo'\nversion = '1.2.3'\n",
+        )
+        .unwrap();
+        let lock = LockFile::load(path).unwrap();
+        assert_eq!(lock.entries["demo"].version, Version::new(1, 2, 3));
+    }
 }
