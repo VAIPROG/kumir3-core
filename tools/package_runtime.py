@@ -92,5 +92,6 @@ def smoke_test(dist):
 
 if __name__ == "__main__":
     dist = Path(sys.argv[1]).resolve()
-    stage(dist / "runtime")
+    if "--smoke-only" not in sys.argv[2:]:
+        stage(dist / "runtime")
     smoke_test(dist)
