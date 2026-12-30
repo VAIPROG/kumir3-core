@@ -687,29 +687,34 @@ impl LockFile {
     }
 
     pub fn save(&self) -> Result<(), ConfigError> {
-        let mut out = String::new();
-        out.push_str(&format!("format_version = {}\n\n", self.format_version));
-        for entry in self.entries.values() {
-            out.push_str("[[package]]\n");
-            out.push_str(&format!("name = \"{}\"\n", entry.name));
-            out.push_str(&format!("version = \"{}\"\n", entry.version));
-            out.push_str(&format!("source = \"{}\"\n", entry.source));
+        fs::write(&self.path, self.to_toml()).map_err(|e| ConfigError::IoError(e.to_string()))
+    }
+
+    /// Stable ordering and TOML escaping for paths, names and checksums.
+    pub fn to_toml(&self) -> String {
+        let mut out = format!("format_version = {}\n", self.format_version);
+        let mut entries: Vec<_> = self.entries.values().collect();
+        entries.sort_unstable_by_key(|entry| &entry.name);
+        for entry in entries {
+            out.push_str("\n[[package]]\n");
+            for (key, value) in [
+                ("name", entry.name.clone()),
+                ("version", entry.version.to_string()),
+                ("source", entry.source.clone()),
+            ] {
+                out.push_str(&format!("{key} = {}\n", Value::String(value)));
+            }
             if let Some(cs) = &entry.checksum {
-                out.push_str(&format!("checksum = \"{}\"\n", cs));
+                out.push_str(&format!("checksum = {}\n", Value::String(cs.clone())));
             }
             if !entry.dependencies.is_empty() {
-                out.push_str("dependencies = [");
-                for (i, d) in entry.dependencies.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(", ");
-                    }
-                    out.push_str(&format!("\"{}\"", d));
-                }
-                out.push_str("]\n");
+                let mut deps = entry.dependencies.clone();
+                deps.sort_unstable();
+                let values = Value::Array(deps.into_iter().map(Value::String).collect());
+                out.push_str(&format!("dependencies = {values}\n"));
             }
-            out.push('\n');
         }
-        fs::write(&self.path, out).map_err(|e| ConfigError::IoError(e.to_string()))
+        out
     }
 
     pub fn update(&mut self, entry: LockEntry) {
@@ -839,6 +844,31 @@ mod document_tests {
         assert_eq!(cfg.metadata.name, "demo");
         assert_eq!(cfg.metadata.version, Version::new(1, 2, 3));
         assert!(KumirConfig::parse("[package]\nname = ", path).is_err());
+    }
+
+    #[test]
+    fn lock_round_trips_special_names_in_stable_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kumir.lock");
+        let mut lock = LockFile::new(&path);
+        for name in ["z", "a"] {
+            lock.update(LockEntry {
+                name: name.into(),
+                version: Version::new(1, 2, 3),
+                checksum: Some("sha256:123".into()),
+                source: r#"path:dir\with "quotes""#.into(),
+                dependencies: vec!["z".into(), "a".into()],
+            });
+        }
+        lock.save().unwrap();
+        let loaded = LockFile::load(&path).unwrap();
+        assert_eq!(loaded.entries["a"].source, lock.entries["a"].source);
+        assert_eq!(loaded.entries["a"].dependencies, ["a", "z"]);
+        assert_eq!(loaded.to_toml(), lock.to_toml());
+        assert!(
+            loaded.to_toml().find("name = \"a\"").unwrap()
+                < loaded.to_toml().find("name = \"z\"").unwrap()
+        );
     }
 
     #[test]
