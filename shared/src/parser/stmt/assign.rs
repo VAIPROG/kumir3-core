@@ -77,10 +77,10 @@ impl Parser {
                 let args = self.parse_args()?;
                 self.expect(&Token::RParen, ")")?;
                 self.expect_eol()?;
-                return Ok(Stmt::ExprStmt(Expr::Call(name, args)));
+                return Ok(Stmt::ExprStmt(Expr::Call(self.call_name(name), args)));
             }
             self.expect_eol()?;
-            return Ok(Stmt::ExprStmt(Expr::Call(name, Vec::new())));
+            return Ok(Stmt::ExprStmt(Expr::Call(self.call_name(name), Vec::new())));
         }
 
         self.expect_eol()?;
@@ -164,7 +164,7 @@ impl Parser {
                     let args = self.parse_args()?;
                     self.expect(&Token::RParen, ")")?;
                     expr = match expr {
-                        Expr::Variable(name) => Expr::Call(name, args),
+                        Expr::Variable(name) => Expr::Call(self.call_name(name), args),
                         Expr::ModuleAccess(m, f) => Expr::Call(format!("{}::{}", m, f), args),
                         Expr::FieldAccess(obj, method) => Expr::MethodCall {
                             object: obj,

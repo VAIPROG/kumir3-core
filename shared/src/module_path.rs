@@ -6,14 +6,22 @@ pub fn is_file_import(name: &str) -> bool {
     name.ends_with(".kum") || name.contains(['/', '\\'])
 }
 
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub file: PathBuf,
+    pub exports: Option<Vec<String>>,
+}
+
 /// A bare name without a local manifest is left to the system library registry.
-pub fn resolve(base: &Path, name: &str) -> Result<Option<PathBuf>, String> {
+pub fn resolve(base: &Path, name: &str) -> Result<Option<Source>, String> {
     let path = base.join(name);
     let manifest = path.join("kumir.toml");
+    let mut exports = None;
     let source = if manifest.is_file() {
         let config =
             KumirConfig::load(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
         let main = config.main_file_path();
+        exports = config.exports;
         if main.is_file() {
             main
         } else if config.build.main_file == Path::new("main.kum") {
@@ -39,7 +47,7 @@ pub fn resolve(base: &Path, name: &str) -> Result<Option<PathBuf>, String> {
     }
     source
         .canonicalize()
-        .map(Some)
+        .map(|file| Some(Source { file, exports }))
         .map_err(|e| format!("{}: {e}", source.display()))
 }
 
@@ -52,38 +60,35 @@ pub struct Graph<T> {
 
 /// Walk canonical source paths without using the native call stack.
 pub fn graph<T>(
-    roots: Vec<PathBuf>,
-    mut load: impl FnMut(&Path) -> Result<(T, Vec<crate::types::Stmt>), String>,
+    roots: Vec<Source>,
+    mut load: impl FnMut(&Source) -> Result<(T, Vec<crate::types::Stmt>), String>,
 ) -> Result<Graph<T>, String> {
     use crate::types::Stmt;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
     enum Step<T> {
-        Enter(PathBuf),
+        Enter(Source),
         Leave(T),
     }
     let mut steps: Vec<_> = roots.into_iter().rev().map(Step::Enter).collect();
     let mut active = HashMap::new();
     let mut chain: Vec<PathBuf> = Vec::new();
-    let mut done = HashSet::new();
+    let mut policies = HashMap::new();
     let mut graph = Graph {
         modules: Vec::new(),
         manifests: Vec::new(),
     };
     while let Some(step) = steps.pop() {
-        let file = match step {
+        let source = match step {
             Step::Leave(module) => {
                 let file = chain.pop().expect("matching module entry");
                 active.remove(&file);
-                done.insert(file.clone());
                 graph.modules.push((file, module));
                 continue;
             }
             Step::Enter(file) => file,
         };
-        if done.contains(&file) {
-            continue;
-        }
-        if let Some(start) = active.insert(file.clone(), chain.len()) {
+        let file = source.file.clone();
+        if let Some(&start) = active.get(&file) {
             chain.push(file);
             let trace = chain[start..]
                 .iter()
@@ -91,7 +96,15 @@ pub fn graph<T>(
                 .collect::<Vec<_>>();
             return Err(format!("Циклический импорт: {}", trace.join(" -> ")));
         }
-        let (module, imports) = load(&file)?;
+        if let Some(previous) = policies.get(&file) {
+            if previous != &source.exports {
+                return Err(format!("{}: несовместимые списки exports", file.display()));
+            }
+            continue;
+        }
+        active.insert(file.clone(), chain.len());
+        let (module, imports) = load(&source)?;
+        policies.insert(file.clone(), source.exports);
         steps.push(Step::Leave(module));
         let base = file
             .parent()
@@ -125,12 +138,56 @@ pub fn graph<T>(
     Ok(graph)
 }
 
+const PRIVATE_PREFIX: &str = "0module";
+
+pub fn is_private_symbol(name: &str) -> bool {
+    name.starts_with(PRIVATE_PREFIX)
+}
+
+/// Assign private functions distinct names that cannot be spelled in source.
+/// The Rust backend prefixes every algorithm with kumir_, so a leading digit is safe.
 pub fn parse_module(
-    file: &Path,
+    source: &Source,
+    id: usize,
 ) -> Result<(crate::types::Program, Vec<crate::types::Stmt>), String> {
-    let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let mut program =
-        crate::parser::parse(&source).map_err(|e| format!("{}: {e}", file.display()))?;
+    let file = source.file.display();
+    let text = std::fs::read_to_string(&source.file).map_err(|e| format!("{file}: {e}"))?;
+    let mut parser = crate::parser::Parser::new(&text).map_err(|e| format!("{file}: {e}"))?;
+    let start = parser.checkpoint();
+    let mut program = parser.parse_program().map_err(|e| format!("{file}: {e}"))?;
+    if let Some(exports) = &source.exports {
+        let names: std::collections::HashSet<&str> = program
+            .algorithms
+            .iter()
+            .map(|alg| alg.name.as_ref())
+            .collect();
+        for name in exports {
+            if !names.contains(name.as_str()) {
+                return Err(format!("{file}: exports: алгоритм '{name}' не объявлен"));
+            }
+        }
+        let public: std::collections::HashSet<_> = exports.iter().map(String::as_str).collect();
+        let private: std::collections::HashMap<_, _> = names
+            .difference(&public)
+            .map(|name| (name.to_string(), format!("{PRIVATE_PREFIX}{id}_{name}")))
+            .collect();
+        if !private.is_empty() {
+            // Reuse tokens for forward and recursive references.
+            parser.backtrack(start);
+            program = parser
+                .parse_bound_module(private)
+                .map_err(|e| format!("{file}: {e}"))?;
+        }
+    }
     let imports = std::mem::take(&mut program.imports);
     Ok((program, imports))
+}
+
+/// A compilation owns its numbering, so repeated builds have identical symbols.
+pub fn load_graph(roots: Vec<Source>) -> Result<Graph<crate::types::Program>, String> {
+    let mut next = 0;
+    graph(roots, |source| {
+        next += 1;
+        parse_module(source, next)
+    })
 }

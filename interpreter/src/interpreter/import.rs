@@ -137,6 +137,12 @@ impl Interpreter {
         module: std::sync::Arc<ImportedModule>,
         alias: &Option<String>,
     ) {
+        // Private symbols are callable only from their defining module.
+        for (name, alg) in &module.algorithms {
+            if shared::module_path::is_private_symbol(name) {
+                self.env.define_algorithm(alg.clone());
+            }
+        }
         for (name, alg) in module.public_algorithms() {
             let full_name = match alias {
                 Some(a) => format!("{}.{}", a, name),

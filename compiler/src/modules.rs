@@ -33,7 +33,7 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<(), String> {
         }
         roots.push(file);
     }
-    for (file, library) in module_path::graph(roots, module_path::parse_module)?.modules {
+    for (file, library) in module_path::load_graph(roots)?.modules {
         let path = file.display();
         if !library.globals.is_empty()
             || !library.classes.is_empty()
