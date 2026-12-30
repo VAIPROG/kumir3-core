@@ -91,8 +91,8 @@ impl Compiler {
         self.last_ir = None;
         self.last_rust = None;
         let mut program = self.parse(source)?;
-        crate::modules::link(&mut program, &self.base_dir)?;
-        self.ast_to_ir(&program)
+        let bindings = crate::modules::link(&mut program, &self.base_dir)?;
+        self.ast_to_ir(&program, bindings)
     }
 
     fn generate_rust(&mut self, source: &str) -> Result<&str, String> {
@@ -147,13 +147,17 @@ impl Compiler {
     }
 
     /// Преобразует AST в IR.
-    fn ast_to_ir(&self, program: &Program) -> Result<IrModule, String> {
+    fn ast_to_ir(
+        &self,
+        program: &Program,
+        bindings: std::collections::HashMap<String, String>,
+    ) -> Result<IrModule, String> {
         if self.debug {
             eprintln!("[DEBUG] Преобразование AST → IR...");
         }
 
         let mut converter = AstToIr::new();
-        let ir_module = converter.convert(program)?;
+        let ir_module = converter.convert_linked(program, bindings)?;
 
         if self.debug {
             eprintln!("[DEBUG] IR функций: {}", ir_module.functions.len());

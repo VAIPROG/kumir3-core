@@ -174,6 +174,17 @@ impl FileImporter {
         alias: Option<&str>,
     ) -> RuntimeResult<Arc<ImportedModule>> {
         let resolved = source.file.clone();
+        if let Some(name) = alias
+            && self
+                .aliases
+                .get(name)
+                .is_some_and(|previous| previous != &resolved)
+        {
+            return Err(RuntimeError::new(
+                format!("Конфликт псевдонима '{name}'"),
+                RuntimeErrorKind::Other,
+            ));
+        }
         // Check for circular imports
         if self.import_stack.contains(&resolved) {
             return Err(RuntimeError::new(
@@ -248,8 +259,9 @@ impl FileImporter {
 
     fn load_module(&self, source: &Source, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
         let path = &source.file;
-        let (program, imports) = shared::module_path::parse_module(source, self.loaded.len())
-            .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
+        let (program, imports) =
+            shared::module_path::parse_module(source, self.loaded.len(), alias.is_some())
+                .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
 
         let name = alias.map(String::from).unwrap_or_else(|| {
             path.file_stem()
@@ -260,7 +272,8 @@ impl FileImporter {
 
         let mut algorithms = HashMap::new();
         for alg in &program.algorithms {
-            algorithms.insert(alg.name.to_string(), alg.clone());
+            let name = shared::module_path::qualified_member(&alg.name).unwrap_or(&alg.name);
+            algorithms.insert(name.to_owned(), alg.clone());
         }
 
         // Add overloaded algorithms; take the first overload as canonical

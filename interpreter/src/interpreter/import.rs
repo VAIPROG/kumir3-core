@@ -139,7 +139,9 @@ impl Interpreter {
     ) {
         // Private symbols are callable only from their defining module.
         for (name, alg) in &module.algorithms {
-            if shared::module_path::is_private_symbol(name) {
+            if shared::module_path::is_private_symbol(name)
+                || shared::module_path::qualified_member(&alg.name).is_some()
+            {
                 self.env.define_algorithm(alg.clone());
             }
         }
@@ -150,7 +152,7 @@ impl Interpreter {
             };
             self.env.define_algorithm_with_name(&full_name, alg.clone());
             if alias.is_none() {
-                self.env.define_algorithm(alg.clone());
+                self.env.define_algorithm_with_name(name, alg.clone());
             }
         }
         for (name, class) in module.public_classes() {

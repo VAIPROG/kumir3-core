@@ -94,14 +94,7 @@ impl ExprEvaluator {
             // Check if algorithm with full name Module.function exists.
             let full_name = format!("{}.{}", lib_name, method);
             if env.has_algorithm(&full_name) {
-                // Evaluate arguments.
-                let evaluated_args: Vec<Value> = args
-                    .iter()
-                    .map(|arg| Self::evaluate(arg, env))
-                    .collect::<RuntimeResult<Vec<_>>>()?;
-
-                // Call algorithm.
-                return Self::call_user_algorithm(&full_name, &evaluated_args, env);
+                return Self::eval_plain_call(&full_name, args, env);
             }
 
             // Check loaded library.

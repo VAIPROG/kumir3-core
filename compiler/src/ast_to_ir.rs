@@ -169,7 +169,23 @@ impl AstToIr {
 
     /// Конвертирует программу в IR модуль.
     pub fn convert(&mut self, program: &Program) -> Result<IrModule, String> {
+        self.convert_linked(program, HashMap::new())
+    }
+
+    pub(crate) fn convert_linked(
+        &mut self,
+        program: &Program,
+        bindings: HashMap<String, String>,
+    ) -> Result<IrModule, String> {
         self.imports = crate::system::imports(program)?;
+        for (name, target) in bindings {
+            if let Some((alias, _)) = name.split_once("::")
+                && self.imports.contains_key(&format!("@namespace:{alias}"))
+            {
+                return Err(format!("Конфликт псевдонима '{alias}'"));
+            }
+            self.imports.insert(name, target);
+        }
         let mut module = IrModule::new("main");
 
         let members = self.objects.prepare(program, &mut module)?;
@@ -1979,6 +1995,12 @@ impl AstToIr {
                 method,
                 args,
             } => {
+                if let Expr::Variable(prefix) = object.as_ref()
+                    && !self.var_map.contains_key(prefix)
+                    && let Some(target) = self.imports.get(&format!("{prefix}::{method}")).cloned()
+                {
+                    return self.convert_expr(&Expr::Call(target, args.clone()), func, block_id);
+                }
                 if let Expr::Variable(prefix) = object.as_ref()
                     && !self.var_map.contains_key(prefix)
                     && let Some(id) = self.imports.get(&format!("@namespace:{prefix}"))
