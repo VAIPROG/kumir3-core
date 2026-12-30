@@ -42,3 +42,95 @@ pub fn resolve(base: &Path, name: &str) -> Result<Option<PathBuf>, String> {
         .map(Some)
         .map_err(|e| format!("{}: {e}", source.display()))
 }
+
+/// Dependencies precede their users. Keep manifests too, including cases
+/// where two project directories point at the same source file.
+pub struct Graph<T> {
+    pub modules: Vec<(PathBuf, T)>,
+    pub manifests: Vec<PathBuf>,
+}
+
+/// Walk canonical source paths without using the native call stack.
+pub fn graph<T>(
+    roots: Vec<PathBuf>,
+    mut load: impl FnMut(&Path) -> Result<(T, Vec<crate::types::Stmt>), String>,
+) -> Result<Graph<T>, String> {
+    use crate::types::Stmt;
+    use std::collections::{HashMap, HashSet};
+    enum Step<T> {
+        Enter(PathBuf),
+        Leave(T),
+    }
+    let mut steps: Vec<_> = roots.into_iter().rev().map(Step::Enter).collect();
+    let mut active = HashMap::new();
+    let mut chain: Vec<PathBuf> = Vec::new();
+    let mut done = HashSet::new();
+    let mut graph = Graph {
+        modules: Vec::new(),
+        manifests: Vec::new(),
+    };
+    while let Some(step) = steps.pop() {
+        let file = match step {
+            Step::Leave(module) => {
+                let file = chain.pop().expect("matching module entry");
+                active.remove(&file);
+                done.insert(file.clone());
+                graph.modules.push((file, module));
+                continue;
+            }
+            Step::Enter(file) => file,
+        };
+        if done.contains(&file) {
+            continue;
+        }
+        if let Some(start) = active.insert(file.clone(), chain.len()) {
+            chain.push(file);
+            let trace = chain[start..]
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>();
+            return Err(format!("Циклический импорт: {}", trace.join(" -> ")));
+        }
+        let (module, imports) = load(&file)?;
+        steps.push(Step::Leave(module));
+        let base = file
+            .parent()
+            .ok_or_else(|| format!("Нет каталога для {}", file.display()))?;
+        for import in imports.into_iter().rev() {
+            let Stmt::Import { path, alias, items } = import else {
+                continue;
+            };
+            if alias.is_some() || items.is_some() {
+                return Err(format!(
+                    "{}: нужен полный импорт без псевдонима: {path}",
+                    file.display()
+                ));
+            }
+            let child = resolve(base, &path)
+                .map_err(|e| format!("{}: {e}", file.display()))?
+                .ok_or_else(|| {
+                    format!(
+                        "{}: вложенный импорт системной библиотеки '{path}' пока не поддерживается",
+                        file.display()
+                    )
+                })?;
+            let manifest = base.join(path).join("kumir.toml");
+            if manifest.is_file() {
+                graph.manifests.push(manifest);
+            }
+            steps.push(Step::Enter(child));
+        }
+        chain.push(file);
+    }
+    Ok(graph)
+}
+
+pub fn parse_module(
+    file: &Path,
+) -> Result<(crate::types::Program, Vec<crate::types::Stmt>), String> {
+    let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut program =
+        crate::parser::parse(&source).map_err(|e| format!("{}: {e}", file.display()))?;
+    let imports = std::mem::take(&mut program.imports);
+    Ok((program, imports))
+}

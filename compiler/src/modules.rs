@@ -1,13 +1,12 @@
-//! Link direct, unqualified imports of algorithm libraries before IR lowering.
+//! Link unqualified imports of algorithm libraries before IR lowering.
 use shared::{
     module_path,
-    parser::parse,
     types::{Program, Stmt},
 };
 use std::{collections::HashSet, path::Path};
 
 pub(super) fn link(program: &mut Program, base: &Path) -> Result<(), String> {
-    let mut loaded = HashSet::new();
+    let mut roots = Vec::new();
     let mut names: HashSet<_> = program
         .algorithms
         .iter()
@@ -32,14 +31,11 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<(), String> {
                 "{path}: поддерживается только полный импорт без псевдонима"
             ));
         }
-        if !loaded.insert(file.clone()) {
-            continue;
-        }
-        let source =
-            std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let library = parse(&source).map_err(|e| format!("{}: {e}", file.display()))?;
-        if !library.imports.is_empty()
-            || !library.globals.is_empty()
+        roots.push(file);
+    }
+    for (file, library) in module_path::graph(roots, module_path::parse_module)?.modules {
+        let path = file.display();
+        if !library.globals.is_empty()
             || !library.classes.is_empty()
             || !library.interfaces.is_empty()
             || !library.overloaded_algorithms.is_empty()
