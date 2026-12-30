@@ -1389,3 +1389,35 @@ fn kite11_destructor_errors() {
         assert!(err.contains(why), "{err}");
     }
 }
+
+#[test]
+fn script_imports_distinguish_paths_from_system_libraries() {
+    let mut compiler = Compiler::new();
+    let dir = tempfile::tempdir().unwrap();
+    let ir = dir.path().join("program.ir");
+    for path in ["моя библиотека/src/lib.kum", "./моя библиотека", "нет.kum"]
+    {
+        let script = format!("использовать \"{path}\"\nвывод удвоить(21)\n");
+        compiler.check(&script).unwrap();
+        let error = compiler.compile_to_ir(&script, &ir).unwrap_err();
+        assert!(
+            error.contains("импорт по пути") && error.contains(path),
+            "{error}"
+        );
+        assert!(!ir.exists());
+    }
+    let error = compiler
+        .compile_to_ir("подключить Неизвестная\nвывод 7\n", &ir)
+        .unwrap_err();
+    assert!(
+        error.contains("Неизвестная системная библиотека"),
+        "{error}"
+    );
+    compiler
+        .compile_to_ir(
+            "использовать сеть как веб\nподключить время\nвывод веб.json_int(\"42\", \"\", 0)\n",
+            &ir,
+        )
+        .unwrap();
+    assert!(ir.is_file());
+}

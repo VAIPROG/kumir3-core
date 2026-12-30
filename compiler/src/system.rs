@@ -16,6 +16,11 @@ pub fn imports(program: &Program) -> Result<HashMap<String, String>, String> {
             continue;
         };
         let Some(lib) = BUILTINS.iter().find(|lib| lib.matches_name(path)) else {
+            if path.ends_with(".kum") || path.contains(['/', '\\']) {
+                return Err(format!(
+                    "Компилятор пока не поддерживает импорт по пути «{path}». Запустите программу в интерпретаторе."
+                ));
+            }
             return Err(format!("Неизвестная системная библиотека: {path}"));
         };
         if items.is_some() {
