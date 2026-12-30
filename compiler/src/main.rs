@@ -158,6 +158,7 @@ fn main() {
 fn compile(cli: &Cli) -> Result<(), String> {
     let input = cli.input.as_ref().ok_or("Не указан файл .kum")?;
     let mut compiler = Compiler::new();
+    compiler.set_base_dir(input.parent().unwrap_or(Path::new(".")));
     compiler.set_debug(cli.debug);
     compiler.set_opt_level(cli.opt_level);
 
@@ -190,6 +191,7 @@ fn compile(cli: &Cli) -> Result<(), String> {
         out
     });
 
+    let mut dependencies = None;
     // Проверяем и побочные файлы до первой записи, включая ссылки на исходник.
     for path in [
         Some(output.clone()),
@@ -206,7 +208,36 @@ fn compile(cli: &Cli) -> Result<(), String> {
                     path.display()
                 ));
             }
-            Ok(false) => {}
+            Ok(false) => {
+                // Only existing outputs can alias a module or its manifest.
+                if dependencies.is_none() {
+                    let base = input.parent().unwrap_or(Path::new("."));
+                    let mut files = Vec::new();
+                    for stmt in shared::parser::parse(&source)
+                        .map_err(|e| e.to_string())?
+                        .imports
+                    {
+                        if let shared::types::Stmt::Import { path: name, .. } = stmt
+                            && let Some(file) = shared::module_path::resolve(base, &name)?
+                        {
+                            files.push(file);
+                            let manifest = base.join(name).join("kumir.toml");
+                            if manifest.is_file() {
+                                files.push(manifest);
+                            }
+                        }
+                    }
+                    dependencies = Some(files);
+                }
+                for file in dependencies.iter().flatten() {
+                    if same_file::is_same_file(file, &path).map_err(|e| e.to_string())? {
+                        return Err(format!(
+                            "Нельзя перезаписать исходный файл {}",
+                            file.display()
+                        ));
+                    }
+                }
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("Не удалось проверить {}: {e}", path.display())),
         }
@@ -265,6 +296,7 @@ fn run_program(file: &Path, args: &[String], level: u8, time: bool) -> Result<i3
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
     let mut compiler = Compiler::new();
+    compiler.set_base_dir(file.parent().unwrap_or(Path::new(".")));
     compiler.set_opt_level(level);
     let start = std::time::Instant::now();
     compiler.compile_to_exe(&source, &exe)?;

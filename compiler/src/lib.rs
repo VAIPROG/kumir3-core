@@ -6,6 +6,7 @@
 pub mod ast_to_ir;
 pub mod backend;
 pub mod compiler;
+mod modules;
 pub mod optimizer;
 mod system;
 pub mod typecheck;

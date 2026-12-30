@@ -1401,7 +1401,7 @@ fn script_imports_distinguish_paths_from_system_libraries() {
         compiler.check(&script).unwrap();
         let error = compiler.compile_to_ir(&script, &ir).unwrap_err();
         assert!(
-            error.contains("импорт по пути") && error.contains(path),
+            error.contains("не найден") && error.contains(path),
             "{error}"
         );
         assert!(!ir.exists());
@@ -1420,4 +1420,73 @@ fn script_imports_distinguish_paths_from_system_libraries() {
         )
         .unwrap();
     assert!(ir.is_file());
+}
+
+#[test]
+fn native_import_is_relative_to_script_and_loaded_once() {
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let app = temp.path().join("app");
+    let package = app.join("моя библиотека");
+    fs::create_dir_all(&package).unwrap();
+    let manifest = package.join("kumir.toml");
+    fs::write(&manifest, "[package]\nname='demo'\nmain='ответ.kum'\n").unwrap();
+    let library = package.join("ответ.kum");
+    let body = "алг цел удвоить(цел x)\nнач\nзнач := x * 2\nкон\n";
+    fs::write(&library, body).unwrap();
+    let script = app.join("main.kum");
+    fs::write(&script, "использовать \"моя библиотека\"\nподключить \"./моя библиотека/ответ.kum\"\nвывод удвоить(21)\n").unwrap();
+    let exe = temp
+        .path()
+        .join(format!("demo{}", std::env::consts::EXE_SUFFIX));
+    let compile = |dest: &std::path::Path| {
+        Command::new(env!("CARGO_BIN_EXE_kumir3-compiler"))
+            .current_dir(temp.path())
+            .arg("app/main.kum")
+            .arg("-o")
+            .arg(dest)
+            .output()
+            .unwrap()
+    };
+    let alias = temp.path().join("alias");
+    fs::hard_link(&library, &alias).unwrap();
+    for file in [&alias, &manifest] {
+        let run = compile(file);
+        assert!(!run.status.success());
+        assert!(String::from_utf8_lossy(&run.stderr).contains("исходный файл"));
+    }
+    let result = compile(&exe);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let run = Command::new(&exe).output().unwrap();
+    assert!(run.status.success() && run.stderr.is_empty());
+    assert_eq!(run.stdout, b"42\n");
+}
+
+#[test]
+fn native_import_rejects_ambiguous_names_and_unsupported_modules() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut compiler = Compiler::new();
+    compiler.set_base_dir(dir.path());
+    let ir = dir.path().join("out.ir");
+    let body = "алг цел ответ\nнач\nзнач := 42\nкон\n";
+    for file in ["a.kum", "b.kum"] {
+        std::fs::write(dir.path().join(file), body).unwrap();
+    }
+    for (imports, diagnostic) in [
+        (
+            "подключить \"a.kum\"\nподключить \"b.kum\"",
+            "конфликт имени",
+        ),
+        ("использовать \"a.kum\" как Демо", "псевдонима"),
+    ] {
+        let err = compiler
+            .compile_to_ir(&format!("{imports}\nвывод 1\n"), &ir)
+            .unwrap_err();
+        assert!(err.contains(diagnostic), "{err}");
+        assert!(!ir.exists());
+    }
 }
