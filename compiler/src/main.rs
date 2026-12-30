@@ -14,6 +14,7 @@ use std::process;
 use clap::{Parser, Subcommand, ValueEnum};
 
 use kumir3_compiler::Compiler;
+mod packages;
 
 // =============================================================================
 //                           CLI ARGUMENTS
@@ -67,6 +68,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Управление локальными зависимостями текущего проекта
+    #[command(subcommand)]
+    Pkg(packages::Action),
     /// Собрать проект из kumir.toml
     Build {
         /// Путь к директории проекта
@@ -119,6 +123,12 @@ fn main() {
     // Handle subcommands
     if let Some(command) = cli.command {
         match command {
+            Commands::Pkg(action) => {
+                if let Err(e) = packages::run(action) {
+                    eprintln!("{e}");
+                    process::exit(1);
+                }
+            }
             Commands::Build { path, release } => {
                 if let Err(e) = build_project(&path, release) {
                     eprintln!("Ошибка сборки: {}", e);

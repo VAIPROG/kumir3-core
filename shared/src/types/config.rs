@@ -809,6 +809,7 @@ fn parse_deps_table(
                     rev: None,
                 });
             }
+            dep.url = t.get("url").and_then(|v| v.as_str()).map(str::to_owned);
             if let Some(reg) = t.get("registry").and_then(|v| v.as_str()) {
                 dep.registry = Some(reg.to_string());
             }
