@@ -1,6 +1,6 @@
 | Тест импорта библиотеки через прямой путь к файлу
 
-использовать "examples/test_user_library/src/lib.kum"
+использовать "./test_user_library/src/lib.kum"
 
 алг Главный
 нач

@@ -78,6 +78,9 @@ def smoke_test(dist):
                        cwd=work, env=env, check=True, timeout=120)
         exercise_routes([routes])
         for example, expected in [
+            ("use_test_library.kum",
+             "Тестирование пользовательской библиотеки:\n\nудвоить(5) = 10\nутроить(3) = 9\n"
+             "сумма_чисел(10, 20) = 30\nфакториал(5) = 120"),
             ("set/search.kum", "да да\nнет нет\nда да\nда 6\nда 1 0\n1 да 0\nнет 0 0\nда 99\nнет 8"),
             ("set/type_checks.kum", "да да нет\nда да нет\nда да нет\nтаб лит цел вещ лог сим"),
             ("tasks/channels.kum", "да\nнет\n42\nда\n42\nда"),
