@@ -128,6 +128,13 @@ pub fn present_value(value: Value) -> Option<Value> {
     }
 }
 
+pub fn object_field(value: &Value, field: &str) -> Value {
+    match value {
+        Value::Object { fields, .. } => fields.get(field).cloned().unwrap_or_else(|| library_error(field, "Нет поля")),
+        other => safe_field(other.clone(), field),
+    }
+}
+
 pub fn safe_field(value: Value, field: &str) -> Value {
     match (value, field) {
         (Value::Object { mut fields, .. }, _) => fields.remove(field).unwrap_or_else(|| library_error(field, "Нет поля")),

@@ -25,7 +25,7 @@ impl ExprEvaluator {
                         RuntimeErrorKind::Other,
                     )
                 })?;
-            return Self::call_class_method(object, &Value::Null, &owner.name, &m, args, env);
+            return Self::call_class_method(object, &Value::Null, &owner, &m, args, env);
         }
         // [KITE 11] Super method call: `super.method(...)` — dispatch starts
         // from the parent class where the current method is defined.
@@ -173,20 +173,7 @@ impl ExprEvaluator {
                         return Self::call_class_method(
                             object,
                             &obj,
-                            owner.name.as_ref(),
-                            &method_def,
-                            args,
-                            env,
-                        );
-                    }
-                    // 2) [KITE 11, step 4] Methods from trait impl blocks (by type and parents).
-                    if let Some((owner_name, method_def)) =
-                        Self::find_impl_method_in_hierarchy(&class_name, method, env)
-                    {
-                        return Self::call_class_method(
-                            object,
-                            &obj,
-                            &owner_name,
+                            &owner,
                             &method_def,
                             args,
                             env,
@@ -400,18 +387,32 @@ impl ExprEvaluator {
         start_class: &str,
         method: &str,
         env: &Environment,
-    ) -> Option<(shared::types::ClassDef, shared::types::Method)> {
-        let mut current = start_class.to_string();
+    ) -> Option<(std::sync::Arc<str>, std::sync::Arc<shared::types::Method>)> {
+        if let Some(members) = env.resolved.get(start_class) {
+            return members.methods.get(method).cloned();
+        }
+        // Standalone declarations may not have an installed layout yet.
+        let mut current = start_class;
         loop {
-            let class = env.get_class(&current).ok()?.clone();
+            let class = env.get_class(current).ok()?;
             if let Some(m) = class
                 .methods
                 .iter()
                 .find(|m| m.algorithm.name.as_ref() == method)
             {
-                return Some((class.clone(), m.clone()));
+                return Some((class.name.clone(), m.clone().into()));
             }
-            current = class.parent.as_ref()?.to_string();
+            let Some(parent) = class.parent.as_deref() else {
+                break;
+            };
+            current = parent;
+        }
+        current = start_class;
+        loop {
+            if let Some(m) = env.find_impl_method(current, method) {
+                return Some((current.into(), m.into()));
+            }
+            current = env.get_class(current).ok()?.parent.as_deref()?;
         }
     }
 
@@ -430,30 +431,6 @@ impl ExprEvaluator {
                 Some(p) => current = p,
                 None => return false,
             }
-        }
-    }
-
-    /// [KITE 11, step 4] Look up method in trait impl blocks by type and its parents.
-    /// Returns (owner type name, method).
-    fn find_impl_method_in_hierarchy(
-        start_class: &str,
-        method: &str,
-        env: &Environment,
-    ) -> Option<(String, shared::types::Method)> {
-        if let Some(m) = env
-            .resolved
-            .get(start_class)
-            .and_then(|r| r.extensions.get(method))
-        {
-            return Some(m.clone());
-        }
-        let mut current = start_class.to_string();
-        loop {
-            if let Some(m) = env.find_impl_method(&current, method) {
-                return Some((current, m));
-            }
-            let class = env.get_class(&current).ok()?.clone();
-            current = class.parent.as_ref()?.to_string();
         }
     }
 
@@ -487,10 +464,8 @@ impl ExprEvaluator {
                     RuntimeErrorKind::Other,
                 )
             })?;
-        let (owner, method_def) = Self::find_method_in_hierarchy(&parent, method, env)
-            .map(|(owner, m)| (owner.name.to_string(), m))
-            .or_else(|| Self::find_impl_method_in_hierarchy(&parent, method, env))
-            .ok_or_else(|| {
+        let (owner, method_def) =
+            Self::find_method_in_hierarchy(&parent, method, env).ok_or_else(|| {
                 RuntimeError::new(
                     format!("Метод '{}' не найден у предка '{}'", method, parent),
                     RuntimeErrorKind::Other,

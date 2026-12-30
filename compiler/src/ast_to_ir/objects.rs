@@ -414,7 +414,10 @@ impl AstToIr {
         func: &mut IrFunction,
         block: BlockId,
     ) -> Result<VarId, String> {
-        let receiver = self.alloc_var();
+        // Without argument evaluation a local receiver is already the
+        // snapshot used for writeback. Globals can change inside the callee.
+        let direct = args.is_empty() && !func.global_slots.contains_key(&object);
+        let receiver = if direct { object } else { self.alloc_var() };
         let parent_call = self
             .objects
             .parent_calls
@@ -424,7 +427,7 @@ impl AstToIr {
             dest: receiver,
             src: object,
         };
-        if !parent_call {
+        if !direct && !parent_call {
             func.push_to_block(block, load.clone());
         }
         let mut inputs = vec![receiver];
@@ -446,7 +449,7 @@ impl AstToIr {
             }
         }
         // A parent constructor receives this after argument side effects.
-        if parent_call {
+        if !direct && parent_call {
             func.push_to_block(block, load);
         }
         let mut write_back = vec![object];
