@@ -1853,3 +1853,32 @@ fn script_library_precedes_search_path_and_bad_manifest_is_reported() {
     let error = script.run_interactive("подключить \"./\"\n").unwrap_err();
     assert!(error.to_string().contains("kumir.toml"), "{error}");
 }
+
+#[test]
+fn repl_retries_a_failed_import_graph_without_partial_registration() {
+    let root = tempfile::tempdir().unwrap();
+    let mut repl = Interpreter::new();
+    repl.set_base_dir(root.path());
+    let parent = root.path().join("parent.kum");
+    std::fs::write(
+        &parent,
+        "подключить \"child.kum\"\nалг цел итог\nнач\nзнач := основа()\nкон\n",
+    )
+    .unwrap();
+    let import = "подключить \"parent.kum\"\n";
+    let error = repl.run_interactive(import).unwrap_err();
+    assert!(error.to_string().contains("child.kum"));
+    assert!(!repl.env.has_algorithm("итог"));
+    assert_eq!(
+        repl.file_importer.read().unwrap().loaded_modules().count(),
+        0
+    );
+    std::fs::write(
+        root.path().join("child.kum"),
+        "алг цел основа\nнач\nзнач := 42\nкон\n",
+    )
+    .unwrap();
+    repl.run_interactive(import).unwrap();
+    repl.run_interactive("вывод итог()\n").unwrap();
+    assert_eq!(repl.get_output().trim(), "42");
+}

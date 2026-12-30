@@ -6,12 +6,13 @@
 //! - Aliases: `использовать ./module как m`
 
 use std::collections::HashMap;
+#[cfg(test)]
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
-use shared::parser::parse;
+
 use shared::types::{Algorithm, ClassDef, Program, Stmt, Value};
 
 // =============================================================================
@@ -26,6 +27,8 @@ pub struct ImportedModule {
 
     /// Path to the file.
     pub path: PathBuf,
+
+    pub(super) imports: Vec<Stmt>,
 
     /// Exported algorithms.
     pub algorithms: HashMap<String, Algorithm>,
@@ -87,7 +90,7 @@ impl ImportedModule {
 // =============================================================================
 
 /// Manages imports of .kum files with caching and cycle detection.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FileImporter {
     /// Cache of loaded modules (path -> module).
     loaded: HashMap<PathBuf, Arc<ImportedModule>>,
@@ -234,20 +237,9 @@ impl FileImporter {
             .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))
     }
 
-    fn load_module(&self, path: &PathBuf, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
-        let source = fs::read_to_string(path).map_err(|e| {
-            RuntimeError::new(
-                format!("Не удалось прочитать файл '{}': {}", path.display(), e),
-                RuntimeErrorKind::Other,
-            )
-        })?;
-
-        let program = parse(&source).map_err(|e| {
-            RuntimeError::new(
-                format!("Ошибка парсинга '{}': {:?}", path.display(), e),
-                RuntimeErrorKind::Other,
-            )
-        })?;
+    fn load_module(&self, path: &Path, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
+        let (program, imports) = shared::module_path::parse_module(path)
+            .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
 
         let name = alias.map(String::from).unwrap_or_else(|| {
             path.file_stem()
@@ -276,8 +268,9 @@ impl FileImporter {
         let exports = self.extract_exports(&program);
 
         Ok(ImportedModule {
+            imports,
             name,
-            path: path.clone(),
+            path: path.to_path_buf(),
             algorithms,
             classes,
             globals: HashMap::new(),
@@ -375,6 +368,7 @@ mod tests {
     #[test]
     fn test_module_export_check() {
         let module = ImportedModule {
+            imports: Vec::new(),
             name: "тест".to_string(),
             path: PathBuf::from("test.kum"),
             algorithms: HashMap::new(),
@@ -391,6 +385,7 @@ mod tests {
     fn test_module_no_exports_all_public() {
         // Without an explicit export list, everything is public.
         let module = ImportedModule {
+            imports: Vec::new(),
             name: "тест".to_string(),
             path: PathBuf::from("test.kum"),
             algorithms: HashMap::new(),

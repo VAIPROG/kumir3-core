@@ -11,31 +11,85 @@ impl Interpreter {
     //                       IMPORT HANDLING
     // =============================================================================
 
-    /// Processes an import statement.
-    ///
-    /// Supports:
-    /// - Standard libraries: `использовать время`
-    /// - File imports: `подключить "./module.kum"`
-    /// - Project libraries: directories with `kumir.toml`
-    pub(crate) fn process_import(&mut self, stmt: &Stmt) -> RuntimeResult<()> {
+    /// Stage the whole graph before publishing names or updating the REPL cache.
+    pub(crate) fn process_imports(
+        &mut self,
+        program: &shared::types::Program,
+    ) -> RuntimeResult<()> {
+        if program.imports.is_empty() {
+            return Ok(());
+        }
+        let unavailable = || RuntimeError::new("Нет доступа к импортеру", RuntimeErrorKind::Other);
+        let mut importer = self
+            .file_importer
+            .read()
+            .map_err(|_| unavailable())?
+            .clone();
+        let mut roots = Vec::new();
+        let mut aliases = Vec::new();
+        let mut system = Vec::new();
+        for stmt in &program.imports {
+            let Stmt::Import { path, alias, .. } = stmt else {
+                continue;
+            };
+            if let Some(file) = importer.resolve_source(path, false)? {
+                if alias.is_some() {
+                    let module = importer.import_resolved(file, alias.as_deref())?;
+                    if !module.imports.is_empty() {
+                        return Err(RuntimeError::new(
+                            format!("{path}: нужен полный импорт без псевдонима"),
+                            RuntimeErrorKind::Other,
+                        ));
+                    }
+                    aliases.push((module, alias));
+                } else {
+                    roots.push(file);
+                }
+            } else {
+                system.push(stmt);
+            }
+        }
+        let graph = shared::module_path::graph(roots, |file| {
+            let module = importer
+                .import_resolved(file.to_owned(), None)
+                .map_err(|e| e.to_string())?;
+            let imports = module.imports.clone();
+            Ok((module, imports))
+        })
+        .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
+        let mut names: std::collections::HashSet<&str> = program
+            .algorithms
+            .iter()
+            .chain(&program.main)
+            .map(|alg| alg.name.as_ref())
+            .collect();
+        for (file, module) in &graph.modules {
+            for (name, _) in module.public_algorithms() {
+                if !names.insert(name) {
+                    return Err(RuntimeError::new(
+                        format!("{}: конфликт имени алгоритма '{name}'", file.display()),
+                        RuntimeErrorKind::Other,
+                    ));
+                }
+            }
+        }
+        for stmt in system {
+            self.process_system_import(stmt)?;
+        }
+        *self.file_importer.write().map_err(|_| unavailable())? = importer;
+        for (_, module) in graph.modules {
+            self.register_imported_module(module, &None);
+        }
+        for (module, alias) in aliases {
+            self.register_imported_module(module, alias);
+        }
+        Ok(())
+    }
+
+    fn process_system_import(&mut self, stmt: &Stmt) -> RuntimeResult<()> {
         if let Stmt::Import { path, alias, .. } = stmt {
             let path_obj = std::path::Path::new(path);
-
-            let source = self
-                .file_importer
-                .read()
-                .map_err(|_| RuntimeError::new("Нет доступа к импортеру", RuntimeErrorKind::Other))?
-                .resolve_source(path, false)?;
-            if let Some(source) = source {
-                let module = self
-                    .file_importer
-                    .write()
-                    .map_err(|_| {
-                        RuntimeError::new("Нет доступа к импортеру", RuntimeErrorKind::Other)
-                    })?
-                    .import_resolved(source, alias.as_deref())?;
-                self.register_imported_module(module, alias);
-            } else if path_obj.is_dir() || path.contains('/') || path.contains('\\') {
+            if path_obj.is_dir() || path.contains('/') || path.contains('\\') {
                 // User library (directory or file path)
                 self.libraries
                     .write()
