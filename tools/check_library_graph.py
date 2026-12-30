@@ -1,0 +1,66 @@
+"""Cross-engine checks for nested imports. Run with interpreter and compiler paths."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+
+
+def check_graph(interpreter, compiler):
+    interpreter, compiler = Path(interpreter).resolve(), Path(compiler).resolve()
+    with tempfile.TemporaryDirectory(prefix="kumir modules ") as tmp:
+        root = Path(tmp)
+        app = root / "app"
+        folder = app / "части"
+        project = app / "общая библиотека"
+        folder.mkdir(parents=True)
+        project.mkdir()
+        manifest = project / "kumir.toml"
+        manifest.write_text("[package]\nname='common'\nmain='base.kum'\n", encoding="utf8")
+        base = project / "base.kum"
+        body = "алг цел основа\nнач\nзнач := 21\nкон\n"
+        base.write_text(body, encoding="utf8")
+        main = app / "main.kum"
+        main.write_text('подключить "части/a.kum"\nиспользовать "части/b.kum"\n'
+                        'вывод левый() + правый()\n', encoding="utf8")
+        for file, name, suffix in [("a", "левый", ""), ("b", "правый", "/base.kum")]:
+            (folder / f"{file}.kum").write_text(
+                f'подключить "../общая библиотека{suffix}"\n'
+                f"алг цел {name}\nнач\nзнач := основа()\nкон\n", encoding="utf8")
+        exe = root / ("answer.exe" if os.name == "nt" else "answer")
+
+        def run(*cmd, error=None):
+            result = subprocess.run(cmd, cwd=root, capture_output=True, encoding="utf8", timeout=120)
+            if error is None:
+                result.check_returncode()
+            elif result.returncode == 0 or error not in result.stderr:
+                raise AssertionError((cmd, result.returncode, result.stderr))
+            return result
+
+        run(compiler, main, "-o", exe)
+        for result in [run(interpreter, main), run(exe)]:
+            if result.stdout != "42\n" or result.stderr:
+                raise AssertionError((result.stdout, result.stderr))
+
+        for path in (manifest, base):
+            before = path.read_bytes()
+            run(compiler, main, "-t", "ir", "-o", path, error="исходный файл")
+            if path.read_bytes() != before:
+                raise AssertionError(path)
+
+        for source, message in [
+            ('подключить "../части/a.kum"\n' + body, "Циклический импорт"),
+            (body.replace("основа", "левый"), "конфликт имени"),
+            ('подключить "missing.kum"\n' + body, "missing.kum"),
+        ]:
+            base.write_text(source, encoding="utf8")
+            for cmd in [(interpreter, main), (compiler, main, "-t", "ir")]:
+                result = run(*cmd, error=message)
+                if message == "Циклический импорт":
+                    trace = result.stderr.split(message, 1)[1]
+                    if trace.count("a.kum") != 2 or "base.kum" not in trace:
+                        raise AssertionError(trace)
+
+
+if __name__ == "__main__":
+    check_graph(*sys.argv[1:])

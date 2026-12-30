@@ -143,9 +143,7 @@ impl Interpreter {
     fn load_program(&mut self, program: &Program) -> RuntimeResult<()> {
         self.env.task_mode = program.task_mode();
         self.env.tasks = Default::default();
-        for import in &program.imports {
-            self.process_import(import)?;
-        }
+        self.process_imports(program)?;
 
         for alg in &program.algorithms {
             self.env.define_algorithm(alg.clone());

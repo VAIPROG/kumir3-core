@@ -213,6 +213,7 @@ fn compile(cli: &Cli) -> Result<(), String> {
                 if dependencies.is_none() {
                     let base = input.parent().unwrap_or(Path::new("."));
                     let mut files = Vec::new();
+                    let mut roots = Vec::new();
                     for stmt in shared::parser::parse(&source)
                         .map_err(|e| e.to_string())?
                         .imports
@@ -220,13 +221,17 @@ fn compile(cli: &Cli) -> Result<(), String> {
                         if let shared::types::Stmt::Import { path: name, .. } = stmt
                             && let Some(file) = shared::module_path::resolve(base, &name)?
                         {
-                            files.push(file);
+                            roots.push(file);
                             let manifest = base.join(name).join("kumir.toml");
                             if manifest.is_file() {
                                 files.push(manifest);
                             }
                         }
                     }
+                    let graph =
+                        shared::module_path::graph(roots, shared::module_path::parse_module)?;
+                    files.extend(graph.manifests);
+                    files.extend(graph.modules.into_iter().map(|(path, _)| path));
                     dependencies = Some(files);
                 }
                 for file in dependencies.iter().flatten() {
