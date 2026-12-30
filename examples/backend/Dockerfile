@@ -1,4 +1,4 @@
-FROM debian:trixie-slim
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 WORKDIR /app
 COPY --chmod=0555 api /app/api
 COPY --chmod=0444 index.html /app/index.html
