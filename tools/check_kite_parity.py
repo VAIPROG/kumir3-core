@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from check_library_graph import check_graph
 
 
 MATH = {
@@ -220,4 +221,5 @@ def exercise(interpreter, compiler, program, expected, errors=()):
 
 
 if __name__ == "__main__":
+    check_graph(*sys.argv[1:])
     check(*sys.argv[1:])
