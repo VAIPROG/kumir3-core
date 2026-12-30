@@ -51,10 +51,6 @@ pub(super) fn link(
         } else {
             plain.insert(file.file.clone());
         }
-        let manifest = base.join(path).join("kumir.toml");
-        if manifest.is_file() {
-            inputs.push(manifest);
-        }
         roots.push(file);
     }
     let mut next = 0;

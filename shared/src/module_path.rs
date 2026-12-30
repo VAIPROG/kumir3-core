@@ -9,17 +9,88 @@ pub fn is_file_import(name: &str) -> bool {
 #[derive(Clone, Debug)]
 pub struct Source {
     pub file: PathBuf,
+    pub manifests: Vec<PathBuf>,
     pub exports: Option<Vec<String>>,
 }
 
 /// A bare name without a local manifest is left to the system library registry.
 pub fn resolve(base: &Path, name: &str) -> Result<Option<Source>, String> {
-    let path = base.join(name);
+    let mut manifests = Vec::new();
+    if !is_file_import(name) {
+        let absolute = std::path::absolute(base.join(".")).map_err(|e| e.to_string())?;
+        if let Some(file) = absolute
+            .ancestors()
+            .map(|dir| dir.join("kumir.toml"))
+            .find(|p| p.is_file())
+        {
+            let owner = KumirConfig::load(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            if let Some(dep) = owner.dependencies.get(name) {
+                return resolve_dependency(&owner, dep).map(Some);
+            }
+            manifests.push(file);
+        }
+    }
+    resolve_path(base.join(name), name, manifests, None)
+}
+
+pub fn resolve_dependency(
+    owner: &KumirConfig,
+    dep: &crate::types::DependencySpec,
+) -> Result<Source, String> {
+    let name = &dep.name;
+    let Some(dir) = &dep.path else {
+        return Err(format!("{name}: требуется локальная зависимость path"));
+    };
+    if dep.git.is_some() || dep.registry.is_some() || dep.url.is_some() {
+        return Err(format!("{name}: конфликт источников зависимости"));
+    }
+    if let Ok(manifest) = dir.join("kumir.toml").canonicalize()
+        && owner
+            .config_path
+            .canonicalize()
+            .is_ok_and(|p| p == manifest)
+    {
+        return Err(format!("{name}: зависимость от самого проекта"));
+    }
+    resolve_path(
+        dir.clone(),
+        name,
+        vec![owner.config_path.clone()],
+        Some(dep),
+    )?
+    .ok_or_else(|| format!("{name}: не найден kumir.toml"))
+}
+
+fn resolve_path(
+    path: PathBuf,
+    name: &str,
+    mut manifests: Vec<PathBuf>,
+    dep: Option<&crate::types::DependencySpec>,
+) -> Result<Option<Source>, String> {
     let manifest = path.join("kumir.toml");
+    if dep.is_some() && !manifest.is_file() {
+        return Err(format!("{name}: не найден {}", manifest.display()));
+    }
     let mut exports = None;
     let source = if manifest.is_file() {
         let config =
             KumirConfig::load(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        if let Some(dep) = dep {
+            let expected = dep.package.as_ref().unwrap_or(&dep.name);
+            if config.metadata.name != *expected {
+                return Err(format!(
+                    "{name}: ожидался пакет '{expected}', найден '{}'",
+                    config.metadata.name
+                ));
+            }
+            if !dep.version.matches(&config.metadata.version) {
+                return Err(format!(
+                    "{name}: несовместимая версия {}, требуется {}",
+                    config.metadata.version, dep.version
+                ));
+            }
+        }
+        manifests.push(manifest);
         let main = config.main_file_path();
         exports = config.exports;
         if main.is_file() {
@@ -47,7 +118,13 @@ pub fn resolve(base: &Path, name: &str) -> Result<Option<Source>, String> {
     }
     source
         .canonicalize()
-        .map(|file| Some(Source { file, exports }))
+        .map(|file| {
+            Some(Source {
+                file,
+                exports,
+                manifests,
+            })
+        })
         .map_err(|e| format!("{}: {e}", source.display()))
 }
 
@@ -90,6 +167,7 @@ pub fn graph<T>(
             }
             Step::Enter(file) => file,
         };
+        graph.manifests.extend(source.manifests.iter().cloned());
         let file = source.file.clone();
         if let Some(&start) = active.get(&file) {
             chain.push(file);
@@ -130,10 +208,6 @@ pub fn graph<T>(
                         file.display()
                     )
                 })?;
-            let manifest = base.join(path).join("kumir.toml");
-            if manifest.is_file() {
-                graph.manifests.push(manifest);
-            }
             graph.dependencies.insert(child.file.clone());
             steps.push(Step::Enter(child));
         }
