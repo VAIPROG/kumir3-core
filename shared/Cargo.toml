@@ -22,7 +22,7 @@ phf = {workspace = true}
 libloading = "0.9"
 
 [dev-dependencies]
-rstest = "0.26.1"
+rstest = "0.29.1"
 
 [build-dependencies]
 phf_codegen = {workspace = true}
