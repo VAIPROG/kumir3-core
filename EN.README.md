@@ -109,7 +109,9 @@ Both engines print `[3, 4]` and `10`. The [full example](examples/set/collection
 
 ## <img src=".github/assets/emoji/stars.png" width="42" alt=""> Run or compile
 
-Download [Alpha 8](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-alpha.8) and the matching `.sha256` file. Run the command for your platform from the download directory.
+Try [computed properties](examples/properties.kum), [operator overloading](examples/operators.kum) and [generic classes](examples/generic_pair.kum) in Alpha 9. Extract the full archive into a new directory to keep the compiler and its `runtime` together.
+
+Download [Alpha 9](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-alpha.9) and the matching `.sha256` file. Run the command for your platform from the download directory.
 
 | Platform | Verify the archive |
 | --- | --- |
