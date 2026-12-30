@@ -27,6 +27,7 @@ use crate::optimizer::IrOptimizer;
 
 /// Kumir 3 compiler.
 pub struct Compiler {
+    base_dir: std::path::PathBuf,
     /// Debug mode
     pub(crate) debug: bool,
 
@@ -45,10 +46,16 @@ impl Compiler {
     pub fn new() -> Self {
         Self {
             debug: false,
+            base_dir: ".".into(),
             opt_level: 0,
             last_ir: None,
             last_rust: None,
         }
+    }
+
+    /// Resolve source libraries relative to this directory.
+    pub fn set_base_dir(&mut self, dir: impl Into<std::path::PathBuf>) {
+        self.base_dir = dir.into();
     }
 
     /// Sets debug mode.
@@ -83,7 +90,8 @@ impl Compiler {
     fn build_ir(&mut self, source: &str) -> Result<IrModule, String> {
         self.last_ir = None;
         self.last_rust = None;
-        let program = self.parse(source)?;
+        let mut program = self.parse(source)?;
+        crate::modules::link(&mut program, &self.base_dir)?;
         self.ast_to_ir(&program)
     }
 

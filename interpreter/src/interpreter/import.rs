@@ -2,7 +2,7 @@
 
 use super::Interpreter;
 use super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
-use super::file_importer::{FileImporter, ImportedModule};
+use super::file_importer::ImportedModule;
 use super::library_bridge;
 use shared::types::Stmt;
 
@@ -21,45 +21,20 @@ impl Interpreter {
         if let Stmt::Import { path, alias, .. } = stmt {
             let path_obj = std::path::Path::new(path);
 
-            if let Some(main_file) = self.resolve_dir_library_main(path) {
-                // [KITE 5] Project library (directory with kumir.toml): import its main file
-                // as a module so algorithms become callable.
-                let main_str = main_file.to_string_lossy().to_string();
-                let module = {
-                    let mut importer = self.file_importer.write().map_err(|_| {
-                        RuntimeError::new(
-                            "Не удалось получить доступ к импортеру",
-                            RuntimeErrorKind::Other,
-                        )
-                    })?;
-                    importer.import(&main_str, alias.as_deref())?
-                };
+            let source = self
+                .file_importer
+                .read()
+                .map_err(|_| RuntimeError::new("Нет доступа к импортеру", RuntimeErrorKind::Other))?
+                .resolve_source(path, false)?;
+            if let Some(source) = source {
+                let module = self
+                    .file_importer
+                    .write()
+                    .map_err(|_| {
+                        RuntimeError::new("Нет доступа к импортеру", RuntimeErrorKind::Other)
+                    })?
+                    .import_resolved(source, alias.as_deref())?;
                 self.register_imported_module(module, alias);
-                if self.debug_mode {
-                    eprintln!(
-                        "[DEBUG] Импортирована библиотека-проект: {} ({})",
-                        path, main_str
-                    );
-                }
-            } else if FileImporter::is_kum_file(path) {
-                // File import (like Python)
-                let module = {
-                    let mut importer = self.file_importer.write().map_err(|_| {
-                        RuntimeError::new(
-                            "Не удалось получить доступ к импортеру",
-                            RuntimeErrorKind::Other,
-                        )
-                    })?;
-                    importer.import(path, alias.as_deref())?
-                };
-                self.register_imported_module(module, alias);
-                if self.debug_mode {
-                    eprintln!(
-                        "[DEBUG] Импортирован модуль: {} ({})",
-                        alias.as_deref().unwrap_or("?"),
-                        path
-                    );
-                }
             } else if path_obj.is_dir() || path.contains('/') || path.contains('\\') {
                 // User library (directory or file path)
                 self.libraries
@@ -125,37 +100,6 @@ impl Interpreter {
             };
             self.env.define_class_with_name(&full_name, class.clone());
         }
-    }
-
-    /// [KITE 5] If `path` points to a project directory with `kumir.toml`, returns
-    /// the path to its main `.kum` file. The directory is searched as-is and relative
-    /// to the base directory (script directory).
-    fn resolve_dir_library_main(&self, path: &str) -> Option<std::path::PathBuf> {
-        use shared::types::KumirConfig;
-        let base = self.file_importer.read().ok()?.base_dir().to_path_buf();
-        let candidates = [std::path::PathBuf::from(path), base.join(path)];
-        for dir in candidates {
-            if dir.is_dir() {
-                let toml = dir.join("kumir.toml");
-                if toml.exists() {
-                    // 1) Main file from config.
-                    if let Ok(cfg) = KumirConfig::load(&toml) {
-                        let main = cfg.main_file_path();
-                        if main.exists() {
-                            return Some(main);
-                        }
-                    }
-                    // 2) Fallback conventional locations.
-                    for rel in ["src/lib.kum", "lib.kum", "src/main.kum", "main.kum"] {
-                        let cand = dir.join(rel);
-                        if cand.exists() {
-                            return Some(cand);
-                        }
-                    }
-                }
-            }
-        }
-        None
     }
 
     /// Imports a .kum file.

@@ -112,8 +112,8 @@ impl FileImporter {
         Self {
             loaded: HashMap::new(),
             aliases: HashMap::new(),
-            base_dir: cwd.clone(),
-            search_paths: vec![cwd],
+            base_dir: cwd,
+            search_paths: Vec::new(),
             import_stack: Vec::new(),
         }
     }
@@ -124,7 +124,7 @@ impl FileImporter {
         Self {
             loaded: HashMap::new(),
             aliases: HashMap::new(),
-            search_paths: vec![base.clone()],
+            search_paths: Vec::new(),
             base_dir: base,
             import_stack: Vec::new(),
         }
@@ -133,9 +133,6 @@ impl FileImporter {
     /// Sets the base directory.
     pub fn set_base_dir(&mut self, dir: impl Into<PathBuf>) {
         self.base_dir = dir.into();
-        if !self.search_paths.contains(&self.base_dir) {
-            self.search_paths.insert(0, self.base_dir.clone());
-        }
     }
 
     /// Base directory for resolving relative paths.
@@ -157,8 +154,20 @@ impl FileImporter {
         path: &str,
         alias: Option<&str>,
     ) -> RuntimeResult<Arc<ImportedModule>> {
-        let resolved = self.resolve_path(path)?;
+        let resolved = self.resolve_source(path, true)?.ok_or_else(|| {
+            RuntimeError::new(
+                format!("Модуль '{path}' не найден"),
+                RuntimeErrorKind::Other,
+            )
+        })?;
+        self.import_resolved(resolved, alias)
+    }
 
+    pub(super) fn import_resolved(
+        &mut self,
+        resolved: PathBuf,
+        alias: Option<&str>,
+    ) -> RuntimeResult<Arc<ImportedModule>> {
         // Check for circular imports
         if self.import_stack.contains(&resolved) {
             return Err(RuntimeError::new(
@@ -193,63 +202,38 @@ impl FileImporter {
         Ok(module)
     }
 
-    /// Resolves an import path.
-    fn resolve_path(&self, path: &str) -> RuntimeResult<PathBuf> {
-        // Relative path: ./module or ../module
-        if path.starts_with("./") || path.starts_with("../") {
-            let resolved = self.base_dir.join(path);
-            return self.ensure_kum_extension(resolved);
-        }
-
-        // Absolute path
-        if Path::new(path).is_absolute() {
-            return self.ensure_kum_extension(PathBuf::from(path));
-        }
-
-        // Search in directories
-        for search_path in &self.search_paths {
-            let candidate = search_path.join(path);
-            if let Ok(resolved) = self.ensure_kum_extension(candidate.clone())
-                && resolved.exists()
-            {
-                return Ok(resolved);
-            }
-
-            // Try as directory with index.kum
-            let index = candidate.join("index.kum");
-            if index.exists() {
-                return Ok(index);
+    /// Explicit relative paths never fall back to a search directory.
+    pub(super) fn resolve_source(
+        &self,
+        path: &str,
+        file_only: bool,
+    ) -> RuntimeResult<Option<PathBuf>> {
+        let mut base = &self.base_dir;
+        if !Path::new(path).is_absolute()
+            && !path.starts_with("./")
+            && !path.starts_with("../")
+            && (file_only || Self::is_kum_file(path))
+        {
+            for dir in std::iter::once(&self.base_dir).chain(&self.search_paths) {
+                let candidate = dir.join(path);
+                if candidate.exists()
+                    || (candidate.extension().is_none()
+                        && candidate.with_extension("kum").is_file())
+                {
+                    base = dir;
+                    break;
+                }
             }
         }
-
-        Err(RuntimeError::new(
-            format!("Модуль '{}' не найден", path),
-            RuntimeErrorKind::Other,
-        ))
+        let name = if file_only && !Self::is_kum_file(path) {
+            format!("./{path}")
+        } else {
+            path.to_owned()
+        };
+        shared::module_path::resolve(base, &name)
+            .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))
     }
 
-    /// Adds .kum extension if needed.
-    fn ensure_kum_extension(&self, path: PathBuf) -> RuntimeResult<PathBuf> {
-        if path.extension().is_some() {
-            return Ok(path);
-        }
-
-        // Try with .kum
-        let with_ext = path.with_extension("kum");
-        if with_ext.exists() {
-            return Ok(with_ext);
-        }
-
-        // Try without extension (if file exists)
-        if path.exists() {
-            return Ok(path);
-        }
-
-        // Return with .kum (for error messages)
-        Ok(with_ext)
-    }
-
-    /// Loads a module from a file.
     fn load_module(&self, path: &PathBuf, alias: Option<&str>) -> RuntimeResult<ImportedModule> {
         let source = fs::read_to_string(path).map_err(|e| {
             RuntimeError::new(
@@ -343,11 +327,7 @@ impl FileImporter {
 
     /// Checks if a path is a .kum file or file-like reference.
     pub fn is_kum_file(path: &str) -> bool {
-        path.ends_with(".kum")
-            || path.starts_with("./")
-            || path.starts_with("../")
-            || path.contains('/')
-            || path.contains('\\')
+        shared::module_path::is_file_import(path)
     }
 }
 
