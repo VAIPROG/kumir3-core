@@ -10,7 +10,7 @@
 //! 4. IR optimization
 //! 5. Code generation via chosen backend
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use shared::codegen::ir::IrModule;
 
@@ -27,7 +27,9 @@ use crate::optimizer::IrOptimizer;
 
 /// Kumir 3 compiler.
 pub struct Compiler {
-    base_dir: std::path::PathBuf,
+    base_dir: PathBuf,
+    additional_outputs: Vec<PathBuf>,
+    dependencies: Vec<PathBuf>,
     /// Debug mode
     pub(crate) debug: bool,
 
@@ -45,6 +47,8 @@ impl Compiler {
     /// Creates a new compiler.
     pub fn new() -> Self {
         Self {
+            additional_outputs: Vec::new(),
+            dependencies: Vec::new(),
             debug: false,
             base_dir: ".".into(),
             opt_level: 0,
@@ -56,6 +60,33 @@ impl Compiler {
     /// Resolve source libraries relative to this directory.
     pub fn set_base_dir(&mut self, dir: impl Into<std::path::PathBuf>) {
         self.base_dir = dir.into();
+    }
+
+    /// Preflight side outputs before the primary artifact is written.
+    pub fn set_additional_outputs(&mut self, paths: Vec<PathBuf>) {
+        self.additional_outputs = paths;
+    }
+
+    fn check_output(&self, output: &Path) -> Result<(), String> {
+        if self.dependencies.is_empty() {
+            return Ok(());
+        }
+        let handle = match same_file::Handle::from_path(output) {
+            Ok(handle) => handle,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(format!("Не удалось проверить {}: {e}", output.display())),
+        };
+        for file in &self.dependencies {
+            let input = same_file::Handle::from_path(file)
+                .map_err(|e| format!("Не удалось проверить {}: {e}", file.display()))?;
+            if input == handle {
+                return Err(format!(
+                    "Нельзя перезаписать исходный файл {}",
+                    file.display()
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Sets debug mode.
@@ -84,34 +115,39 @@ impl Compiler {
     /// Compiles to native executable.
     pub fn compile_to_exe(&mut self, source: &str, output: &Path) -> Result<(), String> {
         let backend = RustBackend::new().with_debug(self.debug);
-        backend.compile_to_exe(self.generate_rust(source)?, output)
+        backend.compile_to_exe(self.generate_rust(source, output)?, output)
     }
 
-    fn build_ir(&mut self, source: &str) -> Result<IrModule, String> {
+    fn build_ir(&mut self, source: &str, output: &Path) -> Result<IrModule, String> {
         self.last_ir = None;
         self.last_rust = None;
         let mut program = self.parse(source)?;
-        let bindings = crate::modules::link(&mut program, &self.base_dir)?;
+        self.dependencies.clear();
+        let bindings = crate::modules::link(&mut program, &self.base_dir, &mut self.dependencies)?;
+        self.check_output(output)?;
+        for path in &self.additional_outputs {
+            self.check_output(path)?;
+        }
         self.ast_to_ir(&program, bindings)
     }
 
-    fn generate_rust(&mut self, source: &str) -> Result<&str, String> {
-        let ir = self.build_ir(source)?;
+    fn generate_rust(&mut self, source: &str, output: &Path) -> Result<&str, String> {
+        let ir = self.build_ir(source, output)?;
         let optimized = self.optimize_ir(ir)?;
         let code = RustBackend::new().generate(self.last_ir.insert(optimized))?;
         Ok(self.last_rust.insert(code))
     }
 
     /// Compiles to WebAssembly module.
-    pub fn compile_to_wasm(&mut self, source: &str, _output: &Path) -> Result<(), String> {
-        self.last_ir = Some(self.build_ir(source)?);
+    pub fn compile_to_wasm(&mut self, source: &str, output: &Path) -> Result<(), String> {
+        self.last_ir = Some(self.build_ir(source, output)?);
         // TODO: WASM backend
         Err("WASM backend пока не реализован".to_string())
     }
 
     /// Compiles to IR (intermediate representation).
     pub fn compile_to_ir(&mut self, source: &str, output: &Path) -> Result<(), String> {
-        let ir_module = self.build_ir(source)?;
+        let ir_module = self.build_ir(source, output)?;
         // Write IR to file
         let ir_text = format!("{:#?}", ir_module);
         std::fs::write(output, ir_text).map_err(|e| format!("Не удалось записать IR: {}", e))?;
@@ -122,7 +158,7 @@ impl Compiler {
 
     /// Compiles to Rust source code.
     pub fn compile_to_rust(&mut self, source: &str, output: &Path) -> Result<(), String> {
-        std::fs::write(output, self.generate_rust(source)?)
+        std::fs::write(output, self.generate_rust(source, output)?)
             .map_err(|e| format!("Не удалось записать Rust код: {e}"))
     }
 
@@ -184,6 +220,7 @@ impl Compiler {
 
     /// Сохраняет IR в файл.
     pub fn emit_ir(&self, path: &Path) -> Result<(), String> {
+        self.check_output(path)?;
         let ir = self.last_ir.as_ref().ok_or("IR не был сгенерирован")?;
 
         let ir_text = format!("{:#?}", ir);
@@ -194,6 +231,7 @@ impl Compiler {
 
     /// Сохраняет Rust код в файл.
     pub fn emit_rust(&self, path: &Path) -> Result<(), String> {
+        self.check_output(path)?;
         let rust = self
             .last_rust
             .as_ref()

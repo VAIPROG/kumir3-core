@@ -191,61 +191,29 @@ fn compile(cli: &Cli) -> Result<(), String> {
         out
     });
 
-    let mut dependencies = None;
-    // Проверяем и побочные файлы до первой записи, включая ссылки на исходник.
-    for path in [
-        Some(output.clone()),
+    // Check the script here. The linker checks dependencies from the same
+    // graph it compiles, including when an earlier build already exists.
+    let additional: Vec<_> = [
         cli.emit_ir.then(|| output.with_extension("ir")),
         cli.emit_rust.then(|| output.with_extension("rs")),
     ]
     .into_iter()
     .flatten()
-    {
-        match same_file::is_same_file(input, &path) {
+    .collect();
+    for path in std::iter::once(&output).chain(&additional) {
+        match same_file::is_same_file(input, path) {
             Ok(true) => {
                 return Err(format!(
                     "Нельзя перезаписать исходный файл {}",
-                    path.display()
+                    input.display()
                 ));
             }
-            Ok(false) => {
-                // Only existing outputs can alias a module or its manifest.
-                if dependencies.is_none() {
-                    let base = input.parent().unwrap_or(Path::new("."));
-                    let mut files = Vec::new();
-                    let mut roots = Vec::new();
-                    for stmt in shared::parser::parse(&source)
-                        .map_err(|e| e.to_string())?
-                        .imports
-                    {
-                        if let shared::types::Stmt::Import { path: name, .. } = stmt
-                            && let Some(file) = shared::module_path::resolve(base, &name)?
-                        {
-                            roots.push(file);
-                            let manifest = base.join(name).join("kumir.toml");
-                            if manifest.is_file() {
-                                files.push(manifest);
-                            }
-                        }
-                    }
-                    let graph = shared::module_path::load_graph(roots)?;
-                    files.extend(graph.manifests);
-                    files.extend(graph.modules.into_iter().map(|(path, _)| path));
-                    dependencies = Some(files);
-                }
-                for file in dependencies.iter().flatten() {
-                    if same_file::is_same_file(file, &path).map_err(|e| e.to_string())? {
-                        return Err(format!(
-                            "Нельзя перезаписать исходный файл {}",
-                            file.display()
-                        ));
-                    }
-                }
-            }
+            Ok(false) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("Не удалось проверить {}: {e}", path.display())),
         }
     }
+    compiler.set_additional_outputs(additional);
 
     // Compile
     println!("Компиляция {} → {}", input.display(), output.display());

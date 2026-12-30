@@ -501,7 +501,10 @@ impl RustBackend {
             }
             code.push_str("    router\n}\n");
         }
-        for (name, (typ, _)) in &module.globals {
+        // Keep generated source stable across randomized HashMap seeds.
+        let mut globals: Vec<_> = module.globals.iter().collect();
+        globals.sort_unstable_by_key(|(name, _)| *name);
+        for (name, (typ, _)) in globals {
             let symbol = global_symbol(name);
             let ty = rust_type(typ)?;
             needs_runtime |= requires_runtime(typ);
@@ -513,7 +516,9 @@ impl RustBackend {
             needs_runtime = true;
             code.push_str(&format!("#[allow(non_snake_case,dead_code)] fn make_object_{name}()->Value {{ Value::Object {{ type_id: shared::types::TypeId({id}), fields:Default::default() }} }}\n"));
         }
-        for func in module.functions.values() {
+        let mut functions: Vec<_> = module.functions.iter().collect();
+        functions.sort_unstable_by_key(|(name, _)| *name);
+        for (_, func) in functions {
             let types = checker.value_types(module, func)?;
             needs_runtime |= requires_runtime(&func.return_type)
                 || func.params.iter().any(|(_, t)| requires_runtime(t))

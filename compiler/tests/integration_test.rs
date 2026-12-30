@@ -1493,3 +1493,43 @@ fn native_import_rejects_ambiguous_names_and_unsupported_modules() {
         assert!(!ir.exists());
     }
 }
+
+#[test]
+fn import_outputs_are_checked_before_writing_and_stable_across_rebuilds() {
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let library = root.join("lib.kum");
+    let body = "алг цел lib_triple(цел x)\nнач\nзнач := x * 3\nкон\nалг цел lib_double(цел x)\nнач\nзнач := x * 2\nкон\n";
+    fs::write(&library, body).unwrap();
+    let alias = root.join("result.ir");
+    fs::hard_link(&library, &alias).unwrap();
+    let source = "подключить \"lib.kum\"\nвывод lib_double(lib_triple(7))\n";
+    let script = root.join("main.kum");
+    fs::write(&script, source).unwrap();
+    let output = root.join("result.rs");
+    fs::write(&output, "previous").unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_kumir3-compiler"))
+        .arg(&script)
+        .args(["-t", "rust", "--emit-ir", "-o"])
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(!run.status.success());
+    assert!(String::from_utf8_lossy(&run.stderr).contains("исходный файл"));
+    assert_eq!(fs::read_to_string(&output).unwrap(), "previous");
+
+    let mut compiler = Compiler::new();
+    compiler.set_base_dir(root);
+    assert!(compiler.compile_to_ir(source, &alias).is_err());
+    compiler.compile_to_rust(source, &output).unwrap();
+    let first = fs::read_to_string(&output).unwrap();
+    assert!(
+        first.find("fn kumir_lib_double(").unwrap() < first.find("fn kumir_lib_triple(").unwrap()
+    );
+    assert!(compiler.emit_rust(&alias).is_err());
+    assert!(compiler.emit_ir(&library).is_err());
+    assert_eq!(fs::read_to_string(&library).unwrap(), body);
+    compiler.compile_to_rust(source, &output).unwrap();
+    assert_eq!(fs::read_to_string(&output).unwrap(), first);
+}

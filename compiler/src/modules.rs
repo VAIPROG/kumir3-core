@@ -8,7 +8,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String, String>, String> {
+pub(super) fn link(
+    program: &mut Program,
+    base: &Path,
+    inputs: &mut Vec<PathBuf>,
+) -> Result<HashMap<String, String>, String> {
     let mut views: HashMap<PathBuf, Vec<ImportView>> = HashMap::new();
     let mut owners = HashMap::new();
     let mut plain = HashSet::new();
@@ -47,6 +51,10 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String,
         } else {
             plain.insert(file.file.clone());
         }
+        let manifest = base.join(path).join("kumir.toml");
+        if manifest.is_file() {
+            inputs.push(manifest);
+        }
         roots.push(file);
     }
     let mut next = 0;
@@ -62,6 +70,8 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String,
         }
         Ok(result)
     })?;
+    inputs.extend(graph.manifests);
+    inputs.extend(graph.modules.iter().map(|(file, _)| file.clone()));
     plain.extend(graph.dependencies);
     for (file, library) in graph.modules {
         let path = file.display();
