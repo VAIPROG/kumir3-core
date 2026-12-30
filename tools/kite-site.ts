@@ -60,7 +60,14 @@ const decodeEntities = (s: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, "&");
 
-const stripTags = (s: string) => decodeEntities(s.replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+// Collect text tokens only. Escape the resulting text at each HTML output.
+function stripTags(html: string): string {
+  let text = "";
+  new HTMLRewriter()
+    .onDocument({ text(chunk) { text += chunk.text; } })
+    .transform(html);
+  return decodeEntities(text).replace(/\s+/g, " ").trim();
+}
 const escapeAttr = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

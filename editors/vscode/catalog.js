@@ -2,14 +2,21 @@
 const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
 
+const { parseFragment } = require('parse5')
+
 function plain(html) {
-  return html
-    .replace(/<[^>]+>/g, '')
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&amp;', '&')
-    .trim()
+  const parts = []
+  const stack = [parseFragment(html)]
+  while (stack.length) {
+    const node = stack.pop()
+    if (node.nodeName === '#text') parts.push(node.value)
+    if (node.childNodes && !['script', 'style'].includes(node.nodeName)) {
+      for (let i = node.childNodes.length - 1; i >= 0; i--) {
+        stack.push(node.childNodes[i])
+      }
+    }
+  }
+  return parts.join('').replaceAll('\u00a0', ' ').trim()
 }
 
 function builtinDocs(names, libraries) {
@@ -78,4 +85,4 @@ function catalog() {
   )
   return { builtins: builtinDocs(builtins, libraries), libraries }
 }
-module.exports = { catalog }
+module.exports = { catalog, plain }
