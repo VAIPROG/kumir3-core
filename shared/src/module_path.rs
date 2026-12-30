@@ -213,3 +213,40 @@ pub fn load_graph(roots: Vec<Source>) -> Result<Graph<crate::types::Program>, St
         parse_module(source, next, false)
     })
 }
+
+/// Names exposed by one import statement, independent of the cached module.
+#[derive(Clone, Copy, Default)]
+pub struct ImportView<'a> {
+    pub alias: Option<&'a str>,
+    pub items: Option<&'a [String]>,
+}
+
+impl ImportView<'_> {
+    pub fn includes(&self, name: &str) -> bool {
+        self.items
+            .is_none_or(|items| items.iter().any(|item| item == name))
+    }
+
+    pub fn validate(
+        &self,
+        file: &Path,
+        mut public: impl FnMut(&str) -> bool,
+    ) -> Result<(), String> {
+        let mut seen = std::collections::HashSet::new();
+        for name in self.items.unwrap_or_default() {
+            if !seen.insert(name) {
+                return Err(format!(
+                    "{}: повтор имени '{name}' в импорте",
+                    file.display()
+                ));
+            }
+            if !public(name) {
+                return Err(format!(
+                    "{}: нет публичного алгоритма '{name}'",
+                    file.display()
+                ));
+            }
+        }
+        Ok(())
+    }
+}

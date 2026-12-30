@@ -1,6 +1,6 @@
 //! Link imports of algorithm libraries before IR lowering.
 use shared::{
-    module_path,
+    module_path::{self, ImportView},
     types::{Program, Stmt},
 };
 use std::{
@@ -9,7 +9,7 @@ use std::{
 };
 
 pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String, String>, String> {
-    let mut aliases: HashMap<PathBuf, Vec<String>> = HashMap::new();
+    let mut views: HashMap<PathBuf, Vec<ImportView>> = HashMap::new();
     let mut owners = HashMap::new();
     let mut plain = HashSet::new();
     let mut bindings = HashMap::new();
@@ -20,33 +20,30 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String,
         .chain(&program.main)
         .map(|alg| alg.name.clone())
         .collect();
-    for import in std::mem::take(&mut program.imports) {
-        let Stmt::Import {
-            ref path,
-            ref alias,
-            ref items,
-        } = import
-        else {
+    let imports = std::mem::take(&mut program.imports);
+    for import in &imports {
+        let Stmt::Import { path, alias, items } = import else {
             continue;
         };
         let Some(file) = module_path::resolve(base, path)? else {
-            program.imports.push(import);
+            program.imports.push(import.clone());
             continue;
         };
-        if items.is_some() {
-            return Err(format!("{path}: поддерживается только полный импорт"));
-        }
-        if let Some(alias) = alias {
-            if owners
-                .insert(alias.clone(), file.file.clone())
+        if let Some(alias) = alias
+            && owners
+                .insert(alias, file.file.clone())
                 .is_some_and(|old| old != file.file)
-            {
-                return Err(format!("Конфликт псевдонима '{alias}'"));
-            }
-            aliases
+        {
+            return Err(format!("Конфликт псевдонима '{alias}'"));
+        }
+        if alias.is_some() || items.is_some() {
+            views
                 .entry(file.file.clone())
                 .or_default()
-                .push(alias.clone());
+                .push(ImportView {
+                    alias: alias.as_deref(),
+                    items: items.as_deref(),
+                });
         } else {
             plain.insert(file.file.clone());
         }
@@ -55,7 +52,7 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String,
     let mut next = 0;
     let graph = module_path::graph(roots, |source| {
         next += 1;
-        let qualified = aliases.contains_key(&source.file);
+        let qualified = views.contains_key(&source.file);
         let result = module_path::parse_module(source, next, qualified)?;
         if qualified && !result.1.is_empty() {
             return Err(format!(
@@ -82,12 +79,26 @@ pub(super) fn link(program: &mut Program, base: &Path) -> Result<HashMap<String,
                 "{path}: для нативного импорта нужна библиотека только с алгоритмами без точки входа"
             ));
         }
+        let requests = views.get(&file).map(Vec::as_slice).unwrap_or_default();
+        for request in requests {
+            request.validate(&file, |name| {
+                library
+                    .algorithms
+                    .iter()
+                    .any(|alg| module_path::qualified_member(&alg.name) == Some(name))
+            })?;
+        }
         for alg in library.algorithms {
             if let Some(member) = module_path::qualified_member(&alg.name) {
-                for alias in &aliases[&file] {
-                    bindings.insert(format!("{alias}::{member}"), alg.name.to_string());
+                let mut unqualified = plain.contains(&file);
+                for request in requests.iter().filter(|r| r.includes(member)) {
+                    if let Some(alias) = request.alias {
+                        bindings.insert(format!("{alias}::{member}"), alg.name.to_string());
+                    } else {
+                        unqualified = true;
+                    }
                 }
-                if plain.contains(&file) {
+                if unqualified {
                     if !names.insert(member.into()) {
                         return Err(format!("{path}: конфликт имени алгоритма '{member}'"));
                     }

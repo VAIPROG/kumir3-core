@@ -4,7 +4,7 @@ use super::Interpreter;
 use super::error::{RuntimeError, RuntimeErrorKind, RuntimeResult};
 use super::file_importer::ImportedModule;
 use super::library_bridge;
-use shared::types::Stmt;
+use shared::{module_path::ImportView, types::Stmt};
 
 impl Interpreter {
     // =============================================================================
@@ -26,22 +26,28 @@ impl Interpreter {
             .map_err(|_| unavailable())?
             .clone();
         let mut roots = Vec::new();
-        let mut aliases = Vec::new();
+        let mut views = Vec::new();
         let mut system = Vec::new();
         for stmt in &program.imports {
-            let Stmt::Import { path, alias, .. } = stmt else {
+            let Stmt::Import { path, alias, items } = stmt else {
                 continue;
             };
             if let Some(file) = importer.resolve_source(path, false)? {
-                if alias.is_some() {
-                    let module = importer.import_resolved(file, alias.as_deref())?;
+                if alias.is_some() || items.is_some() {
+                    let view = ImportView {
+                        alias: alias.as_deref(),
+                        items: items.as_deref(),
+                    };
+                    let module = importer.import_resolved(file, view.alias, true)?;
+                    view.validate(&module.path, |name| module.get_algorithm(name).is_some())
+                        .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
                     if !module.imports.is_empty() {
                         return Err(RuntimeError::new(
                             format!("{path}: нужен полный импорт без псевдонима"),
                             RuntimeErrorKind::Other,
                         ));
                     }
-                    aliases.push((module, alias));
+                    views.push((module, view));
                 } else {
                     roots.push(file);
                 }
@@ -51,23 +57,39 @@ impl Interpreter {
         }
         let graph = shared::module_path::graph(roots, |file| {
             let module = importer
-                .import_resolved(file.to_owned(), None)
+                .import_resolved(file.to_owned(), None, false)
                 .map_err(|e| e.to_string())?;
             let imports = module.imports.clone();
             Ok((module, imports))
         })
         .map_err(|e| RuntimeError::new(e, RuntimeErrorKind::Other))?;
-        let mut names: std::collections::HashSet<&str> = program
+        views.extend(
+            graph
+                .modules
+                .into_iter()
+                .map(|(_, module)| (module, ImportView::default())),
+        );
+        let mut names: std::collections::HashMap<&str, _> = program
             .algorithms
             .iter()
             .chain(&program.main)
-            .map(|alg| alg.name.as_ref())
+            .map(|alg| (alg.name.as_ref(), None))
             .collect();
-        for (file, module) in &graph.modules {
+        for (module, view) in &views {
+            if view.alias.is_some() {
+                continue;
+            }
             for (name, _) in module.public_algorithms() {
-                if !names.insert(name) {
+                if view.includes(name)
+                    && names
+                        .insert(name, Some(&module.path))
+                        .is_some_and(|old| old != Some(&module.path))
+                {
                     return Err(RuntimeError::new(
-                        format!("{}: конфликт имени алгоритма '{name}'", file.display()),
+                        format!(
+                            "{}: конфликт имени алгоритма '{name}'",
+                            module.path.display()
+                        ),
                         RuntimeErrorKind::Other,
                     ));
                 }
@@ -77,11 +99,8 @@ impl Interpreter {
             self.process_system_import(stmt)?;
         }
         *self.file_importer.write().map_err(|_| unavailable())? = importer;
-        for (_, module) in graph.modules {
-            self.register_imported_module(module, &None);
-        }
-        for (module, alias) in aliases {
-            self.register_imported_module(module, alias);
+        for (module, view) in views {
+            self.register_imported_module(module, view);
         }
         Ok(())
     }
@@ -135,7 +154,7 @@ impl Interpreter {
     fn register_imported_module(
         &mut self,
         module: std::sync::Arc<ImportedModule>,
-        alias: &Option<String>,
+        view: ImportView,
     ) {
         // Private symbols are callable only from their defining module.
         for (name, alg) in &module.algorithms {
@@ -146,17 +165,28 @@ impl Interpreter {
             }
         }
         for (name, alg) in module.public_algorithms() {
-            let full_name = match alias {
-                Some(a) => format!("{}.{}", a, name),
-                None => format!("{}.{}", module.name, name),
-            };
-            self.env.define_algorithm_with_name(&full_name, alg.clone());
-            if alias.is_none() {
+            if !view.includes(name) {
+                continue;
+            }
+            // A cached module may have been loaded through a different alias.
+            // Never extend that alias with names from a later selection.
+            let prefix = view.alias.or_else(|| {
+                (view.items.is_none() && shared::module_path::qualified_member(&alg.name).is_none())
+                    .then_some(module.name.as_str())
+            });
+            if let Some(prefix) = prefix {
+                self.env
+                    .define_algorithm_with_name(&format!("{prefix}.{name}"), alg.clone());
+            }
+            if view.alias.is_none() {
                 self.env.define_algorithm_with_name(name, alg.clone());
             }
         }
+        if view.items.is_some() {
+            return;
+        }
         for (name, class) in module.public_classes() {
-            let full_name = match alias {
+            let full_name = match view.alias {
                 Some(a) => format!("{}.{}", a, name),
                 None => name.clone(),
             };

@@ -126,6 +126,28 @@ def check_graph(interpreter, compiler):
             run(interpreter, main, error=diagnostic)
             run(compiler, main, "-t", "rust", error=diagnostic)
 
+        selected = ('подключить "./one": итог\n'
+                    'подключить "./one": изменить\n'
+                    'использовать "./two": итог, изменить как Б\n')
+        main.write_text(selected + "цел x := 0\nизменить(x)\nБ.изменить(x)\n"
+                        "вывод итог() + Б::итог()\nвывод x\n", encoding="utf8")
+        run(compiler, main, "-o", exe)
+        for result in [run(interpreter, main), run(exe)]:
+            if result.stdout != "42\n2\n" or result.stderr:
+                raise AssertionError((result.stdout, result.stderr))
+        for code, diagnostic in [
+            ('подключить "./one": итог как А\nподключить "./one": счёт\nвывод А::счёт(1)', "счёт"),
+            (selected + "вывод счёт(1)", "счёт"),
+            (selected + "вывод Б::счёт(1)", "счёт"),
+            ('подключить "./one": основа', "нет публичного алгоритма"),
+            ('подключить "./one": опечатка', "нет публичного алгоритма"),
+            ('подключить "./one": итог, итог', "повтор имени"),
+            (selected + 'подключить "./two": итог', "конфликт имени"),
+        ]:
+            main.write_text(code + "\nвывод 1\n", encoding="utf8")
+            run(interpreter, main, error=diagnostic)
+            run(compiler, main, "-t", "rust", error=diagnostic)
+
 
 if __name__ == "__main__":
     check_graph(*sys.argv[1:])
