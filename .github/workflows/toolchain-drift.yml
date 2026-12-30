@@ -22,11 +22,16 @@ jobs:
   check:
     name: Проверка на свежем stable
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # ── Тулчейн ──────────────────────────────────────────────
       - name: Установить свежий stable
@@ -34,10 +39,12 @@ jobs:
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
           STABLE_VER="$(rustup run stable rustc --version)"
           echo "STABLE_VERSION=$STABLE_VER" >> "$GITHUB_ENV"
-          echo "### 🦀 Rust toolchain" >> "$GITHUB_STEP_SUMMARY"
-          echo '```'               >> "$GITHUB_STEP_SUMMARY"
-          echo "$STABLE_VER"       >> "$GITHUB_STEP_SUMMARY"
-          echo '```'               >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### 🦀 Rust toolchain"
+            echo '```'
+            echo "$STABLE_VER"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # ── Кэш ──────────────────────────────────────────────────
       # Ключ автоматически включает версию rustc, Cargo.lock и job-id.
@@ -45,7 +52,7 @@ jobs:
       # только читают. Писать кэш имеет смысл только из основного CI
       # (default-branch push), иначе каждый понедельник рождался бы
       # новый ключ и занимал место в 10 GiB квоте.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: drift
           save-if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -69,7 +76,7 @@ jobs:
           echo "::group::cargo clippy"
           cargo +stable clippy \
             --workspace --all-targets --locked \
-            --message-format=json -- -D warnings 2>&1 \
+            --message-format=json -- -D warnings \
           | jq -r '
               select(.reason == "compiler-message")
               | .message
@@ -78,8 +85,6 @@ jobs:
               | (if .level == "error" then "error" else "warning" end) as $lvl
               | "::\($lvl) file=\($s.file_name),line=\($s.line_start),col=\($s.column_start)::\(.message)"
             ' | tee /tmp/clippy-annotations.log
-          # выход по реальному exit-коду clippy, а не jq
-          exit ${PIPESTATUS[0]}
           echo "::endgroup::"
 
       # ── test ──────────────────────────────────────────────────
@@ -110,7 +115,7 @@ jobs:
       # ── Issue ─────────────────────────────────────────────────
       - name: Завести задачу, если что-то сломалось
         if: steps.fmt.outcome == 'failure' || steps.clippy.outcome == 'failure' || steps.test.outcome == 'failure'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const title = `Свежий stable Rust ломает сборку: ${process.env.STABLE_VERSION}`;

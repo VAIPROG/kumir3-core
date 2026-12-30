@@ -1,0 +1,267 @@
+name: Verify
+on:
+  workflow_call:
+    inputs:
+      force_clean:
+        type: boolean
+      rebuild_only:
+        type: boolean
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  CARGO_INCREMENTAL: 0
+
+permissions:
+  contents: read
+
+jobs:
+  # ───────────────────────── Стиль и линтеры (быстрый отказ) ─────────────────────────
+  lint:
+    name: Стиль и линтеры
+    if: ${{ !inputs.rebuild_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Ставит тулчейн из rust-toolchain.toml, сам подключает rust-cache,
+      # даёт GitHub-аннотации ошибок cargo/clippy/rustfmt прямо в диффе PR.
+      - name: Установить Rust (с problem matchers)
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          components: clippy, rustfmt
+          cache-key: lint
+          cache: ${{ !inputs.force_clean }}
+
+      - name: cargo fmt --check
+        run: |
+          echo "::group::cargo fmt --check"
+          cargo fmt --all -- --check
+          echo "::endgroup::"
+
+      - name: Install cargo-machete
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-machete@0.10.1
+
+      - name: Check direct dependencies
+        run: cargo machete --with-metadata
+
+      - name: Check Rust API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --locked --no-deps
+
+      - name: cargo clippy
+        run: |
+          echo "::group::cargo clippy"
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          echo "::endgroup::"
+
+  # ───────────────────────────── Аудит зависимостей ─────────────────────────────
+  audit:
+    name: Аудит зависимостей
+    if: ${{ !inputs.rebuild_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories bans sources
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: ./tools/Cargo.toml
+          arguments: --all-features --config deny.toml
+          command: check advisories bans sources
+
+  security:
+    name: Безопасность CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate workflow syntax and shell scripts
+        run: |
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/lint.tgz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/lint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
+        with:
+          version: 1.34.0
+          advanced-security: false
+          online-audits: false
+          min-severity: high
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fail-on-severity: high
+          license-check: false
+      - name: Validate release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python - <<'PYTHON'
+          import os, tomllib, pathlib
+          for crate in ('shared', 'compiler', 'interpreter'):
+              manifest = pathlib.Path(crate, 'Cargo.toml')
+              version = tomllib.loads(manifest.read_text())['package']['version']
+              if os.environ['GITHUB_REF_NAME'] != 'v' + version:
+                  raise SystemExit(f'{manifest} version mismatch')
+          PYTHON
+
+  # ─────────────────────── Сборка бинарников ───────────────────────
+  build:
+    name: Сборка (${{ matrix.os }})
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: kumir3-linux-x86_64.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: kumir3-windows-x86_64.zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: kumir3-macos-arm64.tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_STRIP: none
+      SCCACHE_GHA_ENABLED: ${{ !inputs.force_clean && 'true' || 'false' }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Установить Rust (с problem matchers)
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          target: ${{ matrix.target }}
+          cache-key: build-${{ matrix.os }}
+        if: ${{ !inputs.force_clean }}
+
+      - name: Установить Rust (без кэша, force_clean)
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          target: ${{ matrix.target }}
+          cache: false
+        if: ${{ inputs.force_clean }}
+
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        if: ${{ !inputs.force_clean }}
+      - name: Enable rustc cache
+        if: ${{ !inputs.force_clean }}
+        shell: bash
+        run: echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+
+      - name: Install NASM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install nasm -y --no-progress
+
+      - name: Install cargo-nextest
+        if: ${{ !inputs.rebuild_only }}
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-nextest@0.9.155
+
+      - name: Build runtime, binaries and tests on the same host
+        env:
+          SKIP_TESTS: ${{ inputs.rebuild_only && 'true' || 'false' }}
+        run: python -B tools/ci_runtime.py
+
+      # LTO and stripping remove metadata needed by rustc. Only tagged
+      # releases need a second, distribution-specific link profile.
+      - name: Optimize tagged binaries
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          CARGO_PROFILE_RELEASE_LTO: fat
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: cargo build --release --workspace --locked
+
+      # Reuse the staged CLI and existing Rust caches. Always measure fresh samples.
+      - name: Cache Rust benchmark dependencies
+        if: runner.os == 'Linux' && !inputs.force_clean
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/target/release
+          key: kumir-bench-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Benchmark CLI, HTTP and local TLS termination
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --manifest-path tools/Cargo.toml -- --check
+          cargo clippy --release --manifest-path tools/Cargo.toml --locked -- -D warnings
+          cargo bench --locked -p shared --bench collections | tee "$RUNNER_TEMP/collections.txt"
+          cargo run --release --locked --manifest-path tools/Cargo.toml -- \
+            "target/release/kumir3-interpreter" | tee "$RUNNER_TEMP/bench.txt"
+          {
+            echo '### Kumir CLI · Linux x86_64'
+            echo '```text'
+            cat "$RUNNER_TEMP/collections.txt" "$RUNNER_TEMP/bench.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stage and test portable runtime
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/release/kumir3-compiler${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
+          python tools/check_api.py "target/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/api.kum
+          python tools/check_routes.py "target/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/routes.kum
+          python -B tools/package_runtime.py dist --smoke-only
+          ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
+          python tools/check_kite_strings.py "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
+          python tools/check_kite_parity.py "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
+
+      - name: Test progress API across a container restart
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        env:
+          KUMIR_COMPILER: dist/kumir3-compiler
+        run: bash examples/backend/container.sh --test
+
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          cp "target/release/kumir3-interpreter" dist/
+          cp "target/release/kumir3-tui" dist/
+          cp README.md LICENSE-MIT LICENSE-APACHE dist/ 2>/dev/null || true
+          tar -czf "${{ matrix.archive }}" -C dist .
+          shasum -a 256 "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/release/kumir3-interpreter.exe" dist/
+          Copy-Item "target/release/kumir3-tui.exe" dist/
+          Copy-Item README.md,LICENSE-MIT,LICENSE-APACHE dist/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.archive }}"
+          $hash = (Get-FileHash "${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLower()
+          "$hash  ${{ matrix.archive }}" | Out-File -Encoding ascii "${{ matrix.archive }}.sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.archive }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.archive }}.sha256
+          compression-level: 0
+          if-no-files-found: error
