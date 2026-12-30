@@ -90,6 +90,42 @@ def check_graph(interpreter, compiler):
             run(interpreter, main, error=error)
             run(compiler, main, "-t", "rust", error=error)
 
+        # Public names can coincide when projects have distinct aliases.
+        for name, value in [("one", 20), ("two", 22)]:
+            (app / name / "kumir.toml").write_text(
+                "[package]\nexports=['итог', 'счёт', 'изменить']\n", encoding="utf8")
+            (app / name / "lib.kum").write_text(
+                "алг изменить(аргрез цел x)\nнач\nx := x + 1\nкон\n"
+                "алг цел итог\nнач\nзнач := счёт(2)\nкон\n"
+                "алг цел счёт(цел n)\nнач\nесли n = 0 то\nзнач := основа()\n"
+                "иначе\nзнач := счёт(n-1)\nвсе\nкон\n"
+                f"алг цел основа\nнач\nзнач := {value}\nкон\n", encoding="utf8")
+        aliases = 'подключить "./one" как А\nиспользовать "./two" как Б\n'
+        main.write_text(aliases + "вывод А.итог() + Б::итог()\nвывод А::итог() + Б.итог()\n"
+                        "цел x := 1\nА.изменить(x)\nвывод x\nБ::изменить(x)\nвывод x\n",
+                        encoding="utf8")
+        run(compiler, main, "-o", exe)
+        for result in [run(interpreter, main), run(exe)]:
+            if result.stdout != "42\n42\n2\n3\n" or result.stderr:
+                raise AssertionError((result.stdout, result.stderr))
+        # A nested full import still needs the ordinary name of an aliased leaf.
+        (app / "parent.kum").write_text(
+            'подключить "./one"\nалг цел из_родителя\nнач\nзнач := итог()\nкон\n', encoding="utf8")
+        main.write_text(aliases + 'подключить "./parent.kum"\nвывод из_родителя() + Б.итог()\n',
+                        encoding="utf8")
+        run(compiler, main, "-o", exe)
+        for result in [run(interpreter, main), run(exe)]:
+            if result.stdout != "42\n" or result.stderr:
+                raise AssertionError((result.stdout, result.stderr))
+        for code, diagnostic in [
+            (aliases + "вывод итог()", "итог"),
+            (aliases + "вывод А::основа()", "основа"),
+            (aliases.replace("как Б", "как А") + "вывод 1", "псевдонима"),
+        ]:
+            main.write_text(code + "\n", encoding="utf8")
+            run(interpreter, main, error=diagnostic)
+            run(compiler, main, "-t", "rust", error=diagnostic)
+
 
 if __name__ == "__main__":
     check_graph(*sys.argv[1:])
