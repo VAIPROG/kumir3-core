@@ -148,6 +148,40 @@ def check_graph(interpreter, compiler):
             run(interpreter, main, error=diagnostic)
             run(compiler, main, "-t", "rust", error=diagnostic)
 
+        # The package CLI edits the project root. The script lives two directories below it.
+        owner = root / "kumir.toml"
+        owner.write_text("# keep me\n[package]\nname='demo'\n", encoding="utf8")
+        package = root / "local libs" / "math"
+        package.mkdir(parents=True)
+        spec = package / "kumir.toml"
+        spec.write_text("[package]\nname='math'\nversion='1.0.0'\nexports=['удвоить']\n", encoding="utf8")
+        lib = package / "lib.kum"
+        lib.write_text("алг цел удвоить(цел x)\nнач\nзнач := x * 2\nкон\n", encoding="utf8")
+        run(compiler, "pkg", "add", "math", "local libs/math")
+        saved = owner.read_bytes()
+        if b"# keep me" not in saved or "math ->" not in run(compiler, "pkg", "check").stdout:
+            raise AssertionError(saved)
+        run(compiler, "pkg", "add", "math", "missing", error="уже существует")
+        run(compiler, "pkg", "add", "demo", ".", error="самого проекта")
+        run(compiler, "pkg", "add", "bad", "local libs/math", error="ожидался пакет")
+        if owner.read_bytes() != saved:
+            raise AssertionError("failed add changed manifest")
+        script = folder / "pkg.kum"
+        script.write_text('подключить "math": удвоить как М\nвывод М.удвоить(21)\n', encoding="utf8")
+        run(compiler, script, "-o", exe)
+        for result in [run(interpreter, script), run(exe)]:
+            if result.stdout != "42\n" or result.stderr:
+                raise AssertionError((result.stdout, result.stderr))
+        for protected in (owner, spec, lib):
+            run(compiler, script, "-t", "rust", "-o", protected, error="исходный файл")
+        owner.write_text('[dependencies]\nmath={path="local libs/math",version="2.0.0"}\n', encoding="utf8")
+        for cmd in [(compiler, "pkg", "check"), (compiler, script, "-t", "rust"), (interpreter, script)]:
+            run(*cmd, error="несовместимая версия")
+        owner.write_bytes(saved)
+        run(compiler, "pkg", "remove", "math")
+        if "math" in owner.read_text(encoding="utf8") or not lib.is_file():
+            raise AssertionError("unexpected removal")
+
 
 if __name__ == "__main__":
     check_graph(*sys.argv[1:])
