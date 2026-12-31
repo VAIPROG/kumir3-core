@@ -202,6 +202,8 @@ def check(compiler, interpreter):
                 run(compiler, "pkg", "add-git", "vai-math", repo, "--rev", rev, cwd=scoped, error=error)
             import_math(published, "--key")
             trust_publisher = (*ring, "trust-publisher", "vai", "--fingerprint")
+            rotate = (*ring, "rotate-publisher", "vai", "--old-fingerprint", fp, "--fingerprint")
+            run(*rotate, other_fp, error="не найден")
             run(*trust_publisher, fp)
             run(*trust_publisher, other_fp, error="отзовите")
             run(compiler, "pkg", "add-git", "vai2-math", repo, "--rev", published,
@@ -213,6 +215,10 @@ def check(compiler, interpreter):
             shutil.copyfile(root / "other.pub", public)
             git("commit", "-aS", "-qm", "wrong advertised key")
             import_math(git("rev-parse", "HEAD"), "Отпечаток")
+            run(*rotate, other_fp)
+            run(*rotate, other_fp, error="не совпадают")
+            import_math(published, "Отпечаток")
+            run(*ring, "rotate-publisher", "vai", "--old-fingerprint", other_fp, "--fingerprint", fp)
             import_math(published)
             git("config", "user.signingkey", root / "publisher")
             shutil.copyfile(root / "publisher.pub", public)
@@ -225,6 +231,7 @@ def check(compiler, interpreter):
             run(compiler, "pkg", "lock", cwd=scoped)
             shutil.rmtree(scoped / ("kumir-git-" + published))
             run(*ring, "revoke-publisher", "vai")
+            run(*rotate, other_fp, error="отозвано")
             run(*trusted, cwd=scoped, error="отозвано")
             run(*trust_publisher, fp)
             run(*restore, cwd=scoped)
@@ -247,6 +254,13 @@ def check(compiler, interpreter):
                 pq_hash = hashlib.sha256(pq_pub.read_bytes()).hexdigest()
             run(*trust_publisher, fp, "--ml-dsa-sha256", pq_hash)
             run(*trust_publisher, fp, error="отзовите")
+            run(*rotate, other_fp, error="не совпадают")
+            run(*rotate, other_fp, "--old-ml-dsa-sha256", pq_hash, error="--ml-dsa-sha256")
+            old_hash = "a" * 64
+            run(*rotate, fp, "--old-ml-dsa-sha256", old_hash, "--ml-dsa-sha256", pq_hash,
+                error="не совпадают")
+            run(*rotate, fp, "--old-ml-dsa-sha256", pq_hash, "--ml-dsa-sha256", old_hash)
+            run(*rotate, fp, "--old-ml-dsa-sha256", old_hash, "--ml-dsa-sha256", pq_hash)
             run(*add_extra, cwd=pq_app, error="ML-DSA-65")
             run(*add_extra, "--key", root / "publisher.pub", cwd=pq_app, error="ML-DSA-65")
             if "ML-DSA-65" in algorithms:
