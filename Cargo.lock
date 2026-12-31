@@ -809,6 +809,7 @@ dependencies = [
 name = "kumir3-compiler"
 version = "0.2.0-alpha.9"
 dependencies = [
+ "aws-lc-rs",
  "clap",
  "dirs",
  "same-file",

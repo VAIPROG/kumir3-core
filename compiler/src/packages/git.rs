@@ -1,5 +1,5 @@
 //! Import an explicitly trusted SSH-signed Git snapshot. Never check out a worktree.
-use super::keyring::Trust;
+use super::{keyring::Trust, pq};
 use shared::module_path;
 use std::{
     error::Error,
@@ -109,14 +109,17 @@ impl Repository {
         Ok(())
     }
 
-    fn export(&self, root: &Path, rev: &str) -> Result<()> {
+    fn files(&self, rev: &str, dual: bool) -> Result<pq::Files> {
+        let mut files = pq::Files::new();
         let tree = self.git(&["ls-tree", "-rlz", rev])?;
         let mut remaining = 32 * 1024 * 1024usize;
         for row in tree.split(|b| *b == 0).filter(|row| !row.is_empty()) {
             let (info, name) = std::str::from_utf8(row)?
                 .split_once('\t')
                 .ok_or("Некорректное дерево Git")?;
-            if !(name.ends_with(".kum") || name.rsplit('/').next() == Some("kumir.toml")) {
+            if !(pq::source(name)
+                || (dual && matches!(name, "kumir.pub" | pq::PUBLIC | pq::SIGNATURE)))
+            {
                 continue;
             }
             let fields: Vec<_> = info.split_whitespace().collect();
@@ -131,9 +134,23 @@ impl Repository {
             remaining = remaining
                 .checked_sub(fields[3].parse()?)
                 .ok_or("Исходники превышают 32 МиБ")?;
+            let bytes = self.git(&["cat-file", "blob", fields[2]])?;
+            files.insert(name.to_owned(), bytes);
+        }
+        Ok(files)
+    }
+
+    fn export(&self, root: &Path, rev: &str, pin: Option<&str>) -> Result<()> {
+        let files = self.files(rev, pin.is_some())?;
+        if let Some(pin) = pin {
+            pq::verify(&files, pin)?;
+        }
+        for (name, bytes) in files {
+            if !pq::source(&name) {
+                continue;
+            }
             let path = root.join(name);
             fs::create_dir_all(path.parent().ok_or("Нет каталога")?)?;
-            let bytes = self.git(&["cat-file", "blob", fields[2]])?;
             fs::File::create_new(path)?.write_all(&bytes)?;
         }
         let source = module_path::resolve(root, "./")?.ok_or("Не найден пакет")?;
@@ -155,6 +172,14 @@ impl Repository {
     }
 }
 
+pub(super) fn signing_input() -> Result<()> {
+    let repo = Repository(std::env::current_dir()?);
+    let tree = repo.git(&["write-tree"])?;
+    let files = repo.files(std::str::from_utf8(&tree)?.trim(), true)?;
+    std::io::stdout().lock().write_all(&pq::message(&files)?)?;
+    Ok(())
+}
+
 fn directory(rev: &str) -> Result<String> {
     if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Нужен полный SHA коммита Git из 40 символов".into());
@@ -172,13 +197,13 @@ impl Pending {
         if Path::new(&path).try_exists()? {
             return Err(format!("{path} уже существует").into());
         }
-        let key = super::keyring::resolve(name, url, key)?;
+        let (key, pin) = super::keyring::resolve(name, url, key)?;
         let temp = tempfile::tempdir()?;
         let repo = Repository(temp.path().to_owned());
         repo.fetch(url, rev, key)?;
         fs::create_dir(&path)?;
         self.0.push(path.clone());
-        repo.export(Path::new(&path), rev)?;
+        repo.export(Path::new(&path), rev, pin.as_deref())?;
         Ok(path)
     }
 

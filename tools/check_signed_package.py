@@ -1,6 +1,7 @@
 """Exercise signed package imports using disposable local keys and a local Git origin."""
 from pathlib import Path
 import os
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -232,6 +233,41 @@ def check(compiler, interpreter):
             run(*ring, "revoke", "vai-math", repo, cwd=scoped)
             shutil.rmtree(scoped / ("kumir-git-" + published))
             run(*restore, cwd=scoped, error="отозвано")
+            # Always exercise downgrade prevention, even on older OpenSSL hosts.
+            pq_app = root / "dual"
+            pq_app.mkdir()
+            (pq_app / "kumir.toml").write_bytes(original)
+            algorithms = run("openssl", "list", "-signature-algorithms")
+            pq_pub = repo / "kumir.mldsa65.pub"
+            pq_key = root / "private.pem"
+            pq_hash = "0" * 64
+            if "ML-DSA-65" in algorithms:
+                run("openssl", "genpkey", "-algorithm", "ML-DSA-65", "-out", pq_key)
+                run("openssl", "pkey", "-in", pq_key, "-pubout", "-outform", "DER", "-out", pq_pub)
+                pq_hash = hashlib.sha256(pq_pub.read_bytes()).hexdigest()
+            run(*trust_publisher, fp, "--ml-dsa-sha256", pq_hash)
+            run(*trust_publisher, fp, error="отзовите")
+            run(*add_extra, cwd=pq_app, error="ML-DSA-65")
+            run(*add_extra, "--key", root / "publisher.pub", cwd=pq_app, error="ML-DSA-65")
+            if "ML-DSA-65" in algorithms:
+                git("add", "kumir.mldsa65.pub")
+                data = subprocess.check_output([compiler, "pkg", "signing-input"], cwd=repo)
+                (root / "input").write_bytes(data)
+                run("openssl", "pkeyutl", "-sign", "-rawin", "-inkey", pq_key,
+                    "-in", root / "input", "-out", repo / "kumir.mldsa65.sig")
+                git("add", "kumir.mldsa65.sig")
+                git("commit", "--no-gpg-sign", "-qm", "ML-DSA only")
+                run(compiler, "pkg", "add-git", "vai-extra", repo, "--rev", git("rev-parse", "HEAD"),
+                    cwd=pq_app, error="Подпись")
+                git("commit", "-S", "--allow-empty", "-qm", "both signatures")
+                dual = git("rev-parse", "HEAD")
+                run(compiler, "pkg", "add-git", "vai-extra", repo, "--rev", dual, cwd=pq_app)
+                run(compiler, "pkg", "lock", cwd=pq_app)
+                (repo / "lib.kum").write_bytes((repo / "lib.kum").read_bytes() + b"\n")
+                git("commit", "-aS", "-qm", "stale ML-DSA signature")
+                run(compiler, "pkg", "update", "vai-extra", "--rev", git("rev-parse", "HEAD"),
+                    cwd=pq_app, error="ML-DSA-65")
+                run(*restore, "--offline", cwd=pq_app)
         shutil.rmtree(repo)
         run(*update, root / "publisher.pub", cwd=multi)
         run(*restore, "--offline", cwd=fresh)
