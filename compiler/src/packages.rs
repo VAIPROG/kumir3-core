@@ -1,5 +1,6 @@
 //! Edit only the requested dependency, preserving the rest of kumir.toml.
 use shared::{module_path, types::KumirConfig};
+mod git;
 mod lock;
 use std::{fs, io::Write, path::Path};
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
@@ -8,6 +9,15 @@ use toml_edit::{DocumentMut, InlineTable, Item, Table};
 pub enum Action {
     /// Добавить библиотеку из локального каталога
     Add { name: String, path: String },
+    /// Подключить подписанный SSH-коммит из HTTPS-репозитория или локальной копии
+    AddGit {
+        name: String,
+        repository: String,
+        #[arg(long)]
+        rev: String,
+        #[arg(long)]
+        key: std::path::PathBuf,
+    },
     /// Удалить запись из манифеста, сохранив файлы библиотеки
     Remove { name: String },
     /// Проверить прямые зависимости и вывести пути
@@ -21,6 +31,15 @@ pub enum Action {
 }
 
 pub fn run(action: Action) -> Result<(), String> {
+    if let Action::AddGit {
+        name,
+        repository,
+        rev,
+        key,
+    } = action
+    {
+        return git::install(name, &repository, &rev, &key).map_err(|e| e.to_string());
+    }
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
     let file = root.join("kumir.toml");
     let original = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -59,7 +78,7 @@ pub fn run(action: Action) -> Result<(), String> {
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::Check { .. } | Action::Lock => unreachable!(),
+            Action::Check { .. } | Action::Lock | Action::AddGit { .. } => unreachable!(),
         }
     }
     let updated = doc.to_string();

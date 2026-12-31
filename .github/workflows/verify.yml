@@ -228,6 +228,10 @@ jobs:
           python tools/check_kite_strings.py "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
           python tools/check_kite_parity.py "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
 
+      - name: Verify signed Git packages offline
+        if: runner.os == 'Linux'
+        run: python3 -B tools/check_signed_package.py dist/kumir3-compiler target/release/kumir3-interpreter
+
       - name: Test progress API across a container restart
         if: runner.os == 'Linux'
         timeout-minutes: 5
