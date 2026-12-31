@@ -18,6 +18,16 @@ pub enum Action {
         #[arg(long)]
         key: std::path::PathBuf,
     },
+    /// Восстановить отсутствующие Git-пакеты и проверить kumir.lock
+    Install {
+        #[arg(long)]
+        key: Option<std::path::PathBuf>,
+        /// Отдельный ключ издателя для пакета. Можно повторять.
+        #[arg(long, value_name = "ИМЯ=ФАЙЛ", conflicts_with = "key")]
+        key_for: Vec<String>,
+        #[arg(long)]
+        offline: bool,
+    },
     /// Удалить запись из манифеста, сохранив файлы библиотеки
     Remove { name: String },
     /// Проверить прямые зависимости и вывести пути
@@ -31,6 +41,10 @@ pub enum Action {
 }
 
 pub fn run(action: Action) -> Result<(), String> {
+    run_with_origin(action, None)
+}
+
+fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), String> {
     if let Action::AddGit {
         name,
         repository,
@@ -48,6 +62,15 @@ pub fn run(action: Action) -> Result<(), String> {
     let write_lock = matches!(action, Action::Lock);
     let verify_lock = matches!(action, Action::Check { locked: true });
     let mut doc = original.parse::<DocumentMut>().map_err(|e| e.to_string())?;
+    if let Action::Install {
+        key,
+        key_for,
+        offline,
+    } = action
+    {
+        return git::restore(&original, &doc, key.as_deref(), &key_for, offline)
+            .map_err(|e| e.to_string());
+    }
     if edit {
         if file.is_symlink() {
             return Err("Нельзя заменить символическую ссылку kumir.toml".into());
@@ -71,6 +94,10 @@ pub fn run(action: Action) -> Result<(), String> {
                 }
                 let mut spec = InlineTable::new();
                 spec.insert("path", path.into());
+                if let Some((repository, rev)) = origin {
+                    spec.insert("repository", repository.into());
+                    spec.insert("rev", rev.into());
+                }
                 table.insert(&name, toml_edit::value(spec));
             }
             Action::Remove { name } => {
@@ -78,7 +105,10 @@ pub fn run(action: Action) -> Result<(), String> {
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::Check { .. } | Action::Lock | Action::AddGit { .. } => unreachable!(),
+            Action::Check { .. }
+            | Action::Lock
+            | Action::AddGit { .. }
+            | Action::Install { .. } => unreachable!(),
         }
     }
     let updated = doc.to_string();
