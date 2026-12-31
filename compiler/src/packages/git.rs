@@ -280,3 +280,71 @@ pub(super) fn restore(
     pending.commit();
     Ok(())
 }
+
+pub(super) fn update(
+    file: &Path,
+    original: &str,
+    mut doc: toml_edit::DocumentMut,
+    name: &str,
+    rev: &str,
+    key: &Path,
+) -> Result<()> {
+    use shared::types::KumirConfig;
+    let snapshot = |text: &str| -> Result<String> {
+        let config = KumirConfig::parse(text, file)?;
+        super::resolve(&config, text, true)?
+            .1
+            .ok_or_else(|| "Нет снимка зависимостей".into())
+    };
+    if file.is_symlink() {
+        return Err("Нельзя заменить ссылку kumir.toml".into());
+    }
+    let lock = file.with_file_name("kumir.lock");
+    if lock.is_symlink() {
+        return Err("Нельзя заменить ссылку kumir.lock".into());
+    }
+    let previous = fs::read_to_string(&lock).map_err(|e| format!("kumir.lock: {e}"))?;
+    let verify = || -> Result<()> {
+        if snapshot(original)?.parse::<toml::Table>()? != previous.parse::<toml::Table>()? {
+            return Err("kumir.lock устарел. Сначала проверьте локальные изменения".into());
+        }
+        Ok(())
+    };
+    verify()?;
+    let spec = doc
+        .get_mut("dependencies")
+        .and_then(|d| d.get_mut(name))
+        .and_then(|s| s.as_table_like_mut())
+        .ok_or("Нет такой Git-зависимости")?;
+    let field = |k: &str| {
+        spec.get(k)
+            .and_then(|v| v.as_str())
+            .ok_or("Нужна зависимость из pkg add-git")
+    };
+    let url = field("repository")?;
+    let old = field("rev")?;
+    let rev = rev.to_ascii_lowercase();
+    if field("path")? != directory(old)? {
+        return Err("Неверный путь Git-пакета".into());
+    }
+    if old == rev {
+        println!("{name}: уже установлен {rev}");
+        return Ok(());
+    }
+    let mut pending = Pending::default();
+    let path = pending.fetch(url, &rev, key)?;
+    spec.insert("path", toml_edit::value(path));
+    spec.insert("rev", toml_edit::value(&rev));
+    let updated = doc.to_string();
+    let expected = snapshot(&updated)?;
+    // Fetch may take time. Do not accept drift in other dependencies.
+    verify()?;
+    super::save(&lock, &previous, &expected)?;
+    if let Err(error) = super::save(file, original, &updated) {
+        super::save(&lock, &expected, &previous)?;
+        return Err(error.into());
+    }
+    pending.commit();
+    println!("{name}: установлен {rev}");
+    Ok(())
+}

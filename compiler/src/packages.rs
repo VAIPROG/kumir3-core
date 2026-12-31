@@ -28,6 +28,14 @@ pub enum Action {
         #[arg(long)]
         offline: bool,
     },
+    /// Обновить подписанный Git-пакет до указанного коммита
+    Update {
+        name: String,
+        #[arg(long)]
+        rev: String,
+        #[arg(long)]
+        key: std::path::PathBuf,
+    },
     /// Удалить запись из манифеста, сохранив файлы библиотеки
     Remove { name: String },
     /// Проверить прямые зависимости и вывести пути
@@ -62,6 +70,9 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     let write_lock = matches!(action, Action::Lock);
     let verify_lock = matches!(action, Action::Check { locked: true });
     let mut doc = original.parse::<DocumentMut>().map_err(|e| e.to_string())?;
+    if let Action::Update { name, rev, key } = action {
+        return git::update(&file, &original, doc, &name, &rev, &key).map_err(|e| e.to_string());
+    }
     if let Action::Install {
         key,
         key_for,
@@ -108,6 +119,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
             Action::Check { .. }
             | Action::Lock
             | Action::AddGit { .. }
+            | Action::Update { .. }
             | Action::Install { .. } => unreachable!(),
         }
     }
@@ -117,22 +129,9 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     if removing {
         return save(&file, &original, &updated).map_err(|e| e.to_string());
     }
-    let mut deps: Vec<_> = config.dependencies.values().collect();
-    deps.sort_unstable_by_key(|dep| &dep.name);
-    let mut lines = Vec::new();
-    let mut roots = Vec::new();
-    let mut entries = Vec::new();
-    for dep in deps {
-        let source = module_path::resolve_dependency(&config, dep)?;
-        lines.push(format!("{} -> {}", dep.name, source.file.display()));
-        if write_lock || verify_lock {
-            entries.push((dep, source.file.clone()));
-        }
-        roots.push(source);
-    }
-    let graph = module_path::load_graph(roots)?;
-    if write_lock || verify_lock {
-        lock::process(&config, entries, graph, write_lock)?;
+    let (lines, rendered) = resolve(&config, &original, write_lock || verify_lock)?;
+    if let Some(expected) = rendered {
+        lock::process(&config, expected, write_lock)?;
     }
     if edit {
         save(&file, &original, &updated).map_err(|e| e.to_string())?;
@@ -143,14 +142,44 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     Ok(())
 }
 
+fn resolve(
+    config: &KumirConfig,
+    manifest: &str,
+    snapshot: bool,
+) -> Result<(Vec<String>, Option<String>), String> {
+    let mut deps: Vec<_> = config.dependencies.values().collect();
+    deps.sort_unstable_by_key(|dep| &dep.name);
+    let mut lines = Vec::new();
+    let mut roots = Vec::new();
+    let mut entries = Vec::new();
+    for dep in deps {
+        let source = module_path::resolve_dependency(config, dep)?;
+        lines.push(format!("{} -> {}", dep.name, source.file.display()));
+        if snapshot {
+            entries.push((dep, source.file.clone()));
+        }
+        roots.push(source);
+    }
+    let graph = module_path::load_graph(roots)?;
+    let rendered = if snapshot {
+        Some(lock::render(config, entries, graph, manifest)?)
+    } else {
+        None
+    };
+    Ok((lines, rendered))
+}
+
 fn save(file: &Path, original: &str, updated: &str) -> std::io::Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(file.parent().unwrap())?;
     tmp.write_all(updated.as_bytes())?;
     tmp.as_file()
         .set_permissions(fs::metadata(file)?.permissions())?;
     tmp.as_file().sync_all()?;
-    if fs::read_to_string(file)? != original {
-        return Err(std::io::Error::other("kumir.toml изменён другим процессом"));
+    if file.is_symlink() || fs::read_to_string(file)? != original {
+        return Err(std::io::Error::other(format!(
+            "{} изменён другим процессом",
+            file.display()
+        )));
     }
     tmp.persist(file)?;
     Ok(())
