@@ -1,4 +1,5 @@
 //! Import an explicitly trusted SSH-signed Git snapshot. Never check out a worktree.
+use super::keyring::Trust;
 use shared::module_path;
 use std::{
     error::Error,
@@ -51,8 +52,21 @@ impl Repository {
         Ok(output.stdout)
     }
 
-    fn fetch(&self, url: &str, rev: &str, key: &str) -> Result<()> {
-        fs::write(self.0.join("allowed"), format!("publisher {key}\n"))?;
+    fn published_key(&self, rev: &str, expected: &str) -> Result<String> {
+        let entry = self.git(&["ls-tree", "-lz", rev, "--", "kumir.pub"])?;
+        let fields: Vec<_> = std::str::from_utf8(&entry)?.split_whitespace().collect();
+        if !matches!(
+            fields.as_slice(),
+            ["100644" | "100755", "blob", _, _, "kumir.pub\0"]
+        ) || fields[3].parse::<usize>()? > 4096
+        {
+            return Err("Нужен обычный файл kumir.pub до 4096 байт в корне пакета".into());
+        }
+        let bytes = self.git(&["cat-file", "blob", fields[2]])?;
+        super::keyring::check_published(std::str::from_utf8(&bytes)?, expected)
+    }
+
+    fn fetch(&self, url: &str, rev: &str, trust: Trust) -> Result<()> {
         self.git(&["init", "--bare", "--template=", "."])?;
         let local;
         let remote = if url.starts_with("https://") {
@@ -70,6 +84,11 @@ impl Repository {
             remote,
             rev,
         ])?;
+        let key = match trust {
+            Trust::Key(key) => key,
+            Trust::Discover(fp) => self.published_key(rev, &fp)?,
+        };
+        fs::write(self.0.join("allowed"), format!("publisher {key}\n"))?;
         // %G? is G only for a valid signature by a trusted signer. Require the
         // fetched object itself to be the requested commit, not an annotated tag.
         let status = self.git(&[
@@ -156,7 +175,7 @@ impl Pending {
         let key = super::keyring::resolve(name, url, key)?;
         let temp = tempfile::tempdir()?;
         let repo = Repository(temp.path().to_owned());
-        repo.fetch(url, rev, &key)?;
+        repo.fetch(url, rev, key)?;
         fs::create_dir(&path)?;
         self.0.push(path.clone());
         repo.export(Path::new(&path), rev)?;

@@ -10,12 +10,22 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Store = BTreeMap<String, BTreeMap<String, String>>;
+// Source keys are absolute paths or HTTPS URLs. This slot cannot be a source.
+const PUBLISHER: &str = "publisher:";
 const REVOKED: &str = "revoked";
 
 #[derive(clap::Subcommand)]
 pub enum Action {
     /// Показать доверенные и отозванные привязки
     List,
+    /// Закрепить отпечаток для семейства пакетов ИЗДАТЕЛЬ-*
+    TrustPublisher {
+        publisher: String,
+        #[arg(long)]
+        fingerprint: String,
+    },
+    /// Запретить новые загрузки семейства ИЗДАТЕЛЬ-*
+    RevokePublisher { publisher: String },
     /// Доверять издателю после независимой сверки отпечатка
     Trust {
         name: String,
@@ -94,26 +104,67 @@ fn fingerprint(key: &str) -> Result<String> {
         .to_owned())
 }
 
-pub(super) fn resolve(name: &str, repository: &str, explicit: Option<&Path>) -> Result<String> {
+pub(super) enum Trust {
+    Key(String),
+    // Only a locally pinned fingerprint can enable discovery from Git.
+    Discover(String),
+}
+
+pub(super) fn check_published(text: &str, expected: &str) -> Result<String> {
+    let key = normalize(text)?;
+    if fingerprint(&key)? != expected {
+        return Err("Отпечаток ключа издателя не совпадает".into());
+    }
+    Ok(key)
+}
+
+pub(super) fn resolve(name: &str, repository: &str, explicit: Option<&Path>) -> Result<Trust> {
     let id = source(repository)?;
     let store = load(&location()?)?;
     let pinned = store.get(name).and_then(|sources| sources.get(&id));
-    if pinned.is_some_and(|s| s == REVOKED) {
+    let publisher = name
+        .split_once('-')
+        .and_then(|(prefix, _)| store.get(prefix))
+        .and_then(|sources| sources.get(PUBLISHER));
+    if [pinned, publisher]
+        .into_iter()
+        .flatten()
+        .any(|s| s == REVOKED)
+    {
         return Err(format!("{name}: доверие отозвано").into());
     }
     let given = explicit
         .map(|p| -> Result<_> { normalize(&fs::read_to_string(p)?) })
         .transpose()?;
-    if let Some(value) = pinned {
+    let known = if let Some(value) = pinned {
         let trusted = normalize(value)?;
         if given.is_some_and(|k| k != trusted) {
             return Err(format!("{name}: ключ не совпадает с доверенным").into());
         }
-        return Ok(trusted);
+        Some(trusted)
+    } else {
+        given
+    };
+    match (known, publisher) {
+        (Some(key), Some(fp)) => Ok(Trust::Key(check_published(&key, fp)?)),
+        (Some(key), None) => Ok(Trust::Key(key)),
+        (None, Some(fp)) => Ok(Trust::Discover(fp.clone())),
+        (None, None) => Err(format!(
+            "{name}: укажите доверенный открытый ключ через --key или --key-for"
+        )
+        .into()),
     }
-    given.ok_or_else(|| {
-        format!("{name}: укажите доверенный открытый ключ через --key или --key-for").into()
-    })
+}
+
+fn validate_publisher(name: &str) -> Result<()> {
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    {
+        return Err("Имя издателя: строчные латинские буквы и цифры".into());
+    }
+    Ok(())
 }
 
 pub(super) fn run(action: Action) -> Result<()> {
@@ -121,6 +172,10 @@ pub(super) fn run(action: Action) -> Result<()> {
     if matches!(action, Action::List) {
         for (name, sources) in load(&path)? {
             for (repository, value) in sources {
+                if repository == PUBLISHER {
+                    println!("{name}-* {value}");
+                    continue;
+                }
                 let label = if value == REVOKED {
                     "отозван".to_owned()
                 } else {
@@ -141,6 +196,34 @@ pub(super) fn run(action: Action) -> Result<()> {
     guard.lock()?;
     let mut store = load(&path)?;
     match action {
+        Action::TrustPublisher {
+            publisher,
+            fingerprint: fp,
+        } => {
+            validate_publisher(&publisher)?;
+            if !fp.strip_prefix("SHA256:").is_some_and(|s| {
+                s.len() == 43
+                    && s.bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'+' || c == b'/')
+            }) {
+                return Err("Нужен полный SSH-отпечаток SHA256".into());
+            }
+            let sources = store.entry(publisher).or_default();
+            if sources
+                .get(PUBLISHER)
+                .is_some_and(|old| old != REVOKED && old != &fp)
+            {
+                return Err("Сначала отзовите прежний ключ издателя".into());
+            }
+            sources.insert(PUBLISHER.into(), fp);
+        }
+        Action::RevokePublisher { publisher } => {
+            validate_publisher(&publisher)?;
+            *store
+                .get_mut(&publisher)
+                .and_then(|s| s.get_mut(PUBLISHER))
+                .ok_or("Издатель не найден")? = REVOKED.into();
+        }
         Action::Trust {
             name,
             repository,
