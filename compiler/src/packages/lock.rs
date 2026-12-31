@@ -26,12 +26,12 @@ fn relative(root: &Path, path: &Path) -> Result<String, String> {
     Ok(parts.join("/"))
 }
 
-pub(super) fn process(
+pub(super) fn render(
     config: &KumirConfig,
     entries: Vec<(&DependencySpec, PathBuf)>,
     graph: Graph<Program>,
-    write: bool,
-) -> Result<(), String> {
+    manifest: &str,
+) -> Result<String, String> {
     let root = config
         .project_root
         .canonicalize()
@@ -42,8 +42,14 @@ pub(super) fn process(
     }
     let mut lock = LockFile::new(&path);
     let mut inputs = BTreeMap::new();
-    for file in std::iter::once(&config.config_path)
-        .chain(&graph.manifests)
+    // Updates render the candidate manifest before publishing either file.
+    inputs.insert(
+        relative(&root, &config.config_path)?,
+        format!("sha256:{:x}", Sha256::digest(manifest.as_bytes())),
+    );
+    for file in graph
+        .manifests
+        .iter()
         .chain(graph.modules.iter().map(|(file, _)| file))
     {
         let key = relative(&root, file)?;
@@ -76,6 +82,12 @@ pub(super) fn process(
     let mut expected = lock.to_toml();
     expected.push_str("\n[inputs]\n");
     expected.push_str(&toml::to_string(&inputs).map_err(|e| e.to_string())?);
+    Ok(expected)
+}
+
+pub(super) fn process(config: &KumirConfig, expected: String, write: bool) -> Result<(), String> {
+    let root = &config.project_root;
+    let path = root.join("kumir.lock");
     let existing = match fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -95,7 +107,7 @@ pub(super) fn process(
     if existing.as_deref() == Some(&expected) {
         return Ok(());
     }
-    let mut tmp = tempfile::NamedTempFile::new_in(&root).map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
     tmp.write_all(expected.as_bytes())
         .and_then(|_| tmp.as_file().sync_all())
         .map_err(|e| e.to_string())?;
