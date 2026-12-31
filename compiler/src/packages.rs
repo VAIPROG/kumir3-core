@@ -1,12 +1,16 @@
 //! Edit only the requested dependency, preserving the rest of kumir.toml.
 use shared::{module_path, types::KumirConfig};
 mod git;
+mod keyring;
 mod lock;
 use std::{fs, io::Write, path::Path};
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
 #[derive(clap::Subcommand)]
 pub enum Action {
+    /// Локальные ключи издателей Git-пакетов
+    #[command(subcommand)]
+    Keyring(keyring::Action),
     /// Добавить библиотеку из локального каталога
     Add { name: String, path: String },
     /// Подключить подписанный SSH-коммит из HTTPS-репозитория или локальной копии
@@ -16,7 +20,7 @@ pub enum Action {
         #[arg(long)]
         rev: String,
         #[arg(long)]
-        key: std::path::PathBuf,
+        key: Option<std::path::PathBuf>,
     },
     /// Восстановить отсутствующие Git-пакеты и проверить kumir.lock
     Install {
@@ -34,7 +38,7 @@ pub enum Action {
         #[arg(long)]
         rev: String,
         #[arg(long)]
-        key: std::path::PathBuf,
+        key: Option<std::path::PathBuf>,
     },
     /// Удалить запись из манифеста, сохранив файлы библиотеки
     Remove { name: String },
@@ -53,6 +57,9 @@ pub fn run(action: Action) -> Result<(), String> {
 }
 
 fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), String> {
+    if let Action::Keyring(command) = action {
+        return keyring::run(command).map_err(|e| e.to_string());
+    }
     if let Action::AddGit {
         name,
         repository,
@@ -60,7 +67,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
         key,
     } = action
     {
-        return git::install(name, &repository, &rev, &key).map_err(|e| e.to_string());
+        return git::install(name, &repository, &rev, key.as_deref()).map_err(|e| e.to_string());
     }
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
     let file = root.join("kumir.toml");
@@ -71,7 +78,8 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     let verify_lock = matches!(action, Action::Check { locked: true });
     let mut doc = original.parse::<DocumentMut>().map_err(|e| e.to_string())?;
     if let Action::Update { name, rev, key } = action {
-        return git::update(&file, &original, doc, &name, &rev, &key).map_err(|e| e.to_string());
+        return git::update(&file, &original, doc, &name, &rev, key.as_deref())
+            .map_err(|e| e.to_string());
     }
     if let Action::Install {
         key,
@@ -116,7 +124,8 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::Check { .. }
+            Action::Keyring(_)
+            | Action::Check { .. }
             | Action::Lock
             | Action::AddGit { .. }
             | Action::Update { .. }

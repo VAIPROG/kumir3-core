@@ -810,6 +810,7 @@ name = "kumir3-compiler"
 version = "0.2.0-alpha.9"
 dependencies = [
  "clap",
+ "dirs",
  "same-file",
  "sha2",
  "shared",
