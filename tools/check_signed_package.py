@@ -1,5 +1,6 @@
 """Exercise signed package imports using disposable local keys and a local Git origin."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,7 @@ def check(compiler, interpreter):
         original = manifest.read_bytes()
 
         def run(*args, cwd=app, error=None):
-            result = subprocess.run(args, cwd=cwd, capture_output=True, encoding="utf8", timeout=60)
+            result = subprocess.run(args, cwd=cwd, env={**os.environ, "XDG_CONFIG_HOME": str(root / "config")}, capture_output=True, encoding="utf8", timeout=60)
             if error is None and result.returncode:
                 raise AssertionError((args, result.stderr))
             if error is not None and (not result.returncode or error not in result.stderr):
@@ -149,6 +150,41 @@ def check(compiler, interpreter):
             raise AssertionError("updated algorithm not selected")
         shutil.rmtree(multi / ("kumir-git-" + latest))
         run(*trusted, cwd=multi)
+        if sys.platform.startswith("linux"):
+            ring = (compiler, "pkg", "keyring")
+            def fingerprint(key):
+                return run("ssh-keygen", "-lf", root / (key + ".pub"), "-E", "sha256").split()[1]
+            fp = fingerprint("publisher")
+            other_fp = fingerprint("other")
+            trust = (*ring, "trust", "numbers", repo, "--key", root / "publisher.pub", "--fingerprint")
+            run(*trust, other_fp, error="не совпадает")
+            if run(*ring, "list"):
+                raise AssertionError("unexpected trust after wrong fingerprint")
+            run(*trust, fp)
+            if fp not in run(*ring, "list"):
+                raise AssertionError("missing fingerprint")
+            run(*ring, "trust", "numbers", repo, "--key", root / "other.pub",
+                "--fingerprint", other_fp, error="отзовите")
+            project = root / "keyring app"
+            project.mkdir()
+            (project / "kumir.toml").write_bytes(original)
+            add = (compiler, "pkg", "add-git", "numbers", repo, "--rev", revision)
+            run(compiler, "pkg", "add-git", "extra", repo, "--rev", second,
+                cwd=project, error="--key")
+            run(compiler, "pkg", "add-git", "numbers", project, "--rev", revision,
+                cwd=project, error="--key")
+            run(*add, "--key", root / "other.pub", cwd=project, error="не совпадает")
+            run(*add, cwd=project)
+            run(compiler, "pkg", "lock", cwd=project)
+            run(*update[:-1], cwd=project)
+            shutil.rmtree(project / ("kumir-git-" + latest))
+            run(*restore, cwd=project)
+            run(*ring, "revoke", "numbers", repo, cwd=project)
+            run(*restore, "--offline", cwd=project)
+            shutil.rmtree(project / ("kumir-git-" + latest))
+            run(*trusted, cwd=project, error="отозвано")
+            run(*trust, fp)
+            run(*restore, cwd=project)
         shutil.rmtree(repo)
         run(*update, root / "publisher.pub", cwd=multi)
         run(*restore, "--offline", cwd=fresh)
