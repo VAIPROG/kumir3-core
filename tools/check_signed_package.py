@@ -117,7 +117,40 @@ def check(compiler, interpreter):
         run(*by_package, "--key-for", "numbers=other", cwd=multi, error="повторно")
         run(*by_package, "--key-for", f"extra={root / 'other.pub'}", cwd=multi)
         run(*restore, "--offline", cwd=multi)
+        # Updating one publisher must not re-lock unrelated local changes.
+        git("config", "user.signingkey", root / "publisher")
+        git("commit", "-S", "--allow-empty", "-qm", "wrong package")
+        wrong = git("rev-parse", "HEAD")
+        run(compiler, "pkg", "update", "numbers", "--rev", wrong, "--key",
+            root / "publisher.pub", cwd=multi, error="ожидался пакет")
+        if (multi / ("kumir-git-" + wrong)).exists():
+            raise AssertionError("incompatible package left behind")
+        (repo / "kumir.toml").write_text("[package]\nname='numbers'\nversion='1.1.0'\n", encoding="utf8")
+        (repo / "lib.kum").write_text("алг цел ответ\nнач\nзнач := 43\nкон\n", encoding="utf8")
+        git("commit", "-aS", "-qm", "new release")
+        latest = git("rev-parse", "HEAD")
+        update = (compiler, "pkg", "update", "numbers", "--rev", latest, "--key")
+        other_file = multi / ("kumir-git-" + second) / "lib.kum"
+        other_bytes = other_file.read_bytes()
+        before = {path: path.read_bytes() for path in (multi / "kumir.toml", multi / "kumir.lock")}
+        run(*update, root / "other.pub", cwd=multi, error="Подпись")
+        other_file.write_bytes(other_bytes + b"\n")
+        run(*update, root / "publisher.pub", cwd=multi, error="устарел")
+        other_file.write_bytes(other_bytes)
+        if any(p.read_bytes() != data for p, data in before.items()) or (multi / ("kumir-git-" + latest)).exists():
+            raise AssertionError("failed update changed project")
+        run(*update, root / "publisher.pub", cwd=multi)
+        run(*restore, "--offline", cwd=multi)
+        if other_file.read_bytes() != other_bytes or not (multi / installed.name).exists():
+            raise AssertionError("update changed unrelated files")
+        updated_script = multi / "main.kum"
+        updated_script.write_text('подключить "numbers"\nвывод ответ()\n', encoding="utf8")
+        if run(interpreter, updated_script) != "43" or run(compiler, "run", updated_script) != "43":
+            raise AssertionError("updated algorithm not selected")
+        shutil.rmtree(multi / ("kumir-git-" + latest))
+        run(*trusted, cwd=multi)
         shutil.rmtree(repo)
+        run(*update, root / "publisher.pub", cwd=multi)
         run(*restore, "--offline", cwd=fresh)
         run(*restore, cwd=fresh)
         (restored / "lib.kum").write_bytes(b"\n")
