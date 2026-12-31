@@ -69,8 +69,62 @@ def check(compiler, interpreter):
             "--key", root / "publisher.pub", error="уже существует")
         if manifest.read_bytes() != saved:
             raise AssertionError("repeat install changed manifest")
-        shutil.rmtree(repo)
         run(compiler, "pkg", "lock")
+        # Restore a fresh project from the two tracked files only.
+        fresh = root / "fresh"
+        fresh.mkdir()
+        for filename in ("kumir.toml", "kumir.lock"):
+            shutil.copyfile(app / filename, fresh / filename)
+        restored = fresh / installed.name
+        lock = fresh / "kumir.lock"
+        snapshot = lock.read_bytes()
+        restore = (compiler, "pkg", "install")
+        trusted = (*restore, "--key", root / "publisher.pub")
+        run(*restore, "--offline", cwd=fresh, error="--offline")
+        run(*restore, cwd=fresh, error="--key")
+        run(*restore, "--key", root / "other.pub", cwd=fresh, error="Подпись")
+        (fresh / "kumir.toml").write_bytes(saved + b"\n")
+        run(*restore, cwd=fresh, error="не соответствует")
+        (fresh / "kumir.toml").write_bytes(saved)
+        lock.write_bytes(snapshot.replace(b"checksum =", b"unexpected ="))
+        run(*trusted, cwd=fresh, error="устарел")
+        if restored.exists() or (fresh / "kumir.toml").read_bytes() != saved:
+            raise AssertionError("failed restore left partial changes")
+        lock.write_bytes(snapshot)
+        run(*trusted, cwd=fresh)
+        if (restored / "lib.kum").read_bytes() != (installed / "lib.kum").read_bytes():
+            raise AssertionError("restored source mismatch")
+        # If the second publisher is not trusted, roll back the first package too.
+        multi = root / "multi"
+        multi.mkdir()
+        (multi / "kumir.toml").write_bytes(original)
+        run(compiler, "pkg", "add-git", "numbers", repo, "--rev", revision,
+            "--key", root / "publisher.pub", cwd=multi)
+        git("config", "user.signingkey", root / "other")
+        (repo / "kumir.toml").write_text("[package]\nname='extra'\n", encoding="utf8")
+        (repo / "lib.kum").write_text("алг цел второй\nнач\nзнач := 2\nкон\n", encoding="utf8")
+        git("commit", "-aS", "-qm", "second publisher")
+        second = git("rev-parse", "HEAD")
+        run(compiler, "pkg", "add-git", "extra", repo, "--rev", second,
+            "--key", root / "other.pub", cwd=multi)
+        run(compiler, "pkg", "lock", cwd=multi)
+        for sha in (revision, second):
+            shutil.rmtree(multi / ("kumir-git-" + sha))
+        run(*trusted, cwd=multi, error="Подпись")
+        if list(multi.glob("kumir-git-*")):
+            raise AssertionError("incomplete rollback")
+        by_package = (*restore, "--key-for", f"numbers={root / 'publisher.pub'}")
+        run(*by_package, "--key-for", "numbers=other", cwd=multi, error="повторно")
+        run(*by_package, "--key-for", f"extra={root / 'other.pub'}", cwd=multi)
+        run(*restore, "--offline", cwd=multi)
+        shutil.rmtree(repo)
+        run(*restore, "--offline", cwd=fresh)
+        run(*restore, cwd=fresh)
+        (restored / "lib.kum").write_bytes(b"\n")
+        run(*trusted, cwd=fresh, error="устарел")
+        if (restored / "lib.kum").read_bytes() != b"\n" or lock.read_bytes() != snapshot:
+            raise AssertionError("restore overwrote existing files")
+
         run(compiler, "pkg", "check", "--locked")
         script = app / "main.kum"
         script.write_text('подключить "numbers"\nвывод ответ()\n', encoding="utf8")
