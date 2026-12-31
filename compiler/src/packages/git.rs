@@ -51,29 +51,13 @@ impl Repository {
         Ok(output.stdout)
     }
 
-    fn fetch(&self, url: &str, rev: &str, key: &Path) -> Result<()> {
-        let text = fs::read_to_string(key)?;
-        let mut fields = text.split_whitespace();
-        let kind = fields.next().unwrap_or_default();
-        let data = fields.next().unwrap_or_default();
-        if text.trim().lines().count() != 1 || kind != "ssh-ed25519" || data.is_empty() {
-            return Err("Нужен один открытый ключ ssh-ed25519".into());
-        }
-        fs::write(self.0.join("allowed"), format!("publisher {kind} {data}\n"))?;
+    fn fetch(&self, url: &str, rev: &str, key: &str) -> Result<()> {
+        fs::write(self.0.join("allowed"), format!("publisher {key}\n"))?;
         self.git(&["init", "--bare", "--template=", "."])?;
         let local;
-        let remote = if let Some(rest) = url.strip_prefix("https://") {
-            if rest.is_empty()
-                || rest.contains(['@', '?', '#', '\\'])
-                || rest.chars().any(char::is_whitespace)
-            {
-                return Err("Нужен HTTPS-адрес без реквизитов доступа".into());
-            }
+        let remote = if url.starts_with("https://") {
             url
         } else {
-            if url.contains("://") {
-                return Err("Поддерживаются HTTPS и локальные каталоги".into());
-            }
             local = Path::new(url).canonicalize()?;
             local.to_str().ok_or("Путь не в UTF-8")?
         };
@@ -164,14 +148,15 @@ fn directory(rev: &str) -> Result<String> {
 struct Pending(Vec<String>);
 
 impl Pending {
-    fn fetch(&mut self, url: &str, rev: &str, key: &Path) -> Result<String> {
+    fn fetch(&mut self, name: &str, url: &str, rev: &str, key: Option<&Path>) -> Result<String> {
         let path = directory(rev)?;
         if Path::new(&path).try_exists()? {
             return Err(format!("{path} уже существует").into());
         }
+        let key = super::keyring::resolve(name, url, key)?;
         let temp = tempfile::tempdir()?;
         let repo = Repository(temp.path().to_owned());
-        repo.fetch(url, rev, key)?;
+        repo.fetch(url, rev, &key)?;
         fs::create_dir(&path)?;
         self.0.push(path.clone());
         repo.export(Path::new(&path), rev)?;
@@ -193,10 +178,10 @@ impl Drop for Pending {
     }
 }
 
-pub(super) fn install(name: String, url: &str, rev: &str, key: &Path) -> Result<()> {
+pub(super) fn install(name: String, url: &str, rev: &str, key: Option<&Path>) -> Result<()> {
     let rev = rev.to_ascii_lowercase();
     let mut pending = Pending::default();
-    let path = pending.fetch(url, &rev, key)?;
+    let path = pending.fetch(name.as_ref(), url, &rev, key)?;
     super::run_with_origin(super::Action::Add { name, path }, Some((url, &rev)))?;
     pending.commit();
     Ok(())
@@ -267,13 +252,7 @@ pub(super) fn restore(
             if offline {
                 return Err(format!("{name}: нет локальной копии (--offline)").into());
             }
-            pending.fetch(
-                url,
-                rev,
-                key.or_else(|| keys.get(name).copied()).ok_or_else(|| {
-                    format!("{name}: укажите доверенный открытый ключ через --key или --key-for")
-                })?,
-            )?;
+            pending.fetch(name, url, rev, key.or_else(|| keys.get(name).copied()))?;
         }
     }
     super::run(super::Action::Check { locked: true })?;
@@ -287,7 +266,7 @@ pub(super) fn update(
     mut doc: toml_edit::DocumentMut,
     name: &str,
     rev: &str,
-    key: &Path,
+    key: Option<&Path>,
 ) -> Result<()> {
     use shared::types::KumirConfig;
     let snapshot = |text: &str| -> Result<String> {
@@ -332,7 +311,7 @@ pub(super) fn update(
         return Ok(());
     }
     let mut pending = Pending::default();
-    let path = pending.fetch(url, &rev, key)?;
+    let path = pending.fetch(name, url, &rev, key)?;
     spec.insert("path", toml_edit::value(path));
     spec.insert("rev", toml_edit::value(&rev));
     let updated = doc.to_string();
