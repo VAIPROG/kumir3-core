@@ -420,6 +420,7 @@ impl KumirConfig {
             if let Some(v) = t
                 .get("main")
                 .or_else(|| t.get("главный"))
+                .or_else(|| t.get("main_file"))
                 .and_then(|v| v.as_str())
             {
                 cfg.build.main_file = PathBuf::from(v);
@@ -427,6 +428,7 @@ impl KumirConfig {
             if let Some(v) = t
                 .get("output")
                 .or_else(|| t.get("выход"))
+                .or_else(|| t.get("output_dir"))
                 .and_then(|v| v.as_str())
             {
                 cfg.build.output_dir = PathBuf::from(v);
@@ -434,6 +436,7 @@ impl KumirConfig {
             cfg.build.optimization_level =
                 t.get("optimization")
                     .or_else(|| t.get("оптимизация"))
+                    .or_else(|| t.get("optimization_level"))
                     .and_then(|v| v.as_integer())
                     .unwrap_or(cfg.build.optimization_level as i64) as u8;
             cfg.build.debug_info = t
@@ -835,6 +838,18 @@ fn parse_deps_table(
 #[cfg(test)]
 mod document_tests {
     use super::*;
+
+    #[test]
+    fn documented_build_fields_are_read() {
+        let cfg = KumirConfig::parse(
+            "[build]\nmain_file='src/api.kum'\noutput_dir='out'\noptimization_level=3",
+            Path::new("kumir.toml"),
+        )
+        .unwrap();
+        assert_eq!(cfg.build.main_file, Path::new("src/api.kum"));
+        assert_eq!(cfg.build.output_dir, Path::new("out"));
+        assert_eq!(cfg.build.optimization_level, 3);
+    }
 
     #[test]
     fn project_reads_a_full_toml_document() {

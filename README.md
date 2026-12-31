@@ -110,9 +110,11 @@ api
 
 ## <img src=".github/assets/emoji/code.png" width="42" alt=""> Как запустить
 
-В Alpha 9 попробуй [вычисляемые свойства](examples/properties.kum), [перегрузку операторов](examples/operators.kum) и [обобщённые классы](examples/generic_pair.kum). При обновлении распакуй архив целиком в новую папку, чтобы компилятор и каталог `runtime` были из одного выпуска.
+В Beta 1 попробуй [вычисляемые свойства](examples/properties.kum), [перегрузку операторов](examples/operators.kum) и [обобщённые классы](examples/generic_pair.kum). При обновлении распакуй архив целиком в новую папку, чтобы компилятор и каталог `runtime` были из одного выпуска.
 
-Скачай [Alpha 9](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-alpha.9) для Linux x86-64, Windows x86-64 или macOS ARM64. Для проверки скачай также соседний файл `.sha256`. В папке загрузок выполни команду для своей системы.
+Создай библиотеку через `kumir3-pkg new math` или приложение через `kumir3-pkg new demo --bin`. [Подключение внешних библиотек](docs/USER_LIBRARIES.md#быстрый-старт).
+
+Скачай [Beta 1](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-beta.1) для Linux x86-64, Windows x86-64 или macOS ARM64. Для проверки скачай также соседний файл `.sha256`. В папке загрузок выполни команду для своей системы.
 
 | Система | Проверка архива |
 | --- | --- |
@@ -142,7 +144,7 @@ api
 | `kumir3-tui` | Поработать в интерактивном текстовом интерфейсе. |
 | `kumir3-compiler` | Собрать исполняемый файл, посмотреть IR или сгенерированный Rust. |
 
-В Alpha 7 команды назывались `interpreter-cli` и `interpreter-tui`. При переходе на Alpha 9 замени их в скриптах на `kumir3-interpreter` и `kumir3-tui` соответственно. Компилятор сохранил имя `kumir3-compiler`. Держи все три файла рядом.
+В Alpha 7 команды назывались `interpreter-cli` и `interpreter-tui`. При переходе на Beta 1 замени их в скриптах на `kumir3-interpreter` и `kumir3-tui` соответственно. Компилятор сохранил имя `kumir3-compiler`. Держи исполняемые файлы рядом.
 
 ### От строки в REPL до запуска программы
 

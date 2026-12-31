@@ -109,9 +109,11 @@ Both engines print `[3, 4]` and `10`. The [full example](examples/set/collection
 
 ## <img src=".github/assets/emoji/stars.png" width="42" alt=""> Run or compile
 
-Try [computed properties](examples/properties.kum), [operator overloading](examples/operators.kum) and [generic classes](examples/generic_pair.kum) in Alpha 9. Extract the full archive into a new directory to keep the compiler and its `runtime` together.
+Try [computed properties](examples/properties.kum), [operator overloading](examples/operators.kum) and [generic classes](examples/generic_pair.kum) in Beta 1. Extract the full archive into a new directory to keep the compiler and its `runtime` together.
 
-Download [Alpha 9](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-alpha.9) and the matching `.sha256` file. Run the command for your platform from the download directory.
+Create a library with `kumir3-pkg new math` or an application with `kumir3-pkg new demo --bin`. Run `cd demo`, then `kumir3-pkg add math ../math` and `kumir3-pkg lock`.
+
+Download [Beta 1](https://github.com/VAIPROG/kumir3-core/releases/tag/v0.2.0-beta.1) and the matching `.sha256` file. Run the command for your platform from the download directory.
 
 | Platform | Verify the archive |
 | --- | --- |

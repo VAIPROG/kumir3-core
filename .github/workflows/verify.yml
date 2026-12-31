@@ -221,10 +221,12 @@ jobs:
         run: |
           mkdir -p dist
           cp "target/release/kumir3-compiler${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
+          cp "target/release/kumir3-pkg${{ runner.os == 'Windows' && '.exe' || '' }}" dist/
           python tools/check_api.py "target/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/api.kum
           python tools/check_routes.py "target/release/kumir3-interpreter${{ runner.os == 'Windows' && '.exe' || '' }}" examples/backend/routes.kum
           python -B tools/package_runtime.py dist --smoke-only
           ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
+          python tools/check_pkg_cli.py "dist/kumir3-pkg$ext" "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
           python tools/check_kite_strings.py "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
           python tools/check_kite_parity.py "target/release/kumir3-interpreter$ext" "dist/kumir3-compiler$ext"
 
