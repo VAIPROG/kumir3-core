@@ -27,6 +27,18 @@ pub enum Action {
         #[arg(long)]
         ml_dsa_sha256: Option<String>,
     },
+    /// Заменить отпечатки после независимой сверки старых и новых ключей
+    RotatePublisher {
+        publisher: String,
+        #[arg(long)]
+        old_fingerprint: String,
+        #[arg(long)]
+        fingerprint: String,
+        #[arg(long, requires = "ml_dsa_sha256")]
+        old_ml_dsa_sha256: Option<String>,
+        #[arg(long)]
+        ml_dsa_sha256: Option<String>,
+    },
     /// Запретить новые загрузки семейства ИЗДАТЕЛЬ-*
     RevokePublisher { publisher: String },
     /// Доверять издателю после независимой сверки отпечатка
@@ -186,6 +198,25 @@ fn validate_publisher(name: &str) -> Result<()> {
     Ok(())
 }
 
+fn publisher_pin(fp: &str, ml_dsa_sha256: Option<String>) -> Result<String> {
+    if !fp.strip_prefix("SHA256:").is_some_and(|s| {
+        s.len() == 43
+            && s.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'+' || c == b'/')
+    }) {
+        return Err("Нужен полный SSH-отпечаток SHA256".into());
+    }
+    let pin = if let Some(hash) = ml_dsa_sha256 {
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Нужен SHA-256 ключа ML-DSA-65".into());
+        }
+        format!("{fp}|ml-dsa-65:{}", hash.to_ascii_lowercase())
+    } else {
+        fp.to_owned()
+    };
+    Ok(pin)
+}
+
 pub(super) fn run(action: Action) -> Result<()> {
     let path = location()?;
     if matches!(action, Action::List) {
@@ -221,21 +252,7 @@ pub(super) fn run(action: Action) -> Result<()> {
             ml_dsa_sha256,
         } => {
             validate_publisher(&publisher)?;
-            if !fp.strip_prefix("SHA256:").is_some_and(|s| {
-                s.len() == 43
-                    && s.bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || c == b'+' || c == b'/')
-            }) {
-                return Err("Нужен полный SSH-отпечаток SHA256".into());
-            }
-            let pin = if let Some(hash) = ml_dsa_sha256 {
-                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return Err("Нужен SHA-256 ключа ML-DSA-65".into());
-                }
-                format!("{fp}|ml-dsa-65:{}", hash.to_ascii_lowercase())
-            } else {
-                fp.clone()
-            };
+            let pin = publisher_pin(&fp, ml_dsa_sha256)?;
             let sources = store.entry(publisher).or_default();
             if sources
                 .get(PUBLISHER)
@@ -244,6 +261,25 @@ pub(super) fn run(action: Action) -> Result<()> {
                 return Err("Сначала отзовите прежний ключ издателя".into());
             }
             sources.insert(PUBLISHER.into(), pin);
+        }
+        Action::RotatePublisher {
+            publisher,
+            old_fingerprint,
+            fingerprint,
+            old_ml_dsa_sha256,
+            ml_dsa_sha256,
+        } => {
+            validate_publisher(&publisher)?;
+            let expected = publisher_pin(&old_fingerprint, old_ml_dsa_sha256)?;
+            let next = publisher_pin(&fingerprint, ml_dsa_sha256)?;
+            let current = store
+                .get_mut(&publisher)
+                .and_then(|sources| sources.get_mut(PUBLISHER))
+                .ok_or("Издатель не найден")?;
+            if current != &expected {
+                return Err("Прежние отпечатки не совпадают или доверие отозвано".into());
+            }
+            *current = next;
         }
         Action::RevokePublisher { publisher } => {
             validate_publisher(&publisher)?;
