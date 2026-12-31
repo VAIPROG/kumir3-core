@@ -152,28 +152,131 @@ impl Repository {
     }
 }
 
-pub(super) fn install(name: String, url: &str, rev: &str, key: &Path) -> Result<()> {
+fn directory(rev: &str) -> Result<String> {
     if rev.len() != 40 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Нужен полный SHA коммита Git из 40 символов".into());
     }
+    Ok(format!("kumir-git-{rev}"))
+}
+
+// Track only directories successfully created by this invocation.
+#[derive(Default)]
+struct Pending(Vec<String>);
+
+impl Pending {
+    fn fetch(&mut self, url: &str, rev: &str, key: &Path) -> Result<String> {
+        let path = directory(rev)?;
+        if Path::new(&path).try_exists()? {
+            return Err(format!("{path} уже существует").into());
+        }
+        let temp = tempfile::tempdir()?;
+        let repo = Repository(temp.path().to_owned());
+        repo.fetch(url, rev, key)?;
+        fs::create_dir(&path)?;
+        self.0.push(path.clone());
+        repo.export(Path::new(&path), rev)?;
+        Ok(path)
+    }
+
+    fn commit(mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            if let Err(e) = fs::remove_dir_all(path) {
+                eprintln!("Не удалось убрать неполную установку {path}: {e}");
+            }
+        }
+    }
+}
+
+pub(super) fn install(name: String, url: &str, rev: &str, key: &Path) -> Result<()> {
     let rev = rev.to_ascii_lowercase();
-    let path = format!("kumir-git-{rev}");
-    if Path::new(&path).try_exists()? {
-        return Err(format!("{path} уже существует").into());
+    let mut pending = Pending::default();
+    let path = pending.fetch(url, &rev, key)?;
+    super::run_with_origin(super::Action::Add { name, path }, Some((url, &rev)))?;
+    pending.commit();
+    Ok(())
+}
+
+pub(super) fn restore(
+    manifest: &str,
+    doc: &toml_edit::DocumentMut,
+    key: Option<&Path>,
+    key_for: &[String],
+    offline: bool,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let file = Path::new("kumir.lock");
+    if file.is_symlink() || !file.is_file() {
+        return Err("Нужен обычный файл kumir.lock".into());
     }
-    let temp = tempfile::tempdir()?;
-    let repo = Repository(temp.path().to_owned());
-    repo.fetch(url, &rev, key)?;
-    fs::create_dir(&path)?;
-    let result = repo.export(Path::new(&path), &rev).and_then(|()| {
-        super::run(super::Action::Add {
-            name,
-            path: path.clone(),
-        })
-        .map_err(Into::into)
-    });
-    if result.is_err() {
-        fs::remove_dir_all(&path)?;
+    let lock = fs::read_to_string(file)?
+        .parse::<toml::Table>()
+        .map_err(|e| format!("kumir.lock: {e}"))?;
+    // Authenticate the source declarations against the trusted snapshot before any fetch.
+    let expected = format!("sha256:{:x}", Sha256::digest(manifest.as_bytes()));
+    if lock
+        .get("inputs")
+        .and_then(|v| v.get("kumir.toml"))
+        .and_then(|v| v.as_str())
+        != Some(expected.as_str())
+    {
+        return Err("kumir.toml не соответствует kumir.lock".into());
     }
-    result
+    let mut keys = std::collections::HashMap::new();
+    for entry in key_for {
+        let (name, filename) = entry
+            .split_once('=')
+            .filter(|(n, f)| !n.is_empty() && !f.is_empty())
+            .ok_or("Ожидается --key-for ИМЯ=ФАЙЛ")?;
+        if doc
+            .get("dependencies")
+            .and_then(|deps| deps.get(name))
+            .and_then(|spec| spec.get("repository"))
+            .is_none()
+        {
+            return Err(format!("Нет Git-пакета '{name}'").into());
+        }
+        if keys.insert(name, Path::new(filename)).is_some() {
+            return Err(format!("{name}: ключ задан повторно").into());
+        }
+    }
+    let mut pending = Pending::default();
+    if let Some(deps) = doc.get("dependencies").and_then(|v| v.as_table_like()) {
+        for (name, spec) in deps.iter() {
+            let Some(url) = spec.get("repository").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let rev = spec
+                .get("rev")
+                .and_then(|v| v.as_str())
+                .ok_or("Нет rev для Git-пакета")?;
+            let path = directory(rev)?;
+            if spec.get("path").and_then(|v| v.as_str()) != Some(path.as_str())
+                || Path::new(&path).is_symlink()
+            {
+                return Err(format!("{name}: недопустимый путь Git-пакета").into());
+            }
+            if Path::new(&path).try_exists()? {
+                continue;
+            }
+            if offline {
+                return Err(format!("{name}: нет локальной копии (--offline)").into());
+            }
+            pending.fetch(
+                url,
+                rev,
+                key.or_else(|| keys.get(name).copied()).ok_or_else(|| {
+                    format!("{name}: укажите доверенный открытый ключ через --key или --key-for")
+                })?,
+            )?;
+        }
+    }
+    super::run(super::Action::Check { locked: true })?;
+    pending.commit();
+    Ok(())
 }
