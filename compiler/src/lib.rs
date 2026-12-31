@@ -8,6 +8,7 @@ pub mod backend;
 pub mod compiler;
 mod modules;
 pub mod optimizer;
+pub mod packages;
 mod system;
 pub mod typecheck;
 

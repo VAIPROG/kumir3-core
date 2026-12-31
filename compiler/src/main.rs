@@ -14,7 +14,7 @@ use std::process;
 use clap::{Parser, Subcommand, ValueEnum};
 
 use kumir3_compiler::Compiler;
-mod packages;
+use kumir3_compiler::packages;
 
 // =============================================================================
 //                           CLI ARGUMENTS

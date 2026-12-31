@@ -4,11 +4,26 @@ mod git;
 mod keyring;
 mod lock;
 mod pq;
+mod scaffold;
 use std::{fs, io::Write, path::Path};
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
 #[derive(clap::Subcommand)]
 pub enum Action {
+    /// Создать библиотеку в новом каталоге с именем пакета
+    New {
+        name: String,
+        /// Создать приложение с main.kum вместо библиотеки
+        #[arg(long)]
+        bin: bool,
+    },
+    /// Создать библиотеку в текущем пустом каталоге
+    Init {
+        name: String,
+        /// Создать приложение с main.kum вместо библиотеки
+        #[arg(long)]
+        bin: bool,
+    },
     /// Вывести данные из индекса Git для подписи ML-DSA-65
     SigningInput,
     /// Локальные ключи издателей Git-пакетов
@@ -60,6 +75,11 @@ pub fn run(action: Action) -> Result<(), String> {
 }
 
 fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), String> {
+    match &action {
+        Action::New { name, bin } => return scaffold::create(name, *bin, true),
+        Action::Init { name, bin } => return scaffold::create(name, *bin, false),
+        _ => {}
+    }
     if let Action::SigningInput = action {
         return git::signing_input().map_err(|e| e.to_string());
     }
@@ -82,6 +102,18 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     let edit = matches!(action, Action::Add { .. } | Action::Remove { .. });
     let write_lock = matches!(action, Action::Lock);
     let verify_lock = matches!(action, Action::Check { locked: true });
+    // Read-only commands need no editable TOML tree or serialization.
+    if write_lock || matches!(action, Action::Check { .. }) {
+        let config = KumirConfig::parse(&original, &file).map_err(|e| e.to_string())?;
+        let (lines, rendered) = resolve(&config, &original, write_lock || verify_lock)?;
+        if let Some(expected) = rendered {
+            lock::process(&config, expected, write_lock)?;
+        }
+        for line in lines {
+            println!("{line}");
+        }
+        return Ok(());
+    }
     let mut doc = original.parse::<DocumentMut>().map_err(|e| e.to_string())?;
     if let Action::Update { name, rev, key } = action {
         return git::update(&file, &original, doc, &name, &rev, key.as_deref())
@@ -130,7 +162,9 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::SigningInput
+            Action::New { .. }
+            | Action::Init { .. }
+            | Action::SigningInput
             | Action::Keyring(_)
             | Action::Check { .. }
             | Action::Lock
@@ -145,10 +179,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     if removing {
         return save(&file, &original, &updated).map_err(|e| e.to_string());
     }
-    let (lines, rendered) = resolve(&config, &original, write_lock || verify_lock)?;
-    if let Some(expected) = rendered {
-        lock::process(&config, expected, write_lock)?;
-    }
+    let (lines, _) = resolve(&config, &original, false)?;
     if edit {
         save(&file, &original, &updated).map_err(|e| e.to_string())?;
     }
