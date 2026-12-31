@@ -3,11 +3,14 @@ use shared::{module_path, types::KumirConfig};
 mod git;
 mod keyring;
 mod lock;
+mod pq;
 use std::{fs, io::Write, path::Path};
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
 #[derive(clap::Subcommand)]
 pub enum Action {
+    /// Вывести данные из индекса Git для подписи ML-DSA-65
+    SigningInput,
     /// Локальные ключи издателей Git-пакетов
     #[command(subcommand)]
     Keyring(keyring::Action),
@@ -57,6 +60,9 @@ pub fn run(action: Action) -> Result<(), String> {
 }
 
 fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), String> {
+    if let Action::SigningInput = action {
+        return git::signing_input().map_err(|e| e.to_string());
+    }
     if let Action::Keyring(command) = action {
         return keyring::run(command).map_err(|e| e.to_string());
     }
@@ -124,7 +130,8 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::Keyring(_)
+            Action::SigningInput
+            | Action::Keyring(_)
             | Action::Check { .. }
             | Action::Lock
             | Action::AddGit { .. }

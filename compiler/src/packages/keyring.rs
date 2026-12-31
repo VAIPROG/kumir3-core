@@ -23,6 +23,9 @@ pub enum Action {
         publisher: String,
         #[arg(long)]
         fingerprint: String,
+        /// SHA-256 открытого ключа ML-DSA-65 в DER, 64 шестнадцатеричных символа
+        #[arg(long)]
+        ml_dsa_sha256: Option<String>,
     },
     /// Запретить новые загрузки семейства ИЗДАТЕЛЬ-*
     RevokePublisher { publisher: String },
@@ -118,7 +121,11 @@ pub(super) fn check_published(text: &str, expected: &str) -> Result<String> {
     Ok(key)
 }
 
-pub(super) fn resolve(name: &str, repository: &str, explicit: Option<&Path>) -> Result<Trust> {
+pub(super) fn resolve(
+    name: &str,
+    repository: &str,
+    explicit: Option<&Path>,
+) -> Result<(Trust, Option<String>)> {
     let id = source(repository)?;
     let store = load(&location()?)?;
     let pinned = store.get(name).and_then(|sources| sources.get(&id));
@@ -145,15 +152,27 @@ pub(super) fn resolve(name: &str, repository: &str, explicit: Option<&Path>) -> 
     } else {
         given
     };
-    match (known, publisher) {
-        (Some(key), Some(fp)) => Ok(Trust::Key(check_published(&key, fp)?)),
-        (Some(key), None) => Ok(Trust::Key(key)),
-        (None, Some(fp)) => Ok(Trust::Discover(fp.clone())),
-        (None, None) => Err(format!(
-            "{name}: укажите доверенный открытый ключ через --key или --key-for"
-        )
-        .into()),
-    }
+    // Keep both pins in a single record. Legacy readers fail the SSH
+    // fingerprint comparison instead of silently ignoring the second pin.
+    let (ssh, pq) = match publisher {
+        Some(pin) => match pin.split_once("|ml-dsa-65:") {
+            Some((ssh, pq)) => (Some(ssh), Some(pq.to_owned())),
+            None => (Some(pin.as_str()), None),
+        },
+        None => (None, None),
+    };
+    let trust = match (known, ssh) {
+        (Some(key), Some(fp)) => Trust::Key(check_published(&key, fp)?),
+        (Some(key), None) => Trust::Key(key),
+        (None, Some(fp)) => Trust::Discover(fp.to_owned()),
+        (None, None) => {
+            return Err(format!(
+                "{name}: укажите доверенный открытый ключ через --key или --key-for"
+            )
+            .into());
+        }
+    };
+    Ok((trust, pq))
 }
 
 fn validate_publisher(name: &str) -> Result<()> {
@@ -199,6 +218,7 @@ pub(super) fn run(action: Action) -> Result<()> {
         Action::TrustPublisher {
             publisher,
             fingerprint: fp,
+            ml_dsa_sha256,
         } => {
             validate_publisher(&publisher)?;
             if !fp.strip_prefix("SHA256:").is_some_and(|s| {
@@ -208,14 +228,22 @@ pub(super) fn run(action: Action) -> Result<()> {
             }) {
                 return Err("Нужен полный SSH-отпечаток SHA256".into());
             }
+            let pin = if let Some(hash) = ml_dsa_sha256 {
+                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err("Нужен SHA-256 ключа ML-DSA-65".into());
+                }
+                format!("{fp}|ml-dsa-65:{}", hash.to_ascii_lowercase())
+            } else {
+                fp.clone()
+            };
             let sources = store.entry(publisher).or_default();
             if sources
                 .get(PUBLISHER)
-                .is_some_and(|old| old != REVOKED && old != &fp)
+                .is_some_and(|old| old != REVOKED && old != &fp && old != &pin)
             {
                 return Err("Сначала отзовите прежний ключ издателя".into());
             }
-            sources.insert(PUBLISHER.into(), fp);
+            sources.insert(PUBLISHER.into(), pin);
         }
         Action::RevokePublisher { publisher } => {
             validate_publisher(&publisher)?;
