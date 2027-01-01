@@ -180,6 +180,42 @@ def check(compiler, interpreter):
         (repo / "lib.kum").write_text("алг цел ответ\nнач\nзнач := 43\nкон\n", encoding="utf8")
         git("commit", "-aS", "-qm", "new release")
         latest = git("rev-parse", "HEAD")
+        # Publish in reverse order. Resolution must use versions, not insertion order.
+        catalog = root / "index.toml"
+        consumer = root / "consumer"
+        consumer.mkdir()
+        target = consumer / "kumir.toml"
+        target.write_bytes(original)
+        publish = (compiler, "pkg", "registry", "publish", "numbers", repo, "--index", catalog, "--key")
+        pub = root / "publisher.pub"
+        run(*publish, root / "other.pub", "--rev", latest, error="Подпись")
+        assert not catalog.exists()
+        run(*publish, pub, "--rev", latest)
+        run(*publish, pub, "--rev", revision)
+        records = catalog.read_bytes()
+        run(*publish, pub, "--rev", revision, error="уже опубликована")
+        assert catalog.read_bytes() == records
+        results = run(compiler, "pkg", "search", "num", "--index", catalog)
+        assert latest in results and revision in results
+        add_named = (compiler, "pkg", "add", "numbers", "--index", catalog)
+        run(*add_named, cwd=consumer, error="--key")
+        run(*add_named, "--key", pub, "--require", "^2.0.0", cwd=consumer, error="Нет подходящей")
+        catalog.write_bytes(records.replace(b"1.1.0", b"1.2.0"))
+        run(*add_named, "--key", pub, cwd=consumer, error="не совпадает")
+        assert target.read_bytes() == original and not list(consumer.glob("kumir-git-*"))
+        catalog.write_bytes(records)
+        run(*add_named, "--key", pub, "--require", "^1.0.0", cwd=consumer)
+        assert latest in target.read_text(encoding="utf8")
+        run(compiler, "pkg", "lock", cwd=consumer)
+        pinned = root / "pinned"
+        pinned.mkdir()
+        (pinned / "kumir.toml").write_bytes(original)
+        run(*add_named, "--key", pub, "--require", "1.0.0", cwd=pinned)
+        assert revision in (pinned / "kumir.toml").read_text(encoding="utf8")
+        catalog.unlink()
+        shutil.rmtree(consumer / ("kumir-git-" + latest))
+        run(*trusted, "--offline", cwd=consumer)
+        run(compiler, "pkg", "check", "--locked", cwd=consumer)
         update = (compiler, "pkg", "update", "numbers", "--rev", latest, "--key")
         other_file = multi / ("kumir-git-" + second) / "lib.kum"
         other_bytes = other_file.read_bytes()
@@ -211,6 +247,16 @@ def check(compiler, interpreter):
             if run(*ring, "list"):
                 raise AssertionError("unexpected trust after wrong fingerprint")
             run(*trust, fp)
+            standalone = compiler.with_name("kumir3-pkg")
+            if standalone.exists():
+                client = root / "by-name"
+                client.mkdir()
+                (client / "kumir.toml").write_bytes(original)
+                run(standalone, "registry", "publish", "numbers", repo, "--rev", revision, cwd=client)
+                assert revision in run(standalone, "search", "num", cwd=client)
+                run(standalone, "add", "numbers", cwd=client)
+                run(standalone, "lock", cwd=client)
+                run(standalone, "check", "--locked", cwd=client)
             if fp not in run(*ring, "list"):
                 raise AssertionError("missing fingerprint")
             run(*ring, "trust", "numbers", repo, "--key", root / "other.pub",
