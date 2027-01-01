@@ -35,6 +35,55 @@ def main(pkg, interpreter, compiler):
         exe = app / ("demo.exe" if os.name == "nt" else "demo")
         run(compiler, "main.kum", "-o", exe, cwd=app)
         assert run(exe) == "42"
+        ws = (pkg, "ws")
+        manifest = root / "kumir.toml"
+        run(*ws, "init", "app", "./app", fail=True)
+        run(*ws, "init", "app", "../outside", fail=True)
+        assert not manifest.exists()
+        run(*ws, "init", "числа", "app")
+        original_ws = manifest.read_bytes()
+        run(*ws, "init", "app", fail=True)
+        assert manifest.read_bytes() == original_ws
+        listing = run(compiler, "pkg", "workspace", "list").splitlines()
+        assert [row.split()[0] for row in listing] == ["числа", "app"]
+        run(*ws, "check")
+        run(*ws, "check", "--locked", fail=True)
+        run(*ws, "lock")
+        run(*ws, "check", "--locked")
+        assert not (root / "kumir.lock").exists()
+        lib = root / "числа"
+        before = (lib / "kumir.lock").read_bytes()
+        with (lib / "kumir.toml").open("a", encoding="utf8") as f:
+            f.write("# changed\n")
+        main_manifest = (app / "kumir.toml").read_bytes()
+        (app / "kumir.toml").write_bytes(main_manifest + b'missing = { path = "../missing" }\n')
+        run(*ws, "lock", fail=True)
+        assert (lib / "kumir.lock").read_bytes() == before
+        (app / "kumir.toml").write_bytes(main_manifest)
+        run(*ws, "check", "--locked", fail=True)
+        run(*ws, "lock")
+        run(*ws, "check", "--locked")
+        manifest.write_text('["рабочее_пространство"]\nmembers=["app","absent"]\nexclude=["./absent"]', encoding="utf8")
+        assert len(run(*ws, "list").splitlines()) == 1
+        for invalid in ('["app", 42]', '[""]', '["absent"]', '[]'):
+            manifest.write_text("[workspace]\nmembers=" + invalid, encoding="utf8")
+            run(*ws, "check", fail=True)
+        duplicate = root / "duplicate"
+        duplicate.mkdir()
+        (duplicate / "kumir.toml").write_bytes(main_manifest)
+        manifest.write_text('[workspace]\nmembers=["app","duplicate"]', encoding="utf8")
+        run(*ws, "list", fail=True)
+        if os.name != "nt":
+            with tempfile.TemporaryDirectory() as outside:
+                run(pkg, "init", "external", cwd=outside)
+                (root / "escape").symlink_to(outside, target_is_directory=True)
+                manifest.write_text('[workspace]\nmembers=["escape"]', encoding="utf8")
+                run(*ws, "lock", fail=True)
+                assert not (Path(outside) / "kumir.lock").exists()
+        manifest.write_text('[package]\nname="top"\n[workspace]\nmembers=[".","app"]', encoding="utf8")
+        assert run(*ws, "list").split()[0] == "top"
+        manifest.write_bytes(original_ws)
+
         legacy = root / "existing"
         legacy.mkdir()
         src = legacy / "моя программа.kum"
