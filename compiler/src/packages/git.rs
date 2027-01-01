@@ -15,7 +15,12 @@ struct Repository(PathBuf);
 
 impl Repository {
     fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
+        self.git_input(args, std::process::Stdio::null())
+    }
+
+    fn git_input(&self, args: &[&str], input: std::process::Stdio) -> Result<Vec<u8>> {
         let mut command = Command::new("git");
+        command.stdin(input);
         for (key, _) in std::env::vars_os() {
             if key
                 .to_string_lossy()
@@ -77,6 +82,7 @@ impl Repository {
         };
         self.git(&[
             "fetch",
+            "--keep",
             "--no-tags",
             "--depth=1",
             "--no-recurse-submodules",
@@ -87,8 +93,7 @@ impl Repository {
         Ok(())
     }
 
-    fn fetch(&self, url: &str, rev: &str, trust: Trust) -> Result<()> {
-        self.download(url, rev)?;
+    fn verify(&self, rev: &str, trust: Trust) -> Result<()> {
         let key = match trust {
             Trust::Key(key) => key,
             Trust::Discover(fp) => super::keyring::check_published(&self.published_key(rev)?, &fp)?,
@@ -224,23 +229,95 @@ fn directory(rev: &str) -> Result<String> {
     Ok(format!("kumir-git-{rev}"))
 }
 
+// Cache only the pack, never repository config, refs, hooks or a trust decision.
+const MAX_PACK: u64 = 64 * 1024 * 1024;
+
+fn cache_path(url: &str, rev: &str) -> Option<PathBuf> {
+    use sha2::{Digest, Sha256};
+    if std::env::var_os("KUMIR_PKG_NO_CACHE").is_some() {
+        return None;
+    }
+    let source = super::keyring::source(url).ok()?;
+    let id = Sha256::digest(source.as_bytes());
+    Some(
+        dirs::cache_dir()?
+            .join("kumir3/git-v1")
+            .join(format!("{id:x}-{rev}.pack")),
+    )
+}
+
+impl Repository {
+    fn load_pack(&self, path: &Path, rev: &str) -> Result<()> {
+        let meta = path.symlink_metadata()?;
+        if !meta.is_file() || meta.len() > MAX_PACK {
+            return Err("Недопустимый файл кэша".into());
+        }
+        self.git(&["init", "--bare", "--template=", "."])?;
+        self.git_input(&["index-pack", "--stdin"], fs::File::open(path)?.into())?;
+        fs::write(self.0.join("shallow"), format!("{rev}\n"))?;
+        fs::write(self.0.join("FETCH_HEAD"), format!("{rev}\n"))?;
+        self.git(&["cat-file", "-e", rev])?;
+        Ok(())
+    }
+
+    fn save_pack(&self, path: &Path) -> Result<()> {
+        let dir = path.parent().ok_or("Нет каталога кэша")?;
+        for entry in fs::read_dir(self.0.join("objects/pack"))? {
+            let file = entry?.path();
+            if file.extension().is_some_and(|ext| ext == "pack")
+                && file.metadata()?.len() <= MAX_PACK
+            {
+                fs::create_dir_all(dir)?;
+                let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+                std::io::copy(&mut fs::File::open(file)?, &mut tmp)?;
+                tmp.persist(path)?;
+                break;
+            }
+        }
+        Ok(())
+    }
+}
+
 // Track only directories successfully created by this invocation.
 #[derive(Default)]
 struct Pending(Vec<String>);
 
 impl Pending {
-    fn fetch(&mut self, name: &str, url: &str, rev: &str, key: Option<&Path>) -> Result<String> {
+    fn fetch(
+        &mut self,
+        name: &str,
+        url: &str,
+        rev: &str,
+        key: Option<&Path>,
+        offline: bool,
+    ) -> Result<String> {
         let path = directory(rev)?;
         if Path::new(&path).try_exists()? {
             return Err(format!("{path} уже существует").into());
         }
         let (key, pin) = super::keyring::resolve(name, url, key)?;
         let temp = tempfile::tempdir()?;
-        let repo = Repository(temp.path().to_owned());
-        repo.fetch(url, rev, key)?;
+        let cache = cache_path(url, rev);
+        let mut repo = Repository(temp.path().join("cached"));
+        let hit = cache.as_ref().is_some_and(|file| {
+            fs::create_dir(&repo.0).is_ok() && repo.load_pack(file, rev).is_ok()
+        });
+        if !hit {
+            if offline {
+                return Err(format!("{name}: нет пригодной копии в кэше (--offline)").into());
+            }
+            repo = Repository(temp.path().join("remote"));
+            fs::create_dir(&repo.0)?;
+            repo.download(url, rev)?;
+        }
+        repo.verify(rev, key)?;
         fs::create_dir(&path)?;
         self.0.push(path.clone());
         repo.export(Path::new(&path), rev, pin.as_deref())?;
+        if !hit && let Some(file) = cache {
+            // A read-only or full cache must not break a verified installation.
+            let _ = repo.save_pack(&file);
+        }
         Ok(path)
     }
 
@@ -262,7 +339,7 @@ impl Drop for Pending {
 pub(super) fn install(name: String, url: &str, rev: &str, key: Option<&Path>) -> Result<()> {
     let rev = rev.to_ascii_lowercase();
     let mut pending = Pending::default();
-    let path = pending.fetch(name.as_ref(), url, &rev, key)?;
+    let path = pending.fetch(name.as_ref(), url, &rev, key, false)?;
     super::run_with_origin(
         super::Action::Add {
             name,
@@ -341,10 +418,13 @@ pub(super) fn restore(
             if Path::new(&path).try_exists()? {
                 continue;
             }
-            if offline {
-                return Err(format!("{name}: нет локальной копии (--offline)").into());
-            }
-            pending.fetch(name, url, rev, key.or_else(|| keys.get(name).copied()))?;
+            pending.fetch(
+                name,
+                url,
+                rev,
+                key.or_else(|| keys.get(name).copied()),
+                offline,
+            )?;
         }
     }
     super::run(super::Action::Check { locked: true })?;
@@ -404,7 +484,7 @@ pub(super) fn update(
         return Ok(());
     }
     let mut pending = Pending::default();
-    let path = pending.fetch(name, url, &rev, key)?;
+    let path = pending.fetch(name, url, &rev, key, false)?;
     spec.insert("path", toml_edit::value(path));
     spec.insert("rev", toml_edit::value(&rev));
     let updated = doc.to_string();
