@@ -61,7 +61,7 @@ fn location() -> Result<PathBuf> {
     Ok(base.join("kumir3").join("publishers.toml"))
 }
 
-fn source(repository: &str) -> Result<String> {
+pub(super) fn source(repository: &str) -> Result<String> {
     if let Some(rest) = repository.strip_prefix("https://") {
         if rest.is_empty()
             || rest.contains(['@', '?', '#', '\\'])

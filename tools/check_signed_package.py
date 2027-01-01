@@ -20,7 +20,7 @@ def check(compiler, interpreter):
         original = manifest.read_bytes()
 
         def run(*args, cwd=app, error=None):
-            result = subprocess.run(args, cwd=cwd, env={**os.environ, "XDG_CONFIG_HOME": str(root / "config")}, capture_output=True, encoding="utf8", timeout=60)
+            result = subprocess.run(args, cwd=cwd, env={**os.environ, "XDG_CACHE_HOME": str(root / "cache"), "XDG_CONFIG_HOME": str(root / "config")}, capture_output=True, encoding="utf8", timeout=60)
             if error is None and result.returncode:
                 raise AssertionError((args, result.stderr))
             if error is not None and (not result.returncode or error not in result.stderr):
@@ -82,7 +82,29 @@ def check(compiler, interpreter):
         snapshot = lock.read_bytes()
         restore = (compiler, "pkg", "install")
         trusted = (*restore, "--key", root / "publisher.pub")
-        run(*restore, "--offline", cwd=fresh, error="--offline")
+        run(*restore, "--offline", cwd=fresh, error="--key")
+        run(*restore, "--offline", "--key", root / "other.pub", cwd=fresh, error="Подпись")
+        if sys.platform.startswith("linux"):
+            pack, = (root / "cache/kumir3/git-v1").glob(f"*-{revision}.pack")
+            os.environ["KUMIR_PKG_NO_CACHE"] = "1"
+            try:
+                run(*trusted, "--offline", cwd=fresh, error="--offline")
+            finally:
+                del os.environ["KUMIR_PKG_NO_CACHE"]
+            pack.write_bytes(b"broken")
+            run(*trusted, "--offline", cwd=fresh, error="--offline")
+            assert not restored.exists()
+            run(*trusted, cwd=fresh)
+            assert pack.read_bytes().startswith(b"PACK")
+            shutil.rmtree(restored)
+            hidden = root / "unavailable"
+            repo.rename(hidden)
+            try:
+                run(*trusted, "--offline", cwd=fresh)
+                assert (restored / "lib.kum").read_bytes() == (installed / "lib.kum").read_bytes()
+                shutil.rmtree(restored)
+            finally:
+                hidden.rename(repo)
         run(*restore, cwd=fresh, error="--key")
         run(*restore, "--key", root / "other.pub", cwd=fresh, error="Подпись")
         (fresh / "kumir.toml").write_bytes(saved + b"\n")
@@ -183,6 +205,7 @@ def check(compiler, interpreter):
             run(*ring, "revoke", "numbers", repo, cwd=project)
             run(*restore, "--offline", cwd=project)
             shutil.rmtree(project / ("kumir-git-" + latest))
+            run(*trusted, "--offline", cwd=project, error="отозвано")
             run(*trusted, cwd=project, error="отозвано")
             run(*trust, fp)
             run(*restore, cwd=project)
@@ -287,6 +310,13 @@ def check(compiler, interpreter):
                 assert f"ML-DSA-65 {pq_hash}" in info and f"SSH {fp}" in info
                 run(compiler, "pkg", "add-git", "vai-extra", repo, "--rev", dual, cwd=pq_app)
                 run(compiler, "pkg", "lock", cwd=pq_app)
+                cached = pq_app / ("kumir-git-" + dual)
+                shutil.rmtree(cached)
+                run(*rotate, fp, "--old-ml-dsa-sha256", pq_hash, "--ml-dsa-sha256", old_hash)
+                run(*restore, "--offline", cwd=pq_app, error="ML-DSA-65")
+                assert not cached.exists()
+                run(*rotate, fp, "--old-ml-dsa-sha256", old_hash, "--ml-dsa-sha256", pq_hash)
+                run(*restore, "--offline", cwd=pq_app)
                 (repo / "lib.kum").write_bytes((repo / "lib.kum").read_bytes() + b"\n")
                 git("commit", "-aS", "-qm", "stale ML-DSA signature")
                 run(*inspect, git("rev-parse", "HEAD"), error="ML-DSA-65")
