@@ -240,8 +240,8 @@ fn cache_path(url: &str, rev: &str) -> Option<PathBuf> {
     let source = super::keyring::source(url).ok()?;
     let id = Sha256::digest(source.as_bytes());
     Some(
-        dirs::cache_dir()?
-            .join("kumir3/git-v1")
+        super::cache::directory()
+            .ok()?
             .join(format!("{id:x}-{rev}.pack")),
     )
 }
@@ -270,7 +270,7 @@ impl Repository {
                 fs::create_dir_all(dir)?;
                 let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
                 std::io::copy(&mut fs::File::open(file)?, &mut tmp)?;
-                tmp.persist(path)?;
+                super::cache::publish(tmp, path)?;
                 break;
             }
         }
