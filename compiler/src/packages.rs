@@ -17,12 +17,21 @@ pub enum Action {
         #[arg(long)]
         bin: bool,
     },
-    /// Создать библиотеку в текущем пустом каталоге
+    /// Инициализировать проект в текущем каталоге
     Init {
         name: String,
         /// Создать приложение с main.kum вместо библиотеки
         #[arg(long)]
         bin: bool,
+        /// Создать только манифест для существующего .kum файла
+        #[arg(long)]
+        from: Option<String>,
+    },
+    /// Сверить подписи с ключами из репозитория без предоставления доверия
+    InspectGit {
+        repository: String,
+        #[arg(long)]
+        rev: String,
     },
     /// Вывести данные из индекса Git для подписи ML-DSA-65
     SigningInput,
@@ -77,7 +86,15 @@ pub fn run(action: Action) -> Result<(), String> {
 fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), String> {
     match &action {
         Action::New { name, bin } => return scaffold::create(name, *bin, true),
-        Action::Init { name, bin } => return scaffold::create(name, *bin, false),
+        Action::Init { name, bin, from } => {
+            return match from {
+                Some(file) => scaffold::existing(name, *bin, file),
+                None => scaffold::create(name, *bin, false),
+            };
+        }
+        Action::InspectGit { repository, rev } => {
+            return git::inspect(repository, rev).map_err(|e| e.to_string());
+        }
         _ => {}
     }
     if let Action::SigningInput = action {
@@ -164,6 +181,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
             }
             Action::New { .. }
             | Action::Init { .. }
+            | Action::InspectGit { .. }
             | Action::SigningInput
             | Action::Keyring(_)
             | Action::Check { .. }

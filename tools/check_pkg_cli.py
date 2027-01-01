@@ -34,6 +34,27 @@ def main(pkg, interpreter, compiler):
         exe = app / ("demo.exe" if os.name == "nt" else "demo")
         run(compiler, "main.kum", "-o", exe, cwd=app)
         assert run(exe) == "42"
+        legacy = root / "existing"
+        legacy.mkdir()
+        src = legacy / "моя программа.kum"
+        src.write_text('вывод 42\n', encoding="utf8")
+        original = src.read_bytes()
+        (legacy / ".git").mkdir()
+        for bad in ("../app/main.kum", "absent.kum", str(src)):
+            run(pkg, "init", "old", "--from", bad, cwd=legacy, fail=True)
+            assert not (legacy / "kumir.toml").exists()
+        run(pkg, "init", "old", "--bin", "--from", src.name, cwd=legacy)
+        manifest = (legacy / "kumir.toml").read_bytes()
+        run(pkg, "init", "again", "--from", src.name, cwd=legacy, fail=True)
+        assert src.read_bytes() == original and (legacy / "kumir.toml").read_bytes() == manifest
+        run(pkg, "add", "числа", "../числа", cwd=legacy)
+        run(pkg, "check", cwd=legacy)
+        existing_lib = root / "existing_lib"
+        existing_lib.mkdir()
+        (existing_lib / "math.kum").write_bytes((root / "числа/src/lib.kum").read_bytes())
+        run(pkg, "init", "oldmath", "--from", "math.kum", cwd=existing_lib)
+        run(pkg, "add", "oldmath", "../existing_lib", cwd=app)
+        run(pkg, "check", cwd=app)
         for folder, flags in [("lib", []), ("client", ["--bin"])]:
             dest = root / folder
             dest.mkdir()
