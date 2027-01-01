@@ -1,5 +1,6 @@
 //! Edit only the requested dependency, preserving the rest of kumir.toml.
 use shared::{module_path, types::KumirConfig};
+mod cache;
 mod git;
 mod keyring;
 mod lock;
@@ -38,6 +39,9 @@ pub enum Action {
     /// Локальные ключи издателей Git-пакетов
     #[command(subcommand)]
     Keyring(keyring::Action),
+    /// Управлять общим кэшем Git-пакетов
+    #[command(subcommand)]
+    Cache(cache::Action),
     /// Добавить библиотеку из локального каталога
     Add {
         name: String,
@@ -118,6 +122,9 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     }
     if let Action::SigningInput = action {
         return git::signing_input().map_err(|e| e.to_string());
+    }
+    if let Action::Cache(command) = action {
+        return cache::run(command).map_err(|e| e.to_string());
     }
     if let Action::Keyring(command) = action {
         return keyring::run(command).map_err(|e| e.to_string());
@@ -230,6 +237,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
             | Action::Init { .. }
             | Action::InspectGit { .. }
             | Action::SigningInput
+            | Action::Cache(_)
             | Action::Keyring(_)
             | Action::Check { .. }
             | Action::List
