@@ -91,6 +91,33 @@ def check(compiler, interpreter):
                 run(*trusted, "--offline", cwd=fresh, error="--offline")
             finally:
                 del os.environ["KUMIR_PKG_NO_CACHE"]
+            cache = (compiler, "pkg", "cache")
+            prune = (*cache, "prune", "--max-mib", "0")
+            old = pack.with_name("a" * 64 + "-" + "b" * 40 + ".pack")
+            old.write_bytes(bytes(1024 * 1024))
+            os.utime(old, (1, 1))
+            extra = pack.with_name("unrelated.pack")
+            extra.write_bytes(b"keep")
+            link = pack.with_name("c" * 64 + "-" + "d" * 40 + ".pack")
+            link.symlink_to(extra)
+            assert "Файлов 2." in run(*cache, "info")
+            assert "К удалению файлов 2," in run(*prune, "--dry-run")
+            assert old.exists() and pack.exists()
+            run(*cache, "prune", "--max-mib", "1")
+            assert not old.exists() and pack.exists()
+            run(*prune)
+            assert not pack.exists() and extra.read_bytes() == b"keep" and link.is_symlink()
+            run(compiler, "pkg", "check", "--locked", cwd=app)
+            run(*trusted, "--offline", cwd=fresh, error="--offline")
+            old.write_bytes(bytes(1024 * 1024))
+            os.utime(old, (1, 1))
+            os.environ["KUMIR_PKG_CACHE_MIB"] = "1"
+            try:
+                run(*trusted, cwd=fresh)
+                assert not old.exists() and pack.exists()
+            finally:
+                del os.environ["KUMIR_PKG_CACHE_MIB"]
+            shutil.rmtree(restored)
             pack.write_bytes(b"broken")
             run(*trusted, "--offline", cwd=fresh, error="--offline")
             assert not restored.exists()
