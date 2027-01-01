@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 /// Менеджер пакетов КуМир 3
 #[derive(Parser)]
-#[command(version)]
+#[command(name = "kumir3-pkg", version)]
 struct Cli {
     #[command(subcommand)]
     action: packages::Action,

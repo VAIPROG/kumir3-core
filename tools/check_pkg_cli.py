@@ -17,6 +17,7 @@ def main(pkg, interpreter, compiler):
                 raise AssertionError((args, result.returncode, result.stderr))
             return result.stdout.strip()
 
+        assert run(pkg, "--version").startswith("kumir3-pkg ")
         run(pkg, "new", "../bad", fail=True)
         run(pkg, "new", "числа")
         run(pkg, "new", "числа", fail=True)
