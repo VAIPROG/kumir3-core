@@ -91,7 +91,7 @@ fn load(path: &Path) -> Result<Store> {
     }
 }
 
-fn normalize(text: &str) -> Result<String> {
+pub(super) fn normalize(text: &str) -> Result<String> {
     let mut fields = text.split_whitespace();
     let kind = fields.next().unwrap_or_default();
     let data = fields.next().unwrap_or_default();
@@ -101,7 +101,7 @@ fn normalize(text: &str) -> Result<String> {
     Ok(format!("{kind} {data}"))
 }
 
-fn fingerprint(key: &str) -> Result<String> {
+pub(super) fn fingerprint(key: &str) -> Result<String> {
     let mut file = tempfile::NamedTempFile::new()?;
     writeln!(file, "{key}")?;
     let output = Command::new("ssh-keygen")

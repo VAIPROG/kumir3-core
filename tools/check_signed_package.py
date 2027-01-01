@@ -200,6 +200,13 @@ def check(compiler, interpreter):
             published = git("rev-parse", "HEAD")
             def import_math(rev, error=None):
                 run(compiler, "pkg", "add-git", "vai-math", repo, "--rev", rev, cwd=scoped, error=error)
+            inspect = (compiler, "pkg", "inspect-git", repo, "--rev")
+            run(*inspect, "HEAD", error="полный SHA")
+            run(*inspect, missing, error="kumir.pub")
+            before = run(*ring, "list")
+            info = run(*inspect, published)
+            assert f"SSH {fp}" in info and "не подтверждена" in info
+            assert run(*ring, "list") == before
             import_math(published, "--key")
             trust_publisher = (*ring, "trust-publisher", "vai", "--fingerprint")
             rotate = (*ring, "rotate-publisher", "vai", "--old-fingerprint", fp, "--fingerprint")
@@ -211,6 +218,7 @@ def check(compiler, interpreter):
             import_math(missing, "kumir.pub")
             git("config", "user.signingkey", root / "other")
             git("commit", "-S", "--allow-empty", "-qm", "different signer")
+            run(*inspect, git("rev-parse", "HEAD"), error="Подпись")
             import_math(git("rev-parse", "HEAD"), "Подпись")
             shutil.copyfile(root / "other.pub", public)
             git("commit", "-aS", "-qm", "wrong advertised key")
@@ -275,10 +283,13 @@ def check(compiler, interpreter):
                     cwd=pq_app, error="Подпись")
                 git("commit", "-S", "--allow-empty", "-qm", "both signatures")
                 dual = git("rev-parse", "HEAD")
+                info = run(*inspect, dual)
+                assert f"ML-DSA-65 {pq_hash}" in info and f"SSH {fp}" in info
                 run(compiler, "pkg", "add-git", "vai-extra", repo, "--rev", dual, cwd=pq_app)
                 run(compiler, "pkg", "lock", cwd=pq_app)
                 (repo / "lib.kum").write_bytes((repo / "lib.kum").read_bytes() + b"\n")
                 git("commit", "-aS", "-qm", "stale ML-DSA signature")
+                run(*inspect, git("rev-parse", "HEAD"), error="ML-DSA-65")
                 run(compiler, "pkg", "update", "vai-extra", "--rev", git("rev-parse", "HEAD"),
                     cwd=pq_app, error="ML-DSA-65")
                 run(*restore, "--offline", cwd=pq_app)

@@ -52,7 +52,7 @@ impl Repository {
         Ok(output.stdout)
     }
 
-    fn published_key(&self, rev: &str, expected: &str) -> Result<String> {
+    fn published_key(&self, rev: &str) -> Result<String> {
         let entry = self.git(&["ls-tree", "-lz", rev, "--", "kumir.pub"])?;
         let fields: Vec<_> = std::str::from_utf8(&entry)?.split_whitespace().collect();
         if !matches!(
@@ -63,10 +63,10 @@ impl Repository {
             return Err("Нужен обычный файл kumir.pub до 4096 байт в корне пакета".into());
         }
         let bytes = self.git(&["cat-file", "blob", fields[2]])?;
-        super::keyring::check_published(std::str::from_utf8(&bytes)?, expected)
+        super::keyring::normalize(std::str::from_utf8(&bytes)?)
     }
 
-    fn fetch(&self, url: &str, rev: &str, trust: Trust) -> Result<()> {
+    fn download(&self, url: &str, rev: &str) -> Result<()> {
         self.git(&["init", "--bare", "--template=", "."])?;
         let local;
         let remote = if url.starts_with("https://") {
@@ -84,10 +84,19 @@ impl Repository {
             remote,
             rev,
         ])?;
+        Ok(())
+    }
+
+    fn fetch(&self, url: &str, rev: &str, trust: Trust) -> Result<()> {
+        self.download(url, rev)?;
         let key = match trust {
             Trust::Key(key) => key,
-            Trust::Discover(fp) => self.published_key(rev, &fp)?,
+            Trust::Discover(fp) => super::keyring::check_published(&self.published_key(rev)?, &fp)?,
         };
+        self.verify_commit(rev, &key)
+    }
+
+    fn verify_commit(&self, rev: &str, key: &str) -> Result<()> {
         fs::write(self.0.join("allowed"), format!("publisher {key}\n"))?;
         // %G? is G only for a valid signature by a trusted signer. Require the
         // fetched object itself to be the requested commit, not an annotated tag.
@@ -172,6 +181,34 @@ impl Repository {
     }
 }
 
+pub(super) fn inspect(url: &str, rev: &str) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    directory(rev)?;
+    let temp = tempfile::tempdir()?;
+    let repo = Repository(temp.path().to_owned());
+    repo.download(url, rev)?;
+    let key = repo.published_key(rev)?;
+    repo.verify_commit(rev, &key)?;
+    let ssh = super::keyring::fingerprint(&key)?;
+    // An SSH-only inspection needs no source blobs.
+    let pq_entries = repo.git(&["ls-tree", "-z", rev, "--", pq::PUBLIC, pq::SIGNATURE])?;
+    let pq_pin = if !pq_entries.is_empty() {
+        let files = repo.files(rev, true)?;
+        let public = files.get(pq::PUBLIC).ok_or("Нет kumir.mldsa65.pub")?;
+        let hash = format!("{:x}", Sha256::digest(public));
+        pq::verify(&files, &hash)?;
+        Some(hash)
+    } else {
+        None
+    };
+    println!("Ключи из Git. Личность издателя не подтверждена. Сверьте отпечатки независимо.");
+    println!("SSH {ssh}");
+    if let Some(hash) = pq_pin {
+        println!("ML-DSA-65 {hash}");
+    }
+    Ok(())
+}
+
 pub(super) fn signing_input() -> Result<()> {
     let repo = Repository(std::env::current_dir()?);
     let tree = repo.git(&["write-tree"])?;
@@ -226,7 +263,15 @@ pub(super) fn install(name: String, url: &str, rev: &str, key: Option<&Path>) ->
     let rev = rev.to_ascii_lowercase();
     let mut pending = Pending::default();
     let path = pending.fetch(name.as_ref(), url, &rev, key)?;
-    super::run_with_origin(super::Action::Add { name, path }, Some((url, &rev)))?;
+    super::run_with_origin(
+        super::Action::Add {
+            name,
+            path,
+            alias: None,
+            require: None,
+        },
+        Some((url, &rev)),
+    )?;
     pending.commit();
     Ok(())
 }
@@ -263,7 +308,7 @@ pub(super) fn restore(
             .filter(|(n, f)| !n.is_empty() && !f.is_empty())
             .ok_or("Ожидается --key-for ИМЯ=ФАЙЛ")?;
         if doc
-            .get("dependencies")
+            .get(super::dependency_section(doc))
             .and_then(|deps| deps.get(name))
             .and_then(|spec| spec.get("repository"))
             .is_none()
@@ -275,7 +320,10 @@ pub(super) fn restore(
         }
     }
     let mut pending = Pending::default();
-    if let Some(deps) = doc.get("dependencies").and_then(|v| v.as_table_like()) {
+    if let Some(deps) = doc
+        .get(super::dependency_section(doc))
+        .and_then(|v| v.as_table_like())
+    {
         for (name, spec) in deps.iter() {
             let Some(url) = spec.get("repository").and_then(|v| v.as_str()) else {
                 continue;
@@ -334,8 +382,9 @@ pub(super) fn update(
         Ok(())
     };
     verify()?;
+    let section = super::dependency_section(&doc);
     let spec = doc
-        .get_mut("dependencies")
+        .get_mut(section)
         .and_then(|d| d.get_mut(name))
         .and_then(|s| s.as_table_like_mut())
         .ok_or("Нет такой Git-зависимости")?;
