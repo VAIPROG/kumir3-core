@@ -5,6 +5,7 @@ mod git;
 mod keyring;
 mod lock;
 mod pq;
+mod registry;
 mod scaffold;
 mod workspace;
 use std::{fs, io::Write, path::Path};
@@ -46,10 +47,24 @@ pub enum Action {
     /// Управлять несколькими проектами из общего корня
     #[command(subcommand, visible_alias = "ws")]
     Workspace(workspace::Action),
-    /// Добавить библиотеку из локального каталога
+    /// Добавить проверенный выпуск в локальный индекс
+    #[command(subcommand)]
+    Registry(registry::Action),
+    /// Найти пакеты по части имени
+    Search {
+        #[arg(default_value = "")]
+        query: String,
+        #[arg(long)]
+        index: Option<String>,
+    },
+    /// Добавить библиотеку по имени из реестра или указать локальный путь
     Add {
         name: String,
-        path: String,
+        path: Option<String>,
+        #[arg(long, conflicts_with = "path")]
+        index: Option<String>,
+        #[arg(long, conflicts_with = "path")]
+        key: Option<std::path::PathBuf>,
         /// Локальное имя для импорта
         #[arg(long)]
         alias: Option<String>,
@@ -127,6 +142,27 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     if let Action::SigningInput = action {
         return git::signing_input().map_err(|e| e.to_string());
     }
+    match &action {
+        Action::Registry(command) => return registry::publish(command).map_err(|e| e.to_string()),
+        Action::Search { query, index } => {
+            return registry::search(query, index.as_deref()).map_err(|e| e.to_string());
+        }
+        Action::Add {
+            name,
+            path: None,
+            alias,
+            require,
+            index,
+            key,
+        } => {
+            if alias.is_some() {
+                return Err("--alias доступен для локального пути".into());
+            }
+            return registry::install(name, require.as_deref(), index.as_deref(), key.as_deref())
+                .map_err(|e| e.to_string());
+        }
+        _ => {}
+    }
     if let Action::Workspace(command) = action {
         return workspace::run(command).map_err(|e| e.to_string());
     }
@@ -143,7 +179,8 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
         key,
     } = action
     {
-        return git::install(name, &repository, &rev, key.as_deref()).map_err(|e| e.to_string());
+        return git::install(name, &repository, &rev, key.as_deref(), None)
+            .map_err(|e| e.to_string());
     }
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
     let file = root.join("kumir.toml");
@@ -206,9 +243,10 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
         match action {
             Action::Add {
                 name: package,
-                path,
+                path: Some(path),
                 alias,
                 require,
+                ..
             } => {
                 let name = alias.unwrap_or_else(|| package.clone());
                 if name.is_empty()
@@ -240,7 +278,10 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
                     return Err(format!("{name}: зависимость не найдена"));
                 }
             }
-            Action::New { .. }
+            Action::Registry(_)
+            | Action::Search { .. }
+            | Action::Add { path: None, .. }
+            | Action::New { .. }
             | Action::Init { .. }
             | Action::InspectGit { .. }
             | Action::SigningInput

@@ -336,16 +336,66 @@ impl Drop for Pending {
     }
 }
 
-pub(super) fn install(name: String, url: &str, rev: &str, key: Option<&Path>) -> Result<()> {
+pub(super) fn published_version(
+    name: &str,
+    url: &str,
+    rev: &str,
+    key: Option<&Path>,
+) -> Result<String> {
+    directory(rev)?;
+    let (trust, pin) = super::keyring::resolve(name, url, key)?;
+    let tmp = tempfile::tempdir()?;
+    let repo = Repository(tmp.path().to_owned());
+    repo.download(url, rev)?;
+    repo.verify(rev, trust)?;
+    let src = tempfile::tempdir()?;
+    repo.export(src.path(), rev, pin.as_deref())?;
+    package_version(src.path(), name)
+}
+
+fn package_version(root: &Path, name: &str) -> Result<String> {
+    let file = root.join("kumir.toml");
+    let cfg = shared::types::KumirConfig::load(&file)?;
+    if cfg.metadata.name != name {
+        return Err("Имя пакета не совпадает с манифестом".into());
+    }
+    let doc = fs::read_to_string(file)?.parse::<toml::Table>()?;
+    let package = doc
+        .get("project")
+        .or_else(|| doc.get("проект"))
+        .or_else(|| doc.get("package"))
+        .ok_or("Нет секции package")?;
+    let version = package
+        .get("version")
+        .or_else(|| package.get("версия"))
+        .and_then(|v| v.as_str())
+        .ok_or("Нет версии пакета")?;
+    Ok(version.to_owned())
+}
+
+pub(super) fn install(
+    name: String,
+    url: &str,
+    rev: &str,
+    key: Option<&Path>,
+    selected: Option<(&str, Option<&str>)>,
+) -> Result<()> {
     let rev = rev.to_ascii_lowercase();
     let mut pending = Pending::default();
     let path = pending.fetch(name.as_ref(), url, &rev, key, false)?;
+    if let Some((version, _)) = selected
+        && package_version(Path::new(&path), &name)? != version
+    {
+        return Err("Версия пакета не совпадает с реестром".into());
+    }
     super::run_with_origin(
         super::Action::Add {
             name,
-            path,
+            path: Some(path),
+            index: None,
+            key: None,
             alias: None,
-            require: None,
+            require: selected.and_then(|(_, req)| req).map(str::to_owned),
         },
         Some((url, &rev)),
     )?;

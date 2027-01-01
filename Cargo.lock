@@ -813,11 +813,13 @@ dependencies = [
  "clap",
  "dirs",
  "same-file",
+ "serde",
  "sha2",
  "shared",
  "tempfile",
  "toml",
  "toml_edit",
+ "ureq",
 ]
 
 [[package]]
