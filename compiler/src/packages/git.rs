@@ -263,7 +263,15 @@ pub(super) fn install(name: String, url: &str, rev: &str, key: Option<&Path>) ->
     let rev = rev.to_ascii_lowercase();
     let mut pending = Pending::default();
     let path = pending.fetch(name.as_ref(), url, &rev, key)?;
-    super::run_with_origin(super::Action::Add { name, path }, Some((url, &rev)))?;
+    super::run_with_origin(
+        super::Action::Add {
+            name,
+            path,
+            alias: None,
+            require: None,
+        },
+        Some((url, &rev)),
+    )?;
     pending.commit();
     Ok(())
 }
@@ -300,7 +308,7 @@ pub(super) fn restore(
             .filter(|(n, f)| !n.is_empty() && !f.is_empty())
             .ok_or("Ожидается --key-for ИМЯ=ФАЙЛ")?;
         if doc
-            .get("dependencies")
+            .get(super::dependency_section(doc))
             .and_then(|deps| deps.get(name))
             .and_then(|spec| spec.get("repository"))
             .is_none()
@@ -312,7 +320,10 @@ pub(super) fn restore(
         }
     }
     let mut pending = Pending::default();
-    if let Some(deps) = doc.get("dependencies").and_then(|v| v.as_table_like()) {
+    if let Some(deps) = doc
+        .get(super::dependency_section(doc))
+        .and_then(|v| v.as_table_like())
+    {
         for (name, spec) in deps.iter() {
             let Some(url) = spec.get("repository").and_then(|v| v.as_str()) else {
                 continue;
@@ -371,8 +382,9 @@ pub(super) fn update(
         Ok(())
     };
     verify()?;
+    let section = super::dependency_section(&doc);
     let spec = doc
-        .get_mut("dependencies")
+        .get_mut(section)
         .and_then(|d| d.get_mut(name))
         .and_then(|s| s.as_table_like_mut())
         .ok_or("Нет такой Git-зависимости")?;

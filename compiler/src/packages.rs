@@ -39,7 +39,18 @@ pub enum Action {
     #[command(subcommand)]
     Keyring(keyring::Action),
     /// Добавить библиотеку из локального каталога
-    Add { name: String, path: String },
+    Add {
+        name: String,
+        path: String,
+        /// Локальное имя для импорта
+        #[arg(long)]
+        alias: Option<String>,
+        /// Ограничение версии пакета
+        #[arg(long)]
+        require: Option<String>,
+    },
+    /// Показать прямые зависимости без загрузки и разбора исходников
+    List,
     /// Подключить подписанный SSH-коммит из HTTPS-репозитория или локальной копии
     AddGit {
         name: String,
@@ -83,6 +94,14 @@ pub fn run(action: Action) -> Result<(), String> {
     run_with_origin(action, None)
 }
 
+fn dependency_section(doc: &DocumentMut) -> &'static str {
+    if !doc.contains_key("dependencies") && doc.contains_key("зависимости") {
+        "зависимости"
+    } else {
+        "dependencies"
+    }
+}
+
 fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), String> {
     match &action {
         Action::New { name, bin } => return scaffold::create(name, *bin, true),
@@ -115,6 +134,21 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
     let file = root.join("kumir.toml");
     let original = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if matches!(action, Action::List) {
+        let config = KumirConfig::parse(&original, &file).map_err(|e| e.to_string())?;
+        let mut deps: Vec<_> = config.dependencies.values().collect();
+        deps.sort_unstable_by_key(|dep| &dep.name);
+        for dep in deps {
+            let package = dep.package.as_ref().unwrap_or(&dep.name);
+            println!(
+                "{}\t{}\t{}",
+                dep.name.escape_debug(),
+                package.escape_debug(),
+                dep.version
+            );
+        }
+        return Ok(());
+    }
     let removing = matches!(action, Action::Remove { .. });
     let edit = matches!(action, Action::Add { .. } | Action::Remove { .. });
     let write_lock = matches!(action, Action::Lock);
@@ -149,13 +183,20 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
         if file.is_symlink() {
             return Err("Нельзя заменить символическую ссылку kumir.toml".into());
         }
+        let section = dependency_section(&doc);
         let table = doc
-            .entry("dependencies")
+            .entry(section)
             .or_insert(Item::Table(Table::new()))
             .as_table_like_mut()
             .ok_or("Ожидается таблица dependencies")?;
         match action {
-            Action::Add { name, path } => {
+            Action::Add {
+                name: package,
+                path,
+                alias,
+                require,
+            } => {
+                let name = alias.unwrap_or_else(|| package.clone());
                 if name.is_empty()
                     || name.trim() != name
                     || module_path::is_file_import(&name)
@@ -168,6 +209,12 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
                 }
                 let mut spec = InlineTable::new();
                 spec.insert("path", path.into());
+                if package != name {
+                    spec.insert("package", package.into());
+                }
+                if let Some(version) = require {
+                    spec.insert("version", version.into());
+                }
                 if let Some((repository, rev)) = origin {
                     spec.insert("repository", repository.into());
                     spec.insert("rev", rev.into());
@@ -185,6 +232,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
             | Action::SigningInput
             | Action::Keyring(_)
             | Action::Check { .. }
+            | Action::List
             | Action::Lock
             | Action::AddGit { .. }
             | Action::Update { .. }

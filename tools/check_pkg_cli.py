@@ -47,6 +47,19 @@ def main(pkg, interpreter, compiler):
         manifest = (legacy / "kumir.toml").read_bytes()
         run(pkg, "init", "again", "--from", src.name, cwd=legacy, fail=True)
         assert src.read_bytes() == original and (legacy / "kumir.toml").read_bytes() == manifest
+        russian = manifest.replace(b"[dependencies]", '["зависимости"]'.encode())
+        assert russian != manifest
+        (legacy / "kumir.toml").write_bytes(russian)
+        alias = (pkg, "add", "числа", "../числа", "--alias", "math", "--require")
+        run(*alias, "9.0.0", cwd=legacy, fail=True)
+        assert (legacy / "kumir.toml").read_bytes() == russian
+        run(*alias, "0.1.0", cwd=legacy)
+        assert "[dependencies]" not in (legacy / "kumir.toml").read_text(encoding="utf8")
+        assert run(pkg, "list", cwd=legacy).split()[:2] == ["math", "числа"]
+        (legacy / "test.kum").write_text('использовать "math"\nвывод удвоить(21)\n', encoding="utf8")
+        assert run(interpreter, "test.kum", cwd=legacy) == "42"
+        run(pkg, "remove", "math", cwd=legacy)
+        assert run(pkg, "list", cwd=legacy) == ""
         run(pkg, "add", "числа", "../числа", cwd=legacy)
         run(pkg, "check", cwd=legacy)
         existing_lib = root / "existing_lib"

@@ -24,7 +24,7 @@ pub(super) fn existing(name: &str, bin: bool, file: &str) -> Result<(), String> 
         || !path
             .canonicalize()
             .map_err(|e| e.to_string())?
-            .starts_with(std::env::current_dir().map_err(|e| e.to_string())?)
+            .starts_with(Path::new(".").canonicalize().map_err(|e| e.to_string())?)
     {
         return Err("Укажите существующий .kum файл внутри проекта".into());
     }
