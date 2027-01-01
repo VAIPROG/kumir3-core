@@ -474,18 +474,29 @@ impl KumirConfig {
             .or_else(|| table.get("рабочее_пространство"))
             && let Some(t) = ws.as_table()
         {
-            if let Some(members) = t.get("members").and_then(|v| v.as_array()) {
-                cfg.workspace.members = members
+            let paths = |key: &str| -> Result<Vec<PathBuf>, ConfigError> {
+                let Some(value) = t.get(key) else {
+                    return Ok(Vec::new());
+                };
+                let invalid = || {
+                    ConfigError::InvalidFormat(format!(
+                        "workspace.{key}: ожидается массив непустых путей"
+                    ))
+                };
+                value
+                    .as_array()
+                    .ok_or_else(invalid)?
                     .iter()
-                    .filter_map(|v| v.as_str().map(|s| project_root.join(s)))
-                    .collect();
-            }
-            if let Some(exclude) = t.get("exclude").and_then(|v| v.as_array()) {
-                cfg.workspace.exclude = exclude
-                    .iter()
-                    .filter_map(|v| v.as_str().map(|s| project_root.join(s)))
-                    .collect();
-            }
+                    .map(|item| {
+                        item.as_str()
+                            .filter(|path| !path.trim().is_empty())
+                            .map(|path| project_root.join(path))
+                            .ok_or_else(invalid)
+                    })
+                    .collect()
+            };
+            cfg.workspace.members = paths("members")?;
+            cfg.workspace.exclude = paths("exclude")?;
         }
 
         if let Some(regs) = table.get("registries")

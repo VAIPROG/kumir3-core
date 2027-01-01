@@ -6,6 +6,7 @@ mod keyring;
 mod lock;
 mod pq;
 mod scaffold;
+mod workspace;
 use std::{fs, io::Write, path::Path};
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
@@ -42,6 +43,9 @@ pub enum Action {
     /// Управлять общим кэшем Git-пакетов
     #[command(subcommand)]
     Cache(cache::Action),
+    /// Управлять несколькими проектами из общего корня
+    #[command(subcommand, visible_alias = "ws")]
+    Workspace(workspace::Action),
     /// Добавить библиотеку из локального каталога
     Add {
         name: String,
@@ -122,6 +126,9 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
     }
     if let Action::SigningInput = action {
         return git::signing_input().map_err(|e| e.to_string());
+    }
+    if let Action::Workspace(command) = action {
+        return workspace::run(command).map_err(|e| e.to_string());
     }
     if let Action::Cache(command) = action {
         return cache::run(command).map_err(|e| e.to_string());
@@ -237,6 +244,7 @@ fn run_with_origin(action: Action, origin: Option<(&str, &str)>) -> Result<(), S
             | Action::Init { .. }
             | Action::InspectGit { .. }
             | Action::SigningInput
+            | Action::Workspace(_)
             | Action::Cache(_)
             | Action::Keyring(_)
             | Action::Check { .. }
